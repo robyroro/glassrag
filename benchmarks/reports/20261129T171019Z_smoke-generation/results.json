@@ -1,0 +1,98 @@
+{
+  "hybrid-rerank-qwen2.5-3b": {
+    "queries": 30,
+    "judged_queries": 27,
+    "retrieval": {
+      "hit_rate@1": 1.0,
+      "hit_rate@5": 1.0,
+      "mrr@1": 1.0,
+      "mrr@5": 1.0,
+      "ndcg@1": 1.0,
+      "ndcg@5": 1.0,
+      "precision@1": 1.0,
+      "precision@5": 0.2,
+      "recall@1": 1.0,
+      "recall@5": 1.0
+    },
+    "latency": {
+      "dense": {
+        "mean_ms": 11.293,
+        "p50_ms": 10.588,
+        "p95_ms": 14.285,
+        "max_ms": 29.199
+      },
+      "fusion": {
+        "mean_ms": 0.148,
+        "p50_ms": 0.107,
+        "p95_ms": 0.337,
+        "max_ms": 0.823
+      },
+      "generation": {
+        "mean_ms": 2193.562,
+        "p50_ms": 1979.839,
+        "p95_ms": 3617.231,
+        "max_ms": 4093.142
+      },
+      "query_processing": {
+        "mean_ms": 0.029,
+        "p50_ms": 0.024,
+        "p95_ms": 0.06,
+        "max_ms": 0.071
+      },
+      "rerank": {
+        "mean_ms": 383.811,
+        "p50_ms": 375.702,
+        "p95_ms": 420.684,
+        "max_ms": 702.951
+      },
+      "retrieval_total": {
+        "mean_ms": 396.359,
+        "p50_ms": 387.503,
+        "p95_ms": 433.787,
+        "max_ms": 713.819
+      },
+      "sparse": {
+        "mean_ms": 0.717,
+        "p50_ms": 0.652,
+        "p95_ms": 0.93,
+        "max_ms": 2.209
+      }
+    },
+    "warnings": [],
+    "generation": {
+      "answers": 30,
+      "answerable": 27,
+      "unanswerable": 3,
+      "scored_answers": 27,
+      "exact_match": 0.0,
+      "token_f1": 0.235,
+      "contains_answer": 0.6667,
+      "contains_answer_when_answered": 0.72,
+      "citation_validity": 1.0,
+      "unsupported_rate": 0.1111,
+      "false_abstention_rate": 0.0741,
+      "correct_abstention_rate": 1.0,
+      "mean_context_tokens": 464.5667,
+      "prompt_tokens": 23873,
+      "completion_tokens": 969
+    },
+    "indexing": {
+      "documents": 17,
+      "failed_documents": 0,
+      "duplicate_documents": 0,
+      "chunks": 17,
+      "seconds": 1.042,
+      "documents_per_second": 16.32,
+      "chunks_per_second": 16.32,
+      "memory_before": {
+        "rss_mb": 112.2,
+        "peak_mb": 112.2
+      },
+      "memory_after": {
+        "rss_mb": 302.4,
+        "peak_mb": 302.4
+      }
+    },
+    "index_group": 0
+  }
+}
