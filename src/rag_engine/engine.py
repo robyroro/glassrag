@@ -1,0 +1,804 @@
+"""The engine facade: the main Python entry point.
+
+Example::
+
+    from rag_engine import RAGEngine, load_settings
+
+    with RAGEngine.from_settings(load_settings()) as engine:
+        engine.create_collection("docs")
+        engine.ingest_path("docs", "./my-documents")
+        result = engine.retrieve("How do I rotate keys?", collection="docs")
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import time
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path
+from types import TracebackType
+from typing import Any, Literal, Self
+
+from rag_engine.chunking.builder import build_chunks, index_text
+from rag_engine.chunking.strategies import ChunkSizing, build_chunker
+from rag_engine.config import Settings, load_settings
+from rag_engine.context.assembler import ContextAssembler
+from rag_engine.core import ids
+from rag_engine.core.errors import (
+    ConfigurationError,
+    ConflictError,
+    InvalidInputError,
+    ProviderError,
+    RagEngineError,
+)
+from rag_engine.core.models import (
+    Answer,
+    AnswerStatus,
+    AssembledContext,
+    CollectionInfo,
+    Document,
+    DocumentChunk,
+    GenerationOptions,
+    GenerationResult,
+    IngestionItemResult,
+    IngestionReport,
+    IngestionStatus,
+    Metadata,
+    MetadataFilter,
+    RetrievalMode,
+    RetrievalRequest,
+    RetrievalResult,
+    TokenUsage,
+    utc_now,
+    validate_collection_name,
+    validate_metadata_keys,
+)
+from rag_engine.core.protocols import (
+    EmbeddingProvider,
+    GenerationProvider,
+    Reranker,
+    TokenCounter,
+    VectorRecord,
+    VectorStore,
+)
+from rag_engine.core.tokens import build_token_counter
+from rag_engine.factory import build_embedder, build_generator, build_reranker, build_vector_store
+from rag_engine.grounding.citations import check_grounding
+from rag_engine.grounding.prompts import build_messages
+from rag_engine.ingestion.detect import SUPPORTED_EXTENSIONS, DocumentFormat, detect_format
+from rag_engine.ingestion.parsers import parse
+from rag_engine.retrieval.lexical import build_tokenizer
+from rag_engine.retrieval.pipeline import RetrievalPipeline
+from rag_engine.retrieval.retrievers import BM25Retriever, DenseRetriever
+from rag_engine.storage.sqlite import SQLiteStore
+
+logger = logging.getLogger(__name__)
+
+ProgressCallback = Callable[[int, int, IngestionItemResult], None]
+
+
+@dataclass(frozen=True)
+class IngestionSource:
+    """One document to ingest. ``source_key`` identifies the document across versions."""
+
+    data: bytes
+    filename: str
+    source_key: str | None = None
+    title: str | None = None
+    source_uri: str | None = None
+    mime_type: str | None = None
+    metadata: Metadata = field(default_factory=dict)
+
+    @property
+    def key(self) -> str:
+        return self.source_key or self.filename
+
+
+@dataclass
+class _Prepared:
+    index: int
+    source: IngestionSource
+    document: Document
+    chunks: list[DocumentChunk]
+    term_frequencies: list[Counter[str]]
+    texts: list[str]
+    status: IngestionStatus
+    started: float
+
+
+@dataclass(frozen=True)
+class QueryEvent:
+    """A streaming event: ``retrieval``, ``context``, ``delta``, or the final ``answer``."""
+
+    type: Literal["retrieval", "context", "delta", "answer"]
+    data: Any
+
+
+def _ms(start: float) -> float:
+    return round((time.perf_counter() - start) * 1000.0, 3)
+
+
+class RAGEngine:
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        store: SQLiteStore,
+        vectors: VectorStore,
+        embedder: EmbeddingProvider,
+        reranker: Reranker | None = None,
+        generator: GenerationProvider | None = None,
+        token_counter: TokenCounter | None = None,
+    ) -> None:
+        self.settings = settings
+        self.store = store
+        self.vectors = vectors
+        self.embedder = embedder
+        self.reranker = reranker
+        self.generator = generator
+        self.token_counter: TokenCounter = token_counter or build_token_counter(
+            settings.chunking.token_counter
+        )
+        self.lexical = build_tokenizer(
+            stopwords=settings.retrieval.sparse.stopwords,
+            split_identifiers=settings.retrieval.sparse.split_identifiers,
+        )
+        chunking = settings.chunking
+        self.chunker = build_chunker(
+            chunking.strategy,
+            self.token_counter,
+            ChunkSizing(chunking.max_tokens, chunking.overlap_tokens, chunking.min_tokens),
+        )
+        self._executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="rag-engine")
+        self._build_query_components()
+
+    def _build_query_components(self) -> None:
+        settings = self.settings
+        sparse = BM25Retriever(
+            self.store, self.lexical, k1=settings.retrieval.sparse.k1, b=settings.retrieval.sparse.b
+        )
+        self.pipeline = RetrievalPipeline(
+            store=self.store,
+            sparse=sparse,
+            dense=DenseRetriever(self.embedder, self.vectors, settings.embedding.metric),
+            reranker=self.reranker,
+            settings=settings.retrieval,
+            rerank_settings=settings.reranking,
+            executor=self._executor,
+            contextual_headers=settings.chunking.contextual_headers,
+        )
+        self.assembler = ContextAssembler(self.token_counter, settings.context)
+
+    def reconfigure(
+        self,
+        settings: Settings,
+        *,
+        reranker: Reranker | None,
+        generator: GenerationProvider | None,
+    ) -> None:
+        """Swap query-time settings (retrieval, reranking, context, generation) in place.
+
+        Settings that shape the index (embedding, chunking, lexical tokenization) must not change;
+        indexed data would no longer match them.
+        """
+        for section in ("embedding", "chunking"):
+            if getattr(settings, section) != getattr(self.settings, section):
+                raise ConfigurationError(f"'{section}' settings cannot change without re-indexing")
+        if settings.retrieval.sparse != self.settings.retrieval.sparse:
+            raise ConfigurationError("lexical settings cannot change without re-indexing")
+        old_generator = self.generator
+        self.settings = settings
+        self.reranker = reranker
+        self.generator = generator
+        close = getattr(old_generator, "close", None)
+        if old_generator is not generator and callable(close):
+            close()
+        self._build_query_components()
+
+    @classmethod
+    def from_settings(cls, settings: Settings | None = None) -> RAGEngine:
+        settings = settings or load_settings()
+        settings.data_dir.mkdir(parents=True, exist_ok=True)
+        store = SQLiteStore(settings.sqlite_path)
+        try:
+            return cls(
+                settings,
+                store=store,
+                vectors=build_vector_store(settings),
+                embedder=build_embedder(settings),
+                reranker=build_reranker(settings),
+                generator=build_generator(settings.generation),
+            )
+        except BaseException:
+            store.close()
+            raise
+
+    def close(self) -> None:
+        self._executor.shutdown(wait=False, cancel_futures=True)
+        self.vectors.close()
+        self.store.close()
+        close = getattr(self.generator, "close", None)
+        if callable(close):
+            close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    # -- collections --------------------------------------------------------
+
+    @staticmethod
+    def _name(name: str) -> str:
+        try:
+            return validate_collection_name(name)
+        except ValueError as exc:
+            raise InvalidInputError(str(exc)) from exc
+
+    def create_collection(self, name: str, *, exist_ok: bool = False) -> CollectionInfo:
+        """Create a collection bound to the engine's current embedding model and metric."""
+        self._name(name)
+        if self.store.collection_exists(name):
+            if exist_ok:
+                return self.get_collection(name)
+            raise ConflictError(f"Collection '{name}' already exists.")
+        info = CollectionInfo(
+            name=name,
+            embedding_provider=self.embedder.provider,
+            embedding_model=self.embedder.model,
+            dimension=self.embedder.dimension,
+            metric=self.settings.embedding.metric,
+            created_at=utc_now(),
+        )
+        self.vectors.create_collection(name, info.dimension, info.metric)
+        self.store.create_collection(info)
+        return self.get_collection(name)
+
+    def get_collection(self, name: str) -> CollectionInfo:
+        return self.store.get_collection(self._name(name))
+
+    def list_collections(self, limit: int = 100, offset: int = 0) -> list[CollectionInfo]:
+        return self.store.list_collections(limit, offset)
+
+    def delete_collection(self, name: str) -> None:
+        """Delete a collection, its documents, chunks, lexical postings and vectors."""
+        self.get_collection(name)
+        self.store.delete_collection(name)
+        self.vectors.drop_collection(name)
+
+    def _compatible_collection(self, name: str) -> CollectionInfo:
+        info = self.get_collection(name)
+        if info.embedding_model != self.embedder.model or info.dimension != self.embedder.dimension:
+            raise ConfigurationError(
+                f"collection '{name}' was indexed with "
+                f"{info.embedding_provider}:{info.embedding_model} "
+                f"({info.dimension} dimensions) but the engine is configured with "
+                f"{self.embedder.provider}:{self.embedder.model} ({self.embedder.dimension}). "
+                "Use the original embedding model or re-index into a new collection."
+            )
+        return info
+
+    def verify_collection(self, name: str) -> dict[str, Any]:
+        """Compare chunk rows with stored vectors. A mismatch indicates an interrupted write."""
+        self.get_collection(name)
+        chunk_count = len(self.store.chunk_ids(name))
+        vector_count = self.vectors.count(name)
+        return {
+            "collection": name,
+            "chunks": chunk_count,
+            "vectors": vector_count,
+            "consistent": chunk_count == vector_count,
+        }
+
+    # -- ingestion ----------------------------------------------------------
+
+    def ingest_bytes(
+        self,
+        collection: str,
+        data: bytes,
+        filename: str,
+        *,
+        source_key: str | None = None,
+        title: str | None = None,
+        source_uri: str | None = None,
+        mime_type: str | None = None,
+        metadata: Metadata | None = None,
+    ) -> IngestionItemResult:
+        report = self.ingest_sources(
+            collection,
+            [
+                IngestionSource(
+                    data, filename, source_key, title, source_uri, mime_type, dict(metadata or {})
+                )
+            ],
+        )
+        return report.items[0]
+
+    def ingest_path(
+        self,
+        collection: str,
+        path: str | Path,
+        *,
+        recursive: bool = True,
+        metadata: Metadata | None = None,
+        progress: ProgressCallback | None = None,
+    ) -> IngestionReport:
+        """Ingest a file or every supported file under a directory.
+
+        Hidden files and directories and symbolic links are skipped. Source keys are paths relative
+        to ``path`` (or the file name for a single file), so re-ingesting the same tree updates
+        documents in place.
+        """
+        root = Path(path)
+        files = self._discover(root, recursive=recursive)
+        if not files:
+            raise InvalidInputError(f"no supported files found at {root}")
+        max_bytes = self.settings.ingestion.max_file_bytes
+        base = root if root.is_dir() else root.parent
+
+        def sources() -> Iterator[IngestionSource | IngestionItemResult]:
+            for file in files:
+                key = file.relative_to(base).as_posix()
+                size = file.stat().st_size
+                if size > max_bytes:
+                    yield IngestionItemResult(
+                        source=key,
+                        status=IngestionStatus.FAILED,
+                        error_code="document_rejected",
+                        error=f"file size {size} bytes exceeds the limit of {max_bytes} bytes",
+                    )
+                    continue
+                yield IngestionSource(
+                    data=file.read_bytes(),
+                    filename=file.name,
+                    source_key=key,
+                    source_uri=key,
+                    metadata=dict(metadata or {}),
+                )
+
+        return self.ingest_sources(collection, sources(), progress=progress, total=len(files))
+
+    @staticmethod
+    def _discover(root: Path, *, recursive: bool) -> list[Path]:
+        if root.is_symlink():
+            return []
+        if root.is_file():
+            return [root] if root.suffix.lower() in SUPPORTED_EXTENSIONS else []
+        if not root.is_dir():
+            raise InvalidInputError(f"path does not exist: {root}")
+        found: list[Path] = []
+        for directory, dirnames, filenames in os.walk(root, followlinks=False):
+            dirnames[:] = sorted(d for d in dirnames if not d.startswith(".")) if recursive else []
+            for name in sorted(filenames):
+                file = Path(directory) / name
+                if name.startswith(".") or file.is_symlink():
+                    continue
+                if file.suffix.lower() in SUPPORTED_EXTENSIONS:
+                    found.append(file)
+        return found
+
+    def ingest_sources(
+        self,
+        collection: str,
+        sources: Iterable[IngestionSource | IngestionItemResult],
+        *,
+        progress: ProgressCallback | None = None,
+        total: int | None = None,
+    ) -> IngestionReport:
+        """Ingest documents with per-document error isolation.
+
+        Embeddings are computed in batches spanning several documents for throughput; each document
+        is then committed atomically. A failure affects only the documents involved.
+        """
+        started = time.perf_counter()
+        self._compatible_collection(collection)
+        results: dict[int, IngestionItemResult] = {}
+        pending: list[_Prepared] = []
+        pending_fingerprints: dict[str, str] = {}
+        pending_chunks = 0
+        group_size = max(64, self.settings.embedding.batch_size * 4)
+        count = 0
+
+        def finish(index: int, result: IngestionItemResult) -> None:
+            results[index] = result
+            if progress is not None:
+                progress(len(results), total or 0, result)
+            log = logger.warning if result.status is IngestionStatus.FAILED else logger.debug
+            log(
+                "ingest %s: %s (%d chunks)%s",
+                result.source,
+                result.status.value,
+                result.chunk_count,
+                f" - {result.error}" if result.error else "",
+            )
+
+        def flush() -> None:
+            nonlocal pending_chunks
+            if pending:
+                for index, result in self._commit(collection, pending):
+                    finish(index, result)
+            pending.clear()
+            pending_fingerprints.clear()
+            pending_chunks = 0
+
+        for index, source in enumerate(sources):
+            count += 1
+            if isinstance(source, IngestionItemResult):
+                finish(index, source)
+                continue
+            if any(p.source.key == source.key for p in pending):
+                flush()
+            outcome = self._prepare(collection, index, source, pending_fingerprints)
+            if isinstance(outcome, IngestionItemResult):
+                finish(index, outcome)
+                continue
+            pending.append(outcome)
+            pending_fingerprints[outcome.document.fingerprint] = outcome.document.id
+            pending_chunks += len(outcome.chunks)
+            if pending_chunks >= group_size:
+                flush()
+        flush()
+        ordered = tuple(results[i] for i in sorted(results))
+        return IngestionReport(collection=collection, items=ordered, elapsed_ms=_ms(started))
+
+    def _prepare(
+        self,
+        collection: str,
+        index: int,
+        source: IngestionSource,
+        pending_fingerprints: dict[str, str],
+    ) -> _Prepared | IngestionItemResult:
+        started = time.perf_counter()
+        key = source.key
+
+        def failed(code: str, message: str) -> IngestionItemResult:
+            return IngestionItemResult(
+                source=key,
+                status=IngestionStatus.FAILED,
+                error_code=code,
+                error=message,
+                elapsed_ms=_ms(started),
+            )
+
+        try:
+            validate_metadata_keys(source.metadata)
+        except ValueError as exc:
+            return failed("invalid_input", str(exc))
+        fingerprint = ids.fingerprint(source.data)
+        existing = self.store.find_document_by_source(collection, key)
+        if existing is not None and existing.fingerprint == fingerprint:
+            return IngestionItemResult(
+                source=key,
+                status=IngestionStatus.UNCHANGED,
+                document_id=existing.id,
+                version=existing.version,
+                chunk_count=existing.chunk_count,
+                elapsed_ms=_ms(started),
+            )
+        duplicate_id = pending_fingerprints.get(fingerprint)
+        if duplicate_id is None:
+            duplicate = self.store.find_document_by_fingerprint(
+                collection, fingerprint, exclude_source_key=key
+            )
+            duplicate_id = duplicate.id if duplicate else None
+        if duplicate_id is not None:
+            return IngestionItemResult(
+                source=key,
+                status=IngestionStatus.DUPLICATE,
+                duplicate_of=duplicate_id,
+                elapsed_ms=_ms(started),
+            )
+        try:
+            fmt: DocumentFormat = detect_format(source.data, source.filename, source.mime_type)
+            parsed = parse(source.data, fmt, self.settings.ingestion)
+        except RagEngineError as exc:
+            return failed(exc.code, str(exc))
+        except Exception as exc:
+            logger.exception("unexpected parser failure for %s", key)
+            return failed("document_rejected", f"could not parse document ({type(exc).__name__})")
+
+        now = utc_now()
+        metadata: Metadata = {f"extracted_{k}": v for k, v in parsed.extracted_metadata.items()}
+        metadata.update(source.metadata)
+        document = Document(
+            id=ids.document_id(collection, key),
+            collection=collection,
+            source_key=key,
+            title=source.title or parsed.title or Path(source.filename).stem or key,
+            source_uri=source.source_uri,
+            mime_type=fmt.value,
+            fingerprint=fingerprint,
+            version=existing.version + 1 if existing else 1,
+            size_bytes=len(source.data),
+            chunk_count=0,
+            metadata=metadata,
+            created_at=existing.created_at if existing else now,
+            updated_at=now,
+        )
+        spans = self.chunker.split(parsed)
+        chunks = build_chunks(
+            document, parsed, spans, strategy=self.chunker.name, counter=self.token_counter
+        )
+        document = document.model_copy(update={"chunk_count": len(chunks)})
+        texts = [
+            index_text(c, contextual_headers=self.settings.chunking.contextual_headers)
+            for c in chunks
+        ]
+        return _Prepared(
+            index=index,
+            source=source,
+            document=document,
+            chunks=chunks,
+            term_frequencies=[self.lexical.term_frequencies(t) for t in texts],
+            texts=texts,
+            status=IngestionStatus.UPDATED if existing else IngestionStatus.INDEXED,
+            started=started,
+        )
+
+    def _commit(
+        self, collection: str, prepared: Sequence[_Prepared]
+    ) -> list[tuple[int, IngestionItemResult]]:
+        results: list[tuple[int, IngestionItemResult]] = []
+        all_texts = [t for p in prepared for t in p.texts]
+        try:
+            vectors = self.embedder.embed_documents(all_texts)
+        except ProviderError as exc:
+            return [
+                (
+                    p.index,
+                    IngestionItemResult(
+                        source=p.source.key,
+                        status=IngestionStatus.FAILED,
+                        error_code=exc.code,
+                        error=str(exc),
+                        elapsed_ms=_ms(p.started),
+                    ),
+                )
+                for p in prepared
+            ]
+        offset = 0
+        for item in prepared:
+            item_vectors = vectors[offset : offset + len(item.chunks)]
+            offset += len(item.chunks)
+            records = [
+                VectorRecord(
+                    id=chunk.id,
+                    vector=vector,
+                    payload={"document_id": item.document.id, "user": dict(item.document.metadata)},
+                )
+                for chunk, vector in zip(item.chunks, item_vectors, strict=True)
+            ]
+            try:
+                self.vectors.upsert(collection, records)
+                try:
+                    stale = self.store.replace_document(
+                        item.document, item.chunks, item.term_frequencies
+                    )
+                except Exception:
+                    self.vectors.delete(collection, [c.id for c in item.chunks])
+                    raise
+                if stale:
+                    try:
+                        self.vectors.delete(collection, stale)
+                    except ProviderError as exc:  # orphans are filtered at read time
+                        logger.warning("could not delete %d stale vectors: %s", len(stale), exc)
+            except RagEngineError as exc:
+                results.append(
+                    (
+                        item.index,
+                        IngestionItemResult(
+                            source=item.source.key,
+                            status=IngestionStatus.FAILED,
+                            error_code=exc.code,
+                            error=str(exc),
+                            elapsed_ms=_ms(item.started),
+                        ),
+                    )
+                )
+                continue
+            results.append(
+                (
+                    item.index,
+                    IngestionItemResult(
+                        source=item.source.key,
+                        status=item.status,
+                        document_id=item.document.id,
+                        version=item.document.version,
+                        chunk_count=len(item.chunks),
+                        elapsed_ms=_ms(item.started),
+                    ),
+                )
+            )
+        return results
+
+    # -- documents ----------------------------------------------------------
+
+    def list_documents(self, collection: str, limit: int = 100, offset: int = 0) -> list[Document]:
+        self.get_collection(collection)
+        return self.store.list_documents(collection, limit, offset)
+
+    def get_document(self, collection: str, document_id: str) -> Document:
+        self.get_collection(collection)
+        return self.store.get_document(collection, document_id)
+
+    def list_chunks(self, collection: str, document_id: str) -> list[DocumentChunk]:
+        self.get_document(collection, document_id)
+        return self.store.list_chunks(collection, document_id)
+
+    def delete_document(self, collection: str, document_id: str) -> int:
+        """Delete a document with its chunks, postings and vectors; return the chunk count."""
+        self.get_collection(collection)
+        chunk_ids = self.store.delete_document(collection, document_id)
+        self.vectors.delete(collection, chunk_ids)
+        return len(chunk_ids)
+
+    # -- retrieval and generation ------------------------------------------
+
+    def retrieve(
+        self,
+        query: str | RetrievalRequest,
+        collection: str | None = None,
+        *,
+        top_k: int | None = None,
+        mode: RetrievalMode | str | None = None,
+        filters: MetadataFilter | None = None,
+        rerank: bool | None = None,
+        candidate_k: int | None = None,
+    ) -> RetrievalResult:
+        if isinstance(query, RetrievalRequest):
+            request = query
+        else:
+            if collection is None:
+                raise InvalidInputError("collection is required")
+            try:
+                request = RetrievalRequest(
+                    query=query,
+                    collection=collection,
+                    top_k=top_k,
+                    mode=RetrievalMode(mode) if mode else None,
+                    filters=filters,
+                    rerank=rerank,
+                    candidate_k=candidate_k,
+                )
+            except ValueError as exc:
+                raise InvalidInputError(str(exc)) from exc
+        self._compatible_collection(request.collection)
+        return self.pipeline.retrieve(request)
+
+    def _require_generator(self) -> GenerationProvider:
+        if self.generator is None:
+            raise ConfigurationError(
+                "no generation provider is configured; "
+                "use retrieve() or set [generation] in the config"
+            )
+        return self.generator
+
+    def _options(self, options: GenerationOptions | None) -> GenerationOptions:
+        if options is not None:
+            return options
+        cfg = self.settings.generation
+        return GenerationOptions(temperature=cfg.temperature, max_tokens=cfg.max_tokens)
+
+    def _abstain(
+        self, question: str, retrieval: RetrievalResult, context: AssembledContext
+    ) -> Answer:
+        return Answer(
+            query=question,
+            collection=retrieval.collection,
+            status=AnswerStatus.ABSTAINED,
+            text="",
+            citations=(),
+            abstain_reason="no relevant evidence was retrieved",
+            retrieval=retrieval,
+            context=context,
+        )
+
+    def _answer(
+        self,
+        question: str,
+        retrieval: RetrievalResult,
+        context: AssembledContext,
+        generation: GenerationResult,
+    ) -> Answer:
+        check = check_grounding(generation.text, context, question)
+        return Answer(
+            query=question,
+            collection=retrieval.collection,
+            status=check.status,
+            text=generation.text.strip(),
+            citations=check.citations,
+            invalid_citation_markers=check.invalid_markers,
+            abstain_reason=check.abstain_reason,
+            retrieval=retrieval,
+            context=context,
+            generation=generation,
+        )
+
+    def query(
+        self,
+        question: str,
+        collection: str,
+        *,
+        top_k: int | None = None,
+        mode: RetrievalMode | str | None = None,
+        filters: MetadataFilter | None = None,
+        rerank: bool | None = None,
+        budget_tokens: int | None = None,
+        options: GenerationOptions | None = None,
+    ) -> Answer:
+        """Retrieve evidence, assemble context, generate an answer and validate its citations."""
+        generator = self._require_generator()
+        retrieval = self.retrieve(
+            question, collection, top_k=top_k, mode=mode, filters=filters, rerank=rerank
+        )
+        context = self.assembler.assemble(retrieval.hits, budget_tokens=budget_tokens)
+        if not context.items:
+            return self._abstain(question, retrieval, context)
+        generation = generator.generate(build_messages(question, context), self._options(options))
+        return self._answer(question, retrieval, context, generation)
+
+    def stream_query(
+        self,
+        question: str,
+        collection: str,
+        *,
+        top_k: int | None = None,
+        mode: RetrievalMode | str | None = None,
+        filters: MetadataFilter | None = None,
+        rerank: bool | None = None,
+        budget_tokens: int | None = None,
+        options: GenerationOptions | None = None,
+    ) -> Iterator[QueryEvent]:
+        """Like :meth:`query` but yields retrieval, context, text deltas and the final answer.
+
+        Closing the iterator early closes the provider connection, cancelling generation.
+        """
+        generator = self._require_generator()
+        retrieval = self.retrieve(
+            question, collection, top_k=top_k, mode=mode, filters=filters, rerank=rerank
+        )
+        yield QueryEvent("retrieval", retrieval)
+        context = self.assembler.assemble(retrieval.hits, budget_tokens=budget_tokens)
+        yield QueryEvent("context", context)
+        if not context.items:
+            yield QueryEvent("answer", self._abstain(question, retrieval, context))
+            return
+        started = time.perf_counter()
+        parts: list[str] = []
+        usage = TokenUsage()
+        finish: str | None = None
+        stream = generator.stream(build_messages(question, context), self._options(options))
+        try:
+            for chunk in stream:
+                if chunk.text:
+                    parts.append(chunk.text)
+                    yield QueryEvent("delta", chunk.text)
+                if chunk.done:
+                    usage = chunk.usage or usage
+                    finish = chunk.finish_reason
+        finally:
+            close = getattr(stream, "close", None)
+            if callable(close):
+                close()
+        generation = GenerationResult(
+            text="".join(parts),
+            provider=generator.provider,
+            model=generator.model,
+            usage=usage,
+            finish_reason=finish,
+            latency_ms=_ms(started),
+        )
+        yield QueryEvent("answer", self._answer(question, retrieval, context, generation))
+
+
+__all__ = ["IngestionSource", "QueryEvent", "RAGEngine", "load_settings"]

@@ -1,0 +1,7 @@
+method,safe,idempotent
+GET,yes,yes
+HEAD,yes,yes
+POST,no,no
+PUT,no,yes
+DELETE,no,yes
+PATCH,no,no

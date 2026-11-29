@@ -1,0 +1,30 @@
+{"_id": "q01", "text": "What does ECONNRESET mean?", "answers": ["connection reset by peer"]}
+{"_id": "q02", "text": "Which packets make up the TCP three-way handshake?", "answers": ["SYN, SYN-ACK, ACK"]}
+{"_id": "q03", "text": "What does HTTP status 429 mean?", "answers": ["Too Many Requests"]}
+{"_id": "q04", "text": "Which header tells a client how long to wait before retrying?", "answers": ["Retry-After"]}
+{"_id": "q05", "text": "What does the b parameter control in BM25?", "answers": ["document length normalization"]}
+{"_id": "q06", "text": "What value of k was used in the original reciprocal rank fusion paper?", "answers": ["60"]}
+{"_id": "q07", "text": "How do you combine keyword search and vector search rankings without comparable scores?", "answers": ["Reciprocal Rank Fusion"]}
+{"_id": "q08", "text": "How many bytes can a UTF-8 character take?", "answers": ["one to four bytes"]}
+{"_id": "q09", "text": "Who designed UTF-8?", "answers": ["Ken Thompson and Rob Pike"]}
+{"_id": "q10", "text": "PRAGMA journal_mode=WAL", "answers": ["write-ahead logging"]}
+{"_id": "q11", "text": "Do readers block writers in SQLite WAL mode?", "answers": ["no"]}
+{"_id": "q12", "text": "Which part of a semantic version changes for a breaking API change?", "answers": ["MAJOR"]}
+{"_id": "q13", "text": "How long is a SHA-256 digest?", "answers": ["256-bit"]}
+{"_id": "q14", "text": "Should I store passwords with plain SHA-256?", "answers": ["Argon2, scrypt or bcrypt"]}
+{"_id": "q15", "text": "Which DNS record maps a name to an IPv6 address?", "answers": ["AAAA"]}
+{"_id": "q16", "text": "What is the S256 code challenge method?", "answers": ["base64url-encoded SHA-256 hash of the verifier"]}
+{"_id": "q17", "text": "Which RFC defines PKCE?", "answers": ["RFC 7636"]}
+{"_id": "q18", "text": "Is PUT idempotent?", "answers": ["yes"]}
+{"_id": "q19", "text": "Which HTTP methods are not idempotent?", "answers": ["POST and PATCH"]}
+{"_id": "q20", "text": "What is the default port of PostgreSQL?", "answers": ["5432"]}
+{"_id": "q21", "text": "Quel port utilise HTTPS par défaut ?", "answers": ["443"]}
+{"_id": "q22", "text": "Which protocol encrypts HTTPS traffic?", "answers": ["TLS"]}
+{"_id": "q23", "text": "Welche Speicherebene ist am schnellsten?", "answers": ["Prozessorregister"]}
+{"_id": "q24", "text": "¿Cómo libera memoria CPython?", "answers": ["conteo de referencias"]}
+{"_id": "q25", "text": "How does Python free reference cycles?", "answers": ["cyclic garbage collector"]}
+{"_id": "q26", "text": "How can a website block inline scripts?", "answers": ["Content Security Policy"]}
+{"_id": "q27", "text": "When are dependencies frozen before a release?", "answers": ["one week before each release"]}
+{"_id": "q28", "text": "What is the boiling point of mercury?", "answerable": false}
+{"_id": "q29", "text": "Who won the 1998 FIFA World Cup?", "answerable": false}
+{"_id": "q30", "text": "What is the default port of Redis?", "answerable": false}

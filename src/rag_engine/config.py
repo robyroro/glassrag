@@ -1,0 +1,279 @@
+"""Configuration.
+
+Precedence (highest first): explicit keyword overrides, ``RAG_ENGINE_*`` environment variables
+(nested with ``__``, e.g. ``RAG_ENGINE_RETRIEVAL__TOP_K=8``), the TOML config file, defaults.
+
+Secrets are never read from the config file. Components that need credentials name an environment
+variable (``api_key_env``) and read it when they are constructed.
+"""
+
+from __future__ import annotations
+
+import os
+from contextvars import ContextVar
+from pathlib import Path
+from typing import Any, Literal
+from urllib.parse import urlparse
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+    TomlConfigSettingsSource,
+)
+
+from rag_engine.core.errors import ConfigurationError
+from rag_engine.core.models import DistanceMetric, RetrievalMode
+
+DEFAULT_CONFIG_FILENAME = "rag-engine.toml"
+LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]"})
+
+_config_file: ContextVar[Path | None] = ContextVar("rag_engine_config_file", default=None)
+
+
+class _Section(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class EmbeddingSettings(_Section):
+    provider: Literal["fastembed", "hashing"] = "fastembed"
+    model: str = "BAAI/bge-small-en-v1.5"
+    dimension: int | None = Field(
+        default=None, ge=8, le=8192, description="Required for 'hashing'; inferred otherwise."
+    )
+    batch_size: int = Field(default=32, ge=1, le=1024)
+    threads: int | None = Field(default=None, ge=1)
+    cache_dir: Path | None = None
+    query_prefix: str = ""
+    passage_prefix: str = ""
+    metric: DistanceMetric = DistanceMetric.COSINE
+
+
+class VectorStoreSettings(_Section):
+    provider: Literal["qdrant", "memory"] = "qdrant"
+    path: Path | None = Field(
+        default=None, description="Embedded Qdrant storage directory (default: <data_dir>/qdrant)."
+    )
+    url: str | None = Field(default=None, description="Qdrant server URL; overrides 'path'.")
+    api_key_env: str | None = None
+    collection_prefix: str = Field(default="rag_engine_", pattern=r"^[a-z0-9_]{0,32}$")
+    timeout_s: float = Field(default=10.0, gt=0)
+
+
+class ChunkingSettings(_Section):
+    strategy: Literal["fixed", "recursive", "sentence", "paragraph", "structure"] = "recursive"
+    max_tokens: int = Field(default=256, ge=16, le=8192)
+    overlap_tokens: int = Field(default=32, ge=0)
+    min_tokens: int = Field(
+        default=16,
+        ge=0,
+        description="Trailing fragments smaller than this merge into the previous chunk.",
+    )
+    token_counter: str = "regex"  # noqa: S105 - a tokenizer name, not a credential
+    contextual_headers: bool = Field(
+        default=True,
+        description="Prefix the document title and heading path to the embedded/indexed text.",
+    )
+
+    @model_validator(mode="after")
+    def _check_overlap(self) -> ChunkingSettings:
+        if self.overlap_tokens >= self.max_tokens:
+            raise ValueError("overlap_tokens must be smaller than max_tokens")
+        return self
+
+
+class SparseSettings(_Section):
+    k1: float = Field(default=1.2, ge=0)
+    b: float = Field(default=0.75, ge=0, le=1)
+    stopwords: Literal["none", "english"] = "none"
+    split_identifiers: bool = Field(
+        default=True,
+        description="Also index the parts of identifiers such as 'ERR_CONN_RESET' or 'v1.2.3'.",
+    )
+
+
+class RetrievalSettings(_Section):
+    mode: RetrievalMode = RetrievalMode.HYBRID
+    top_k: int = Field(default=5, ge=1, le=200)
+    candidate_k: int = Field(default=50, ge=1, le=1000)
+    fusion: Literal["rrf", "convex"] = "rrf"
+    rrf_k: int = Field(default=60, ge=1)
+    dense_weight: float = Field(default=1.0, ge=0)
+    sparse_weight: float = Field(default=1.0, ge=0)
+    sparse: SparseSettings = Field(default_factory=SparseSettings)
+
+
+class RerankingSettings(_Section):
+    provider: Literal["none", "fastembed"] = "none"
+    model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
+    depth: int = Field(default=20, ge=1, le=500)
+    batch_size: int = Field(default=16, ge=1)
+    cache_dir: Path | None = None
+    threads: int | None = Field(default=None, ge=1)
+
+
+class ContextSettings(_Section):
+    budget_tokens: int = Field(default=1500, ge=64)
+    max_chunks_per_document: int | None = Field(default=3, ge=1)
+    min_score: float | None = Field(
+        default=None, description="Drop hits whose final retrieval score is below this value."
+    )
+    dedup_jaccard: float = Field(default=0.85, gt=0, le=1)
+    min_truncated_tokens: int = Field(default=48, ge=0)
+    ordering: Literal["rank", "document"] = "rank"
+
+
+class GenerationSettings(_Section):
+    provider: Literal["none", "ollama", "openai", "anthropic", "openai_compatible"] = "none"
+    model: str | None = None
+    base_url: str | None = None
+    api_key_env: str | None = None
+    temperature: float = Field(default=0.0, ge=0, le=2)
+    max_tokens: int = Field(default=512, ge=1, le=32768)
+    timeout_s: float = Field(default=120.0, gt=0)
+    max_retries: int = Field(default=2, ge=0, le=10)
+    allow_remote: bool = Field(
+        default=False,
+        description=(
+            "Must be true for any provider that sends prompts off this machine. Retrieved document "
+            "text is part of every prompt."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _check(self) -> GenerationSettings:
+        if self.provider != "none" and not self.model:
+            raise ValueError(f"generation.model is required for provider '{self.provider}'")
+        return self
+
+
+class IngestionSettings(_Section):
+    max_file_bytes: int = Field(default=50 * 1024 * 1024, ge=1)
+    max_pages: int = Field(default=2000, ge=1)
+    max_extracted_chars: int = Field(default=10_000_000, ge=1)
+    max_archive_uncompressed_bytes: int = Field(default=200 * 1024 * 1024, ge=1)
+    max_archive_ratio: float = Field(default=100.0, gt=1)
+    max_archive_entries: int = Field(default=10_000, ge=1)
+    max_csv_rows: int = Field(default=200_000, ge=1)
+    max_json_depth: int = Field(default=64, ge=1)
+
+
+class ApiKeySettings(_Section):
+    name: str
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="Hex SHA-256 of the API key.")
+    collections: list[str] = Field(default_factory=lambda: ["*"])
+
+
+class ApiSettings(_Section):
+    host: str = "127.0.0.1"
+    port: int = Field(default=8000, ge=1, le=65535)
+    api_keys: list[ApiKeySettings] = Field(default_factory=list)
+    allow_unauthenticated_remote: bool = False
+    cors_origins: list[str] = Field(default_factory=list)
+    rate_limit_per_minute: int = Field(default=0, ge=0, description="0 disables rate limiting.")
+    max_upload_bytes: int = Field(default=50 * 1024 * 1024, ge=1)
+    max_upload_files: int = Field(default=32, ge=1)
+
+
+class LoggingSettings(_Section):
+    level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    json_format: bool = False
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="RAG_ENGINE_",
+        env_nested_delimiter="__",
+        extra="forbid",
+        validate_default=True,
+    )
+
+    data_dir: Path = Path(".rag-engine")
+    embedding: EmbeddingSettings = Field(default_factory=EmbeddingSettings)
+    vector_store: VectorStoreSettings = Field(default_factory=VectorStoreSettings)
+    chunking: ChunkingSettings = Field(default_factory=ChunkingSettings)
+    retrieval: RetrievalSettings = Field(default_factory=RetrievalSettings)
+    reranking: RerankingSettings = Field(default_factory=RerankingSettings)
+    context: ContextSettings = Field(default_factory=ContextSettings)
+    generation: GenerationSettings = Field(default_factory=GenerationSettings)
+    ingestion: IngestionSettings = Field(default_factory=IngestionSettings)
+    api: ApiSettings = Field(default_factory=ApiSettings)
+    logging: LoggingSettings = Field(default_factory=LoggingSettings)
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        sources: list[PydanticBaseSettingsSource] = [init_settings, env_settings]
+        config_file = _config_file.get()
+        if config_file is not None:
+            sources.append(TomlConfigSettingsSource(settings_cls, toml_file=config_file))
+        return tuple(sources)
+
+    @field_validator("data_dir")
+    @classmethod
+    def _expand(cls, value: Path) -> Path:
+        return value.expanduser()
+
+    @property
+    def sqlite_path(self) -> Path:
+        return self.data_dir / "metadata.sqlite3"
+
+    @property
+    def qdrant_path(self) -> Path:
+        return self.vector_store.path or self.data_dir / "qdrant"
+
+    @property
+    def model_cache_dir(self) -> Path:
+        return self.embedding.cache_dir or self.data_dir / "models"
+
+    def redacted(self) -> dict[str, Any]:
+        """Configuration safe to display: contains environment variable names, never secrets."""
+        return self.model_dump(mode="json")
+
+
+def find_config_file(explicit: Path | None = None) -> Path | None:
+    if explicit is not None:
+        if not explicit.is_file():
+            raise ConfigurationError(f"config file not found: {explicit}")
+        return explicit
+    env_path = os.environ.get("RAG_ENGINE_CONFIG")
+    if env_path:
+        path = Path(env_path)
+        if not path.is_file():
+            raise ConfigurationError(f"RAG_ENGINE_CONFIG points to a missing file: {path}")
+        return path
+    default = Path.cwd() / DEFAULT_CONFIG_FILENAME
+    return default if default.is_file() else None
+
+
+def load_settings(config_file: Path | None = None, **overrides: Any) -> Settings:
+    """Load settings from the config file, environment and overrides.
+
+    A relative ``data_dir`` in a config file is resolved against the directory of that file, so a
+    server started from another working directory uses the same data.
+    """
+    path = find_config_file(config_file)
+    token = _config_file.set(path.resolve() if path else None)
+    try:
+        settings = Settings(**overrides)
+    except ValueError as exc:
+        raise ConfigurationError(f"invalid configuration: {exc}") from exc
+    finally:
+        _config_file.reset(token)
+    if path is not None and not settings.data_dir.is_absolute() and "data_dir" not in overrides:
+        settings = settings.model_copy(
+            update={"data_dir": path.resolve().parent / settings.data_dir}
+        )
+    return settings
+
+
+def is_local_url(url: str) -> bool:
+    host = urlparse(url).hostname or ""
+    return host in LOCAL_HOSTS or host.endswith(".localhost")

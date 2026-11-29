@@ -1,0 +1,144 @@
+"""Citation extraction and validation.
+
+Citations come only from markers the model wrote *and* that exist in the assembled context. A
+marker that does not correspond to a provided source is reported as invalid and never turned into a
+citation, so the model cannot introduce sources the engine did not retrieve.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from rag_engine.chunking.strategies import sentence_spans
+from rag_engine.core.models import AnswerStatus, AssembledContext, Citation, ContextItem
+from rag_engine.grounding.prompts import ABSTAIN_TOKEN
+from rag_engine.retrieval.lexical import ENGLISH_STOPWORDS, LexicalTokenizer
+
+_MARKER_GROUP_RE = re.compile(r"\[(\s*\d{1,4}(?:\s*[,;]\s*\d{1,4})*\s*)\]")
+_tokenizer = LexicalTokenizer(split_identifiers=False)
+
+
+@dataclass(frozen=True, slots=True)
+class GroundingCheck:
+    status: AnswerStatus
+    citations: tuple[Citation, ...]
+    invalid_markers: tuple[int, ...]
+    abstain_reason: str | None
+
+
+def extract_markers(text: str) -> list[int]:
+    """Markers in order of first appearance, e.g. ``"a [2] b [1, 3]"`` → ``[2, 1, 3]``."""
+    seen: dict[int, None] = {}
+    for group in _MARKER_GROUP_RE.finditer(text):
+        for number in re.split(r"[,;]", group.group(1)):
+            seen.setdefault(int(number), None)
+    return list(seen)
+
+
+def is_abstention(text: str) -> bool:
+    stripped = text.strip().strip("*_`\"'").strip()
+    return stripped.upper().startswith(ABSTAIN_TOKEN) and len(stripped) <= len(ABSTAIN_TOKEN) + 80
+
+
+def select_excerpt(item: ContextItem, query: str, max_chars: int = 320) -> str:
+    """Pick the sentence(s) of the cited chunk that overlap most with the query."""
+    text = item.text
+    spans = sentence_spans(text, 0, len(text))
+    if not spans:
+        return text[:max_chars]
+    query_terms = set(_tokenizer.tokenize(query))
+    best = max(
+        range(len(spans)),
+        key=lambda i: (
+            len(query_terms & set(_tokenizer.tokenize(text[spans[i][0] : spans[i][1]]))),
+            -i,
+        ),
+    )
+    start, end = spans[best]
+    j = best + 1
+    while j < len(spans) and spans[j][1] - start <= max_chars:
+        end = spans[j][1]
+        j += 1
+    excerpt = text[start:end]
+    if len(excerpt) > max_chars:
+        cut = excerpt[:max_chars].rsplit(" ", 1)[0]
+        excerpt = f"{cut}…"
+    return excerpt
+
+
+def _claims_by_marker(answer: str) -> dict[int, list[str]]:
+    """Map each cited marker to the sentence(s) that cite it.
+
+    A sentence consisting only of markers (``"... by default. [3]"``) is attributed to the
+    preceding sentence.
+    """
+    claims: dict[int, list[str]] = {}
+    previous = ""
+    for start, end in sentence_spans(answer, 0, len(answer)):
+        sentence = answer[start:end]
+        content = _MARKER_GROUP_RE.sub("", sentence).strip()
+        has_words = re.search(r"\w", content) is not None
+        for marker in extract_markers(sentence):
+            claims.setdefault(marker, []).append(content if has_words else previous)
+        if has_words:
+            previous = content
+    return claims
+
+
+def lexical_support(claim: str, evidence: str) -> float | None:
+    """Fraction of the claim's content terms that occur in the evidence (``None`` if no terms).
+
+    A cheap, deterministic consistency signal: a low value suggests the cited source may not
+    contain what the sentence states. It is not an entailment check and not a probability.
+    """
+    terms = {
+        t
+        for t in _tokenizer.tokenize(claim)
+        if t not in ENGLISH_STOPWORDS and (len(t) > 1 or t.isdigit())
+    }
+    if not terms:
+        return None
+    return round(len(terms & set(_tokenizer.tokenize(evidence))) / len(terms), 4)
+
+
+def check_grounding(answer: str, context: AssembledContext, query: str) -> GroundingCheck:
+    if is_abstention(answer):
+        return GroundingCheck(
+            AnswerStatus.ABSTAINED, (), (), "the model reported insufficient evidence"
+        )
+    if not _MARKER_GROUP_RE.sub("", answer).strip(" \t\n.,;:-*_`\"'"):
+        # Small models sometimes reply with citation markers only; that is not an answer.
+        return GroundingCheck(AnswerStatus.ABSTAINED, (), (), "the model returned no answer text")
+    citations: list[Citation] = []
+    invalid: list[int] = []
+    claims = _claims_by_marker(answer)
+    for marker in extract_markers(answer):
+        item = context.by_marker(marker)
+        if item is None:
+            invalid.append(marker)
+            continue
+        meta = item.chunk.metadata
+        evidence = f"{meta.document_title}\n{item.text}"
+        scores = [
+            s
+            for s in (lexical_support(c, evidence) for c in claims.get(marker, []))
+            if s is not None
+        ]
+        citations.append(
+            Citation(
+                marker=marker,
+                document_id=meta.document_id,
+                document_title=meta.document_title,
+                chunk_id=item.chunk.id,
+                source_uri=meta.source_uri,
+                location=meta.location,
+                excerpt=select_excerpt(item, query),
+                retrieval_rank=item.retrieval_rank,
+                retrieval_score=item.retrieval_score,
+                score_kind=item.score_kind,
+                lexical_support=min(scores) if scores else None,
+            )
+        )
+    status = AnswerStatus.ANSWERED if citations else AnswerStatus.UNSUPPORTED
+    return GroundingCheck(status, tuple(citations), tuple(invalid), None)

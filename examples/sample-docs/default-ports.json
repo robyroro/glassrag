@@ -1,0 +1,10 @@
+{
+  "title": "Common default port numbers",
+  "ports": [
+    {"port": 22, "service": "SSH"},
+    {"port": 53, "service": "DNS"},
+    {"port": 443, "service": "HTTPS"},
+    {"port": 5432, "service": "PostgreSQL"},
+    {"port": 6333, "service": "Qdrant HTTP API"}
+  ]
+}

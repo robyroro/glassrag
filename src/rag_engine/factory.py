@@ -1,0 +1,132 @@
+"""Build engine components from :class:`~rag_engine.config.Settings`.
+
+This is the only place that maps configuration names to concrete adapter classes. Library users
+who want custom components can skip it and pass instances to :class:`~rag_engine.RAGEngine`.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+
+from rag_engine.config import GenerationSettings, Settings
+from rag_engine.core.errors import ConfigurationError
+from rag_engine.core.protocols import EmbeddingProvider, GenerationProvider, Reranker, VectorStore
+from rag_engine.embeddings.providers import FastEmbedProvider, HashingEmbedder
+from rag_engine.generation.providers import AnthropicProvider, OllamaProvider, OpenAIChatProvider
+from rag_engine.reranking.providers import FastEmbedReranker
+from rag_engine.storage.vectors import InMemoryVectorStore, QdrantVectorStore
+
+logger = logging.getLogger(__name__)
+
+
+def _secret(
+    env_name: str | None, default_env: str | None, *, required: bool, what: str
+) -> str | None:
+    name = env_name or default_env
+    value = os.environ.get(name) if name else None
+    if required and not value:
+        raise ConfigurationError(f"{what} requires an API key in the environment variable {name}")
+    return value or None
+
+
+def build_embedder(settings: Settings) -> EmbeddingProvider:
+    cfg = settings.embedding
+    if cfg.provider == "hashing":
+        return HashingEmbedder(dimension=cfg.dimension or 512)
+    return FastEmbedProvider(
+        cfg.model,
+        cache_dir=settings.model_cache_dir,
+        threads=cfg.threads,
+        batch_size=cfg.batch_size,
+        query_prefix=cfg.query_prefix,
+        passage_prefix=cfg.passage_prefix,
+    )
+
+
+def build_vector_store(settings: Settings) -> VectorStore:
+    cfg = settings.vector_store
+    if cfg.provider == "memory":
+        return InMemoryVectorStore()
+    api_key = _secret(cfg.api_key_env, None, required=False, what="Qdrant")
+    return QdrantVectorStore(
+        path=None if cfg.url else settings.qdrant_path,
+        url=cfg.url,
+        api_key=api_key,
+        prefix=cfg.collection_prefix,
+        timeout_s=cfg.timeout_s,
+    )
+
+
+def build_reranker(settings: Settings) -> Reranker | None:
+    cfg = settings.reranking
+    if cfg.provider == "none":
+        return None
+    return FastEmbedReranker(
+        cfg.model,
+        cache_dir=cfg.cache_dir or settings.model_cache_dir,
+        threads=cfg.threads,
+        batch_size=cfg.batch_size,
+    )
+
+
+def build_generator(cfg: GenerationSettings) -> GenerationProvider | None:
+    if cfg.provider == "none":
+        return None
+    if not cfg.model:
+        raise ConfigurationError(f"generation.model is required for provider '{cfg.provider}'")
+    model, timeout_s, retries = cfg.model, cfg.timeout_s, cfg.max_retries
+    provider: OllamaProvider | OpenAIChatProvider | AnthropicProvider
+    if cfg.provider == "ollama":
+        provider = OllamaProvider(
+            model=model,
+            base_url=cfg.base_url or OllamaProvider.DEFAULT_URL,
+            timeout_s=timeout_s,
+            max_retries=retries,
+        )
+    elif cfg.provider == "openai":
+        key = _secret(cfg.api_key_env, "OPENAI_API_KEY", required=True, what="The OpenAI provider")
+        provider = OpenAIChatProvider(
+            base_url=cfg.base_url or OpenAIChatProvider.DEFAULT_URL,
+            headers={"Authorization": f"Bearer {key}"},
+            model=model,
+            timeout_s=timeout_s,
+            max_retries=retries,
+        )
+    elif cfg.provider == "openai_compatible":
+        if not cfg.base_url:
+            raise ConfigurationError("generation.base_url is required for 'openai_compatible'")
+        key = _secret(cfg.api_key_env, None, required=False, what="The OpenAI-compatible provider")
+        provider = OpenAIChatProvider(
+            compatible=True,
+            base_url=cfg.base_url,
+            headers={"Authorization": f"Bearer {key}"} if key else {},
+            model=model,
+            timeout_s=timeout_s,
+            max_retries=retries,
+        )
+    else:
+        key = _secret(
+            cfg.api_key_env, "ANTHROPIC_API_KEY", required=True, what="The Anthropic provider"
+        )
+        provider = AnthropicProvider(
+            base_url=cfg.base_url or AnthropicProvider.DEFAULT_URL,
+            headers={"x-api-key": key or "", "anthropic-version": AnthropicProvider.API_VERSION},
+            model=model,
+            timeout_s=timeout_s,
+            max_retries=retries,
+        )
+    if provider.is_remote:
+        if not cfg.allow_remote:
+            provider.close()
+            raise ConfigurationError(
+                f"generation provider '{cfg.provider}' at {provider.base_url} is not on this "
+                "machine. Prompts include retrieved document text. "
+                "Set generation.allow_remote = true to allow it."
+            )
+        logger.warning(
+            "generation provider '%s' sends prompts, including retrieved document text, to %s",
+            cfg.provider,
+            provider.base_url,
+        )
+    return provider

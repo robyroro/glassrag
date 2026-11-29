@@ -1,0 +1,113 @@
+"""CLI commands against an offline configuration (hashing embedder, embedded Qdrant)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from helpers import SAMPLE_DOCS, SMOKE_DATASET
+from rag_engine.cli.main import app
+
+runner = CliRunner()
+
+CONFIG = """
+data_dir = "data"
+[embedding]
+provider = "hashing"
+dimension = 256
+[vector_store]
+provider = "{vector_store}"
+"""
+
+
+@pytest.fixture
+def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    path = tmp_path / "rag-engine.toml"
+    path.write_text(CONFIG.format(vector_store="qdrant"), encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    return path
+
+
+def run(*args: str) -> tuple[int, str]:
+    result = runner.invoke(app, list(args))
+    return result.exit_code, result.stdout + (result.stderr if result.stderr_bytes else "")
+
+
+def test_init_writes_a_valid_config(tmp_path: Path) -> None:
+    code, out = run("init", str(tmp_path))
+    assert code == 0 and (tmp_path / "rag-engine.toml").is_file()
+    assert run("init", str(tmp_path))[0] == 1
+    code, out = run("config", "validate", "--config", str(tmp_path / "rag-engine.toml"))
+    assert code == 0 and "valid" in out
+
+
+def test_ingest_retrieve_and_manage(config: Path) -> None:
+    code, out = run("ingest", str(SAMPLE_DOCS), "-C", "docs", "--config", str(config))
+    assert code == 0, out
+    assert "6 indexed" in out
+
+    code, out = run("retrieve", "ECONNRESET", "-C", "docs", "--config", str(config), "--json")
+    result = json.loads(out)
+    assert code == 0 and "ECONNRESET" in result["hits"][0]["chunk"]["text"]
+
+    code, out = run(
+        "retrieve",
+        "Retry-After header",
+        "-C",
+        "docs",
+        "--config",
+        str(config),
+        "--trace",
+        "--mode",
+        "sparse",
+    )
+    assert code == 0 and "sparse" in out and "total" in out
+
+    code, out = run("collections", "list", "--config", str(config), "--json")
+    assert json.loads(out)[0]["document_count"] == 6
+
+    code, out = run("documents", "list", "-C", "docs", "--config", str(config), "--json")
+    doc_id = json.loads(out)[0]["id"]
+    assert run("documents", "delete", doc_id, "-C", "docs", "--config", str(config))[0] == 0
+    assert run("collections", "verify", "docs", "--config", str(config))[0] == 0
+    assert run("collections", "delete", "docs", "--yes", "--config", str(config))[0] == 0
+
+
+def test_errors_are_reported_without_tracebacks(config: Path) -> None:
+    code, out = run("retrieve", "x", "-C", "missing", "--config", str(config))
+    assert code == 1 and "collection_not_found" in out and "Traceback" not in out
+    code, out = run("query", "x", "-C", "missing", "--config", str(config))
+    assert code == 1
+
+
+def test_doctor_json(config: Path) -> None:
+    code, out = run("doctor", "--config", str(config), "--json")
+    checks = {c["name"]: c["status"] for c in json.loads(out)}
+    assert code == 0
+    assert checks["metadata store"] == "ok" and checks["vector store"] == "ok"
+    assert checks["generation"] == "info"
+
+
+def test_benchmark_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    bench = tmp_path / "bench.toml"
+    bench.write_text(
+        f"""
+name = "cli-smoke"
+dataset = "{SMOKE_DATASET.as_posix()}"
+k_values = [1, 5]
+[base.embedding]
+provider = "hashing"
+dimension = 128
+[[variants]]
+name = "sparse"
+retrieval = {{ mode = "sparse" }}
+""",
+        encoding="utf-8",
+    )
+    code, out = run("benchmark", "run", str(bench), "--output", str(tmp_path / "reports"))
+    assert code == 0, out
+    assert "| sparse |" in out

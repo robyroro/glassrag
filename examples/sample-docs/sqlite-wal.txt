@@ -1,0 +1,9 @@
+SQLite write-ahead logging
+
+In write-ahead logging mode, SQLite appends changes to a separate WAL file instead of overwriting
+the database file directly. Readers keep a consistent snapshot while a writer appends, so readers
+do not block the writer and the writer does not block readers. A checkpoint moves changes back
+into the main database file.
+
+WAL mode is enabled with PRAGMA journal_mode=WAL; and it persists across connections. There can
+still be only one writer at a time.
