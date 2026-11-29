@@ -4,8 +4,9 @@ Chronological record of evaluation runs. Each entry names the report directory u
 `benchmarks/reports/`, which contains the manifest (configuration, versions, model revisions,
 hardware, dataset fingerprint), aggregate results and per-query raw output.
 
-All runs below used the bundled smoke corpus (17 documents, 27 judged queries, 3 unanswerable)
-on one machine: AMD Ryzen 5 3600 (6 cores / 12 threads), 32 GB RAM, Windows 11, CPU only.
+Unless stated otherwise, runs used the bundled smoke corpus (17 documents, 27 judged queries,
+3 unanswerable). All runs used one machine: AMD Ryzen 5 3600 (6 cores / 12 threads), 32 GB RAM,
+Windows 11, CPU only.
 With n = 27, a difference of one query is 3.7 percentage points; none of the differences below
 should be read as statistically meaningful.
 
@@ -90,10 +91,60 @@ known-wrong citations (q18: 0.00, q20: 0.25) and the wrong answer q19 (0.29), bu
 correct cross-lingual or paraphrased answers low (q22, an English answer citing the French
 source: 0.33). It is a triage signal, not a verifier.
 
+## 2026-11-29 — BEIR SciFact retrieval (`20261129T181546Z_scifact-retrieval`)
+
+Config: `benchmarks/configurations/scifact-retrieval.toml`. Dataset: BEIR SciFact test split
+(5,183 abstracts, 300 queries), downloaded from the BEIR distribution
+(`scifact.zip`, SHA-256 `536e1444…0165`; dataset files fingerprint `3a716c7a…eaf3` in the
+manifest). SciFact is licensed CC BY-NC 2.0 and is not redistributed here. Same machine as above.
+
+Evaluation details that differ from the BEIR paper: rankings are at document level, built from
+the top 30 chunk hits (first hit per document wins); documents are indexed as title + abstract
+with the title also used as a contextual header; the lexical tokenizer has no stemming.
+
+| Variant | nDCG@10 [95% CI] | Recall@10 | MRR@10 | p50 / p95 retrieval |
+|---|---:|---:|---:|---:|
+| bm25 | 0.665 [0.620, 0.711] | 0.781 | 0.637 | 200 / 347 ms |
+| dense-bge-small | 0.719 [0.675, 0.762] | 0.840 | 0.684 | 32 / 37 ms |
+| hybrid-rrf | 0.712 [0.670, 0.755] | 0.845 | 0.675 | 211 / 363 ms |
+| hybrid-rrf-rerank (MiniLM-L6, depth 30) | 0.705 [0.663, 0.747] | 0.842 | 0.670 | 1,366 / 1,634 ms |
+| hybrid-rrf-fixed128 (fixed 128-token chunks) | 0.723 [0.681, 0.765] | 0.853 | 0.687 | 325 / 621 ms |
+
+Intervals are 95% bootstrap intervals over queries (5,000 resamples, seed 13), computed with
+`scripts/compare_variants.py`. Paired differences in nDCG@10:
+
+- vs bm25: dense +0.053 [+0.013, +0.094], hybrid +0.047 [+0.023, +0.071], hybrid-rerank
+  +0.039 [+0.007, +0.073], fixed128 +0.057 [+0.034, +0.082]. All exclude zero.
+- vs dense: hybrid −0.006 [−0.034, +0.021], hybrid-rerank −0.014 [−0.042, +0.015], fixed128
+  +0.004 [−0.023, +0.031]. None is distinguishable from zero on 300 queries.
+
+Observations:
+
+- For orientation, the BM25 baseline commonly cited for SciFact in BEIR is 0.665 nDCG@10
+  (Thakur et al., 2021, as reproduced in later papers' tables; we did not check it against the
+  original table). Our BM25 matches it, but the setups differ, so this is a sanity check, not a
+  reproduction.
+- The general-domain MS MARCO MiniLM cross-encoder did not improve scientific-claim retrieval
+  and added about 1.1 s per query on CPU. A domain-appropriate or larger reranker
+  (e.g. `BAAI/bge-reranker-base`) is the next thing to try.
+- Hybrid did not beat dense here, unlike the identifier-heavy smoke queries. Whether fusion helps
+  depends on the query distribution; the router experiments on the roadmap target exactly this.
+- **BM25 latency is the main engine bottleneck.** The sparse stage took 183 ms p50 with 7,585
+  chunks and 304 ms with 12,912 chunks, because statistics and postings are aggregated in SQL on
+  every query (ADR 0002). Dense search over the in-memory store took 12–18 ms.
+- **Indexing throughput is bounded by ONNX inference**: 790 s for 7,585 chunks (9.6 chunks/s).
+  Profiling 300 documents showed 94% of ingestion time inside `onnxruntime` and about 3.5% in
+  parsing, chunking and SQLite writes. A 96-document probe ran at 7.8 docs/s with batch size 32
+  and 9.1 docs/s with batch size 8; the thread count made no difference. FastEmbed serves this
+  model as an int8-quantized export, which may run slowly on this CPU generation; not
+  investigated further.
+- Process memory after indexing was about 1.6 GB (RSS, includes the model and the in-memory
+  vector store); peak working set over the whole run was 2.9 GB.
+
 ## Next experiments
 
-1. Run a public BEIR dataset (SciFact is small enough for CPU) to obtain non-saturated retrieval
-   numbers; requires downloading the dataset under its license.
+1. Speed up BM25 (cache per-collection statistics, bound postings for very frequent terms, or
+   use a dedicated index) and re-measure latency at 10k–100k chunks.
 2. Compare chunking strategies on a corpus with long, structured documents.
 3. Evaluate a second generation model to separate model effects from prompt effects.
 4. Replace or complement lexical support with an NLI-style entailment check and measure its

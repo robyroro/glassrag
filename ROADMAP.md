@@ -19,7 +19,8 @@ Remaining before tagging 0.1.0:
 
 - [ ] Run the Docker Compose deployment end to end and fix what it reveals
 - [ ] Run CI on a hosted repository (Linux and Windows)
-- [ ] Evaluate on at least one public BEIR dataset and publish the report
+- [x] Evaluate on at least one public BEIR dataset and publish the report (SciFact)
+- [ ] Make BM25 fast at 10k+ chunks (cached collection statistics, faster postings access)
 - [ ] Parser sandboxing (subprocess with time and memory limits)
 
 ## v0.2.0 — Developer experience

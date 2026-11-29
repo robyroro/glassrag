@@ -194,21 +194,31 @@ definitions: [docs/guides/evaluation.md](docs/guides/evaluation.md).
 
 ### Measured so far
 
-Only one dataset has been evaluated: the bundled **smoke corpus** (17 short documents written for
-this project, 27 judged queries plus 3 unanswerable ones). It is far too small and too easy to
-compare methods — most variants reach the ceiling — and is meant to check that the pipeline and
-metrics behave. Full reports, including hardware and model revisions, are in
-[benchmarks/reports](benchmarks/reports).
+Two datasets have been evaluated on one CPU-only desktop (Ryzen 5 3600). Full reports, including
+hardware, model revisions and per-query output, are in [benchmarks/reports](benchmarks/reports);
+the analysis is in [docs/research/experiment-log.md](docs/research/experiment-log.md).
 
-| Variant (smoke corpus) | nDCG@10 | MRR@10 | Hit@1 | p50 retrieval latency |
-|---|---:|---:|---:|---:|
-| BM25 | 1.000 | 1.000 | 1.000 | 0.7 ms |
-| Dense, bge-small-en-v1.5 | 0.979 | 0.972 | 0.963 | 13.7 ms |
-| Hybrid (RRF) | 1.000 | 1.000 | 1.000 | 14.1 ms |
-| Hybrid + MiniLM reranker | 1.000 | 1.000 | 1.000 | 446 ms |
-| Dense, multilingual MiniLM | 0.949 | 0.932 | 0.889 | 9.2 ms |
+**BEIR SciFact** (test split, 5,183 abstracts, 300 queries; dataset downloaded separately, CC BY-NC
+2.0). Document-level ranking from the top 30 chunk hits; 95% bootstrap intervals over queries:
 
-Answer-level run with `qwen2.5:3b` through Ollama (hybrid + reranking, temperature 0): the
+| Variant | nDCG@10 [95% CI] | Recall@10 | p50 retrieval latency |
+|---|---:|---:|---:|
+| BM25 | 0.665 [0.620, 0.711] | 0.781 | 200 ms |
+| Dense, bge-small-en-v1.5 | 0.719 [0.675, 0.762] | 0.840 | 32 ms |
+| Hybrid (RRF) | 0.712 [0.670, 0.755] | 0.845 | 211 ms |
+| Hybrid + MiniLM-L6 reranker | 0.705 [0.663, 0.747] | 0.842 | 1,366 ms |
+| Hybrid, fixed 128-token chunks | 0.723 [0.681, 0.765] | 0.853 | 325 ms |
+
+Dense and hybrid variants beat BM25 (paired differences exclude zero); differences among the
+dense-based variants are not distinguishable on 300 queries. The general-domain reranker did not
+help on this scientific dataset. BM25 latency is dominated by per-query SQL aggregation and is
+the main performance limitation found so far.
+
+The bundled **smoke corpus** (17 documents written for this project, 27 judged plus 3
+unanswerable queries) saturates — most variants score 1.0 — and only checks that the pipeline and
+metrics behave.
+
+Answer-level run on the smoke corpus with `qwen2.5:3b` through Ollama (hybrid + reranking, temperature 0): the
 reference answer string appeared in 18 of 27 answers (abstentions count as misses), all 3
 unanswerable questions were declined, and every cited marker referred to a provided source. These
 string-matching metrics are a coarse signal; see
@@ -220,8 +230,11 @@ string-matching metrics are a coarse signal; see
   refers to a source that was in the context. It does not verify that the source supports the
   sentence. With small local models we observed correct retrieval followed by a wrong,
   validly-cited answer.
-- **Evaluation coverage is minimal.** No public benchmark has been run yet; no claims are made
+- **Evaluation coverage is small.** One public dataset (SciFact, English, short documents) and a
+  toy corpus. No multilingual or long-document benchmark has been run, and no claims are made
   about quality relative to other systems.
+- **Indexing is slow on CPU**: about 10 chunks/s for SciFact abstracts with the default model on
+  the test machine, almost entirely ONNX inference time.
 - **Token counts are approximate by default.** The default counter counts words and punctuation,
   which undercounts subword tokens. A Hugging Face tokenizer can be configured
   (`chunking.token_counter = "hf:<name>"`).
@@ -230,9 +243,9 @@ string-matching metrics are a coarse signal; see
   indexes, not printed page labels.
 - **Embedded Qdrant is single-process.** Use a Qdrant server when the API and CLI must run at the
   same time. The in-memory vector store does not persist.
-- **BM25 statistics are computed per query** from SQLite. This is simple and exact but will be
-  slow for very large collections (hundreds of thousands of chunks); no large-scale measurements
-  have been made.
+- **BM25 is slow beyond a few thousand chunks**: statistics and postings are aggregated in SQLite
+  on every query, measured at 183 ms (7.6k chunks) and 304 ms (12.9k chunks) for the sparse
+  stage. Caching and indexing improvements are the next engineering milestone.
 - **No web interface yet**, and PostgreSQL metadata storage and OpenTelemetry export are not
   implemented (both are planned).
 

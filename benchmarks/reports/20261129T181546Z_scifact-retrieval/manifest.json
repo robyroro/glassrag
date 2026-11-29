@@ -1,0 +1,586 @@
+{
+  "benchmark": "scifact-retrieval",
+  "config_file": "./benchmarks/configurations/scifact-retrieval.toml",
+  "started_at": "2026-11-29T18:15:46.657590+00:00",
+  "finished_at": "2026-11-29T18:51:56.372311+00:00",
+  "hardware": {
+    "platform": "Windows-11-10.0.26320-SP0",
+    "machine": "AMD64",
+    "processor": "AMD64 Family 23 Model 113 Stepping 0, AuthenticAMD",
+    "logical_cpus": 12,
+    "python": "3.14.3",
+    "memory_total_gb": 31.9
+  },
+  "software": {
+    "rag-engine": "0.1.0.dev0",
+    "numpy": "2.5.5",
+    "pydantic": "2.14.4",
+    "fastembed": "0.9.1",
+    "onnxruntime": "1.32.0",
+    "qdrant-client": "1.20.0",
+    "pypdf": "6.21.4"
+  },
+  "dataset": {
+    "name": "scifact",
+    "path": "./benchmarks/datasets/scifact",
+    "split": "test",
+    "fingerprint_sha256": "3a716c7a1d9c379f902db616a0a9bc722a8eec2b3de4fed611844da69104eaf3",
+    "documents": 5183,
+    "queries_evaluated": 300,
+    "max_queries": 0,
+    "seed": 13
+  },
+  "k_values": [
+    1,
+    5,
+    10
+  ],
+  "models": {
+    "bm25": {
+      "embedding": {
+        "provider": "fastembed",
+        "model": "BAAI/bge-small-en-v1.5",
+        "dimension": 384,
+        "revision": "aa8f8b060edb00e03bfdd08813a2949946c8ba55"
+      },
+      "reranker": null,
+      "generation": null
+    },
+    "dense-bge-small": {
+      "embedding": {
+        "provider": "fastembed",
+        "model": "BAAI/bge-small-en-v1.5",
+        "dimension": 384,
+        "revision": "aa8f8b060edb00e03bfdd08813a2949946c8ba55"
+      },
+      "reranker": null,
+      "generation": null
+    },
+    "hybrid-rrf": {
+      "embedding": {
+        "provider": "fastembed",
+        "model": "BAAI/bge-small-en-v1.5",
+        "dimension": 384,
+        "revision": "aa8f8b060edb00e03bfdd08813a2949946c8ba55"
+      },
+      "reranker": null,
+      "generation": null
+    },
+    "hybrid-rrf-rerank": {
+      "embedding": {
+        "provider": "fastembed",
+        "model": "BAAI/bge-small-en-v1.5",
+        "dimension": 384,
+        "revision": "aa8f8b060edb00e03bfdd08813a2949946c8ba55"
+      },
+      "reranker": {
+        "model": "Xenova/ms-marco-MiniLM-L-6-v2",
+        "revision": "a09144355adeed5f58c8ed011d209bf8ee5a1fec"
+      },
+      "generation": null
+    },
+    "hybrid-rrf-fixed128": {
+      "embedding": {
+        "provider": "fastembed",
+        "model": "BAAI/bge-small-en-v1.5",
+        "dimension": 384,
+        "revision": "aa8f8b060edb00e03bfdd08813a2949946c8ba55"
+      },
+      "reranker": null,
+      "generation": null
+    }
+  },
+  "variants": {
+    "bm25": {
+      "data_dir": "<tmp>/rag-engine-bench-evl6ohek/probe",
+      "embedding": {
+        "provider": "fastembed",
+        "model": "BAAI/bge-small-en-v1.5",
+        "dimension": null,
+        "batch_size": 32,
+        "threads": null,
+        "cache_dir": "./.rag-engine/models",
+        "query_prefix": "",
+        "passage_prefix": "",
+        "metric": "cosine"
+      },
+      "vector_store": {
+        "provider": "memory",
+        "path": null,
+        "url": null,
+        "api_key_env": null,
+        "collection_prefix": "rag_engine_",
+        "timeout_s": 10.0
+      },
+      "chunking": {
+        "strategy": "recursive",
+        "max_tokens": 256,
+        "overlap_tokens": 32,
+        "min_tokens": 16,
+        "token_counter": "regex",
+        "contextual_headers": true
+      },
+      "retrieval": {
+        "mode": "sparse",
+        "top_k": 5,
+        "candidate_k": 50,
+        "fusion": "rrf",
+        "rrf_k": 60,
+        "dense_weight": 1.0,
+        "sparse_weight": 1.0,
+        "sparse": {
+          "k1": 1.2,
+          "b": 0.75,
+          "stopwords": "none",
+          "split_identifiers": true
+        }
+      },
+      "reranking": {
+        "provider": "none",
+        "model": "Xenova/ms-marco-MiniLM-L-6-v2",
+        "depth": 20,
+        "batch_size": 16,
+        "cache_dir": "./.rag-engine/models",
+        "threads": null
+      },
+      "context": {
+        "budget_tokens": 1500,
+        "max_chunks_per_document": 3,
+        "min_score": null,
+        "dedup_jaccard": 0.85,
+        "min_truncated_tokens": 48,
+        "ordering": "rank"
+      },
+      "generation": {
+        "provider": "none",
+        "model": null,
+        "base_url": null,
+        "api_key_env": null,
+        "temperature": 0.0,
+        "max_tokens": 512,
+        "timeout_s": 120.0,
+        "max_retries": 2,
+        "allow_remote": false
+      },
+      "ingestion": {
+        "max_file_bytes": 52428800,
+        "max_pages": 2000,
+        "max_extracted_chars": 10000000,
+        "max_archive_uncompressed_bytes": 209715200,
+        "max_archive_ratio": 100.0,
+        "max_archive_entries": 10000,
+        "max_csv_rows": 200000,
+        "max_json_depth": 64
+      },
+      "api": {
+        "host": "127.0.0.1",
+        "port": 8000,
+        "api_keys": [],
+        "allow_unauthenticated_remote": false,
+        "cors_origins": [],
+        "rate_limit_per_minute": 0,
+        "max_upload_bytes": 52428800,
+        "max_upload_files": 32
+      },
+      "logging": {
+        "level": "INFO",
+        "json_format": false
+      }
+    },
+    "dense-bge-small": {
+      "data_dir": "<tmp>/rag-engine-bench-evl6ohek/probe",
+      "embedding": {
+        "provider": "fastembed",
+        "model": "BAAI/bge-small-en-v1.5",
+        "dimension": null,
+        "batch_size": 32,
+        "threads": null,
+        "cache_dir": "./.rag-engine/models",
+        "query_prefix": "",
+        "passage_prefix": "",
+        "metric": "cosine"
+      },
+      "vector_store": {
+        "provider": "memory",
+        "path": null,
+        "url": null,
+        "api_key_env": null,
+        "collection_prefix": "rag_engine_",
+        "timeout_s": 10.0
+      },
+      "chunking": {
+        "strategy": "recursive",
+        "max_tokens": 256,
+        "overlap_tokens": 32,
+        "min_tokens": 16,
+        "token_counter": "regex",
+        "contextual_headers": true
+      },
+      "retrieval": {
+        "mode": "dense",
+        "top_k": 5,
+        "candidate_k": 50,
+        "fusion": "rrf",
+        "rrf_k": 60,
+        "dense_weight": 1.0,
+        "sparse_weight": 1.0,
+        "sparse": {
+          "k1": 1.2,
+          "b": 0.75,
+          "stopwords": "none",
+          "split_identifiers": true
+        }
+      },
+      "reranking": {
+        "provider": "none",
+        "model": "Xenova/ms-marco-MiniLM-L-6-v2",
+        "depth": 20,
+        "batch_size": 16,
+        "cache_dir": "./.rag-engine/models",
+        "threads": null
+      },
+      "context": {
+        "budget_tokens": 1500,
+        "max_chunks_per_document": 3,
+        "min_score": null,
+        "dedup_jaccard": 0.85,
+        "min_truncated_tokens": 48,
+        "ordering": "rank"
+      },
+      "generation": {
+        "provider": "none",
+        "model": null,
+        "base_url": null,
+        "api_key_env": null,
+        "temperature": 0.0,
+        "max_tokens": 512,
+        "timeout_s": 120.0,
+        "max_retries": 2,
+        "allow_remote": false
+      },
+      "ingestion": {
+        "max_file_bytes": 52428800,
+        "max_pages": 2000,
+        "max_extracted_chars": 10000000,
+        "max_archive_uncompressed_bytes": 209715200,
+        "max_archive_ratio": 100.0,
+        "max_archive_entries": 10000,
+        "max_csv_rows": 200000,
+        "max_json_depth": 64
+      },
+      "api": {
+        "host": "127.0.0.1",
+        "port": 8000,
+        "api_keys": [],
+        "allow_unauthenticated_remote": false,
+        "cors_origins": [],
+        "rate_limit_per_minute": 0,
+        "max_upload_bytes": 52428800,
+        "max_upload_files": 32
+      },
+      "logging": {
+        "level": "INFO",
+        "json_format": false
+      }
+    },
+    "hybrid-rrf": {
+      "data_dir": "<tmp>/rag-engine-bench-evl6ohek/probe",
+      "embedding": {
+        "provider": "fastembed",
+        "model": "BAAI/bge-small-en-v1.5",
+        "dimension": null,
+        "batch_size": 32,
+        "threads": null,
+        "cache_dir": "./.rag-engine/models",
+        "query_prefix": "",
+        "passage_prefix": "",
+        "metric": "cosine"
+      },
+      "vector_store": {
+        "provider": "memory",
+        "path": null,
+        "url": null,
+        "api_key_env": null,
+        "collection_prefix": "rag_engine_",
+        "timeout_s": 10.0
+      },
+      "chunking": {
+        "strategy": "recursive",
+        "max_tokens": 256,
+        "overlap_tokens": 32,
+        "min_tokens": 16,
+        "token_counter": "regex",
+        "contextual_headers": true
+      },
+      "retrieval": {
+        "mode": "hybrid",
+        "top_k": 5,
+        "candidate_k": 50,
+        "fusion": "rrf",
+        "rrf_k": 60,
+        "dense_weight": 1.0,
+        "sparse_weight": 1.0,
+        "sparse": {
+          "k1": 1.2,
+          "b": 0.75,
+          "stopwords": "none",
+          "split_identifiers": true
+        }
+      },
+      "reranking": {
+        "provider": "none",
+        "model": "Xenova/ms-marco-MiniLM-L-6-v2",
+        "depth": 20,
+        "batch_size": 16,
+        "cache_dir": "./.rag-engine/models",
+        "threads": null
+      },
+      "context": {
+        "budget_tokens": 1500,
+        "max_chunks_per_document": 3,
+        "min_score": null,
+        "dedup_jaccard": 0.85,
+        "min_truncated_tokens": 48,
+        "ordering": "rank"
+      },
+      "generation": {
+        "provider": "none",
+        "model": null,
+        "base_url": null,
+        "api_key_env": null,
+        "temperature": 0.0,
+        "max_tokens": 512,
+        "timeout_s": 120.0,
+        "max_retries": 2,
+        "allow_remote": false
+      },
+      "ingestion": {
+        "max_file_bytes": 52428800,
+        "max_pages": 2000,
+        "max_extracted_chars": 10000000,
+        "max_archive_uncompressed_bytes": 209715200,
+        "max_archive_ratio": 100.0,
+        "max_archive_entries": 10000,
+        "max_csv_rows": 200000,
+        "max_json_depth": 64
+      },
+      "api": {
+        "host": "127.0.0.1",
+        "port": 8000,
+        "api_keys": [],
+        "allow_unauthenticated_remote": false,
+        "cors_origins": [],
+        "rate_limit_per_minute": 0,
+        "max_upload_bytes": 52428800,
+        "max_upload_files": 32
+      },
+      "logging": {
+        "level": "INFO",
+        "json_format": false
+      }
+    },
+    "hybrid-rrf-rerank": {
+      "data_dir": "<tmp>/rag-engine-bench-evl6ohek/probe",
+      "embedding": {
+        "provider": "fastembed",
+        "model": "BAAI/bge-small-en-v1.5",
+        "dimension": null,
+        "batch_size": 32,
+        "threads": null,
+        "cache_dir": "./.rag-engine/models",
+        "query_prefix": "",
+        "passage_prefix": "",
+        "metric": "cosine"
+      },
+      "vector_store": {
+        "provider": "memory",
+        "path": null,
+        "url": null,
+        "api_key_env": null,
+        "collection_prefix": "rag_engine_",
+        "timeout_s": 10.0
+      },
+      "chunking": {
+        "strategy": "recursive",
+        "max_tokens": 256,
+        "overlap_tokens": 32,
+        "min_tokens": 16,
+        "token_counter": "regex",
+        "contextual_headers": true
+      },
+      "retrieval": {
+        "mode": "hybrid",
+        "top_k": 5,
+        "candidate_k": 50,
+        "fusion": "rrf",
+        "rrf_k": 60,
+        "dense_weight": 1.0,
+        "sparse_weight": 1.0,
+        "sparse": {
+          "k1": 1.2,
+          "b": 0.75,
+          "stopwords": "none",
+          "split_identifiers": true
+        }
+      },
+      "reranking": {
+        "provider": "fastembed",
+        "model": "Xenova/ms-marco-MiniLM-L-6-v2",
+        "depth": 30,
+        "batch_size": 16,
+        "cache_dir": "./.rag-engine/models",
+        "threads": null
+      },
+      "context": {
+        "budget_tokens": 1500,
+        "max_chunks_per_document": 3,
+        "min_score": null,
+        "dedup_jaccard": 0.85,
+        "min_truncated_tokens": 48,
+        "ordering": "rank"
+      },
+      "generation": {
+        "provider": "none",
+        "model": null,
+        "base_url": null,
+        "api_key_env": null,
+        "temperature": 0.0,
+        "max_tokens": 512,
+        "timeout_s": 120.0,
+        "max_retries": 2,
+        "allow_remote": false
+      },
+      "ingestion": {
+        "max_file_bytes": 52428800,
+        "max_pages": 2000,
+        "max_extracted_chars": 10000000,
+        "max_archive_uncompressed_bytes": 209715200,
+        "max_archive_ratio": 100.0,
+        "max_archive_entries": 10000,
+        "max_csv_rows": 200000,
+        "max_json_depth": 64
+      },
+      "api": {
+        "host": "127.0.0.1",
+        "port": 8000,
+        "api_keys": [],
+        "allow_unauthenticated_remote": false,
+        "cors_origins": [],
+        "rate_limit_per_minute": 0,
+        "max_upload_bytes": 52428800,
+        "max_upload_files": 32
+      },
+      "logging": {
+        "level": "INFO",
+        "json_format": false
+      }
+    },
+    "hybrid-rrf-fixed128": {
+      "data_dir": "<tmp>/rag-engine-bench-evl6ohek/probe",
+      "embedding": {
+        "provider": "fastembed",
+        "model": "BAAI/bge-small-en-v1.5",
+        "dimension": null,
+        "batch_size": 32,
+        "threads": null,
+        "cache_dir": "./.rag-engine/models",
+        "query_prefix": "",
+        "passage_prefix": "",
+        "metric": "cosine"
+      },
+      "vector_store": {
+        "provider": "memory",
+        "path": null,
+        "url": null,
+        "api_key_env": null,
+        "collection_prefix": "rag_engine_",
+        "timeout_s": 10.0
+      },
+      "chunking": {
+        "strategy": "fixed",
+        "max_tokens": 128,
+        "overlap_tokens": 16,
+        "min_tokens": 16,
+        "token_counter": "regex",
+        "contextual_headers": true
+      },
+      "retrieval": {
+        "mode": "hybrid",
+        "top_k": 5,
+        "candidate_k": 50,
+        "fusion": "rrf",
+        "rrf_k": 60,
+        "dense_weight": 1.0,
+        "sparse_weight": 1.0,
+        "sparse": {
+          "k1": 1.2,
+          "b": 0.75,
+          "stopwords": "none",
+          "split_identifiers": true
+        }
+      },
+      "reranking": {
+        "provider": "none",
+        "model": "Xenova/ms-marco-MiniLM-L-6-v2",
+        "depth": 20,
+        "batch_size": 16,
+        "cache_dir": "./.rag-engine/models",
+        "threads": null
+      },
+      "context": {
+        "budget_tokens": 1500,
+        "max_chunks_per_document": 3,
+        "min_score": null,
+        "dedup_jaccard": 0.85,
+        "min_truncated_tokens": 48,
+        "ordering": "rank"
+      },
+      "generation": {
+        "provider": "none",
+        "model": null,
+        "base_url": null,
+        "api_key_env": null,
+        "temperature": 0.0,
+        "max_tokens": 512,
+        "timeout_s": 120.0,
+        "max_retries": 2,
+        "allow_remote": false
+      },
+      "ingestion": {
+        "max_file_bytes": 52428800,
+        "max_pages": 2000,
+        "max_extracted_chars": 10000000,
+        "max_archive_uncompressed_bytes": 209715200,
+        "max_archive_ratio": 100.0,
+        "max_archive_entries": 10000,
+        "max_csv_rows": 200000,
+        "max_json_depth": 64
+      },
+      "api": {
+        "host": "127.0.0.1",
+        "port": 8000,
+        "api_keys": [],
+        "allow_unauthenticated_remote": false,
+        "cors_origins": [],
+        "rate_limit_per_minute": 0,
+        "max_upload_bytes": 52428800,
+        "max_upload_files": 32
+      },
+      "logging": {
+        "level": "INFO",
+        "json_format": false
+      }
+    }
+  },
+  "metric_definitions": {
+    "recall@k": "relevant documents in top k / all relevant documents",
+    "precision@k": "relevant documents in top k / k",
+    "mrr@k": "1 / rank of the first relevant document within k, else 0",
+    "ndcg@k": "DCG (gain 2^grade-1, log2(rank+1) discount) / ideal DCG",
+    "hit_rate@k": "1 if any relevant document is in the top k, else 0",
+    "ranking_unit": "documents; each chunk hit maps to its document, first hit wins",
+    "answer_metrics": "EM, token F1, containment (SQuAD normalization)",
+    "abstentions": "an abstention on an answerable query scores 0 on answer metrics",
+    "judging": "all metrics are deterministic; no model-judged metrics are computed"
+  }
+}
