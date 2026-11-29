@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using these metadata."
+title: "rag-engine: a modular retrieval and context engineering engine"
+type: software
+authors:
+  - alias: "robyroro"
+version: "0.1.0.dev0"
+license: Apache-2.0
+keywords:
+  - retrieval-augmented generation
+  - information retrieval
+  - hybrid search
+  - evaluation

@@ -1,0 +1,248 @@
+# rag-engine
+
+A modular, provider-agnostic retrieval and context engineering engine for building grounded AI
+applications on your own documents. It runs locally without API keys, explains every retrieval
+decision, and treats evaluation as part of the product rather than an afterthought.
+
+> **Status: pre-alpha (0.1.0.dev0).** The core pipeline works end to end and is tested, but the
+> public API may still change, there has been no release, and it has not been run in production.
+> See [Known limitations](#known-limitations).
+
+## Why
+
+Most retrieval-augmented generation stacks are easy to start and hard to trust: it is unclear
+why a passage was retrieved, whether a citation actually exists, what a change did to quality, or
+where document text is being sent. rag-engine focuses on those questions:
+
+- **Inspectable retrieval.** Every query returns a trace with the candidates and latency of each
+  stage (query processing, BM25, dense search, fusion, reranking).
+- **Validated citations.** Answers can only cite sources that were actually placed in the
+  model's context; anything else is reported as an invalid citation. The engine abstains when no
+  evidence is retrieved.
+- **Measurable changes.** A benchmark runner produces machine-readable reports with the exact
+  configuration, software versions, model revisions and dataset fingerprint.
+- **Local first.** Embeddings, reranking and vector search run on the CPU; generation can use
+  Ollama. Cloud providers are opt-in and must be explicitly allowed to receive document text.
+
+It is not a framework for agents or chains. The core (ingestion, chunking, retrieval, ranking,
+context assembly, evaluation) is implemented in this repository; external libraries are used
+only for well-defined jobs such as PDF parsing, ONNX inference and vector storage.
+
+## What works today
+
+| Area | Implemented |
+|---|---|
+| Ingestion | PDF, DOCX, Markdown, HTML, plain text, CSV, JSON, JSON Lines; content-based format detection; size, page, character, nesting and zip-bomb limits; SHA-256 fingerprints, deduplication, versioned re-ingestion, deletion |
+| Chunking | Fixed token windows, recursive, sentence, paragraph and structure-aware strategies; overlap; deterministic chunk IDs; heading paths, page ranges and character offsets for every chunk |
+| Retrieval | Dense (FastEmbed ONNX models), sparse (BM25 over an SQLite inverted index, identifier-aware tokenization, CJK bigrams), hybrid with Reciprocal Rank Fusion or score fusion, metadata filters, optional cross-encoder reranking with fallback, per-stage traces |
+| Storage | SQLite for metadata and the lexical index; Qdrant embedded (no server) or Qdrant server; in-memory store for tests |
+| Generation | Ollama, OpenAI, Anthropic and OpenAI-compatible servers; streaming; retries; normalized errors |
+| Grounding | Token-budgeted context assembly with deduplication and per-document caps; delimited, injection-resistant prompts; citation validation; abstention |
+| Interfaces | Python API, CLI, versioned REST API with API keys, collection scopes, request IDs, rate limiting and SSE streaming |
+| Evaluation | Recall/Precision/MRR/nDCG/Hit@k, EM, token F1, answer containment, citation validity, abstention rates, latency percentiles, indexing throughput, memory |
+
+Planned work is listed in [ROADMAP.md](ROADMAP.md). Nothing in the roadmap is implemented unless
+it appears in the table above.
+
+## Architecture
+
+```
+            ┌──────────────┐   ┌──────────────┐   ┌──────────────────────┐
+ files ───▶ │  ingestion   │──▶│   chunking   │──▶│ embeddings + lexical │
+            │ detect/parse │   │ spans + prov.│   │    term frequencies  │
+            └──────────────┘   └──────────────┘   └──────────┬───────────┘
+                                                             ▼
+                          ┌───────────────────┐   ┌─────────────────────┐
+                          │ SQLite (metadata, │   │ Qdrant / in-memory  │
+                          │ chunks, postings) │   │  (vectors only)     │
+                          └─────────┬─────────┘   └──────────┬──────────┘
+                                    ▼                        ▼
+ query ─▶ normalize ─▶ ┌──── BM25 ────┐  ┌──── dense ────┐
+                       └──────┬───────┘  └──────┬────────┘
+                              └──▶ fusion (RRF) ◀┘ ─▶ rerank (optional) ─▶ hits + trace
+                                                                              │
+                         context assembly (budget, dedup, diversity) ◀────────┘
+                                         │
+                            generation provider ─▶ citation validation ─▶ answer
+```
+
+SQLite is the source of truth; vectors whose chunk no longer exists are ignored at read time, so
+an interrupted write can never surface deleted content. Details:
+[docs/architecture/overview.md](docs/architecture/overview.md).
+
+## Requirements
+
+- Python 3.12 or newer (tested locally on 3.12 and 3.14 on Windows 11; the CI workflow targets
+  Linux and Windows but has not run yet because the repository has no remote)
+- [uv](https://docs.astral.sh/uv/) for development (pip works for installation)
+- About 70 MB of disk for the default embedding model (plus about 80 MB if the optional reranker
+  is enabled), downloaded on first use from the Hugging Face Hub
+- Optional: [Ollama](https://ollama.com/) for local answer generation; Docker for the compose setup
+
+No GPU is required. The numbers below were measured on a 6-core desktop CPU.
+
+## Quick start
+
+From a clone of this repository:
+
+```bash
+uv sync                      # creates .venv with all extras and dev tools
+uv run rag-engine init       # writes rag-engine.toml with local defaults
+uv run rag-engine ingest examples/sample-docs --collection demo
+uv run rag-engine retrieve "Which status code means the client sent too many requests?" --collection demo --trace
+```
+
+The first `ingest` downloads `BAAI/bge-small-en-v1.5` (about 70 MB, served by FastEmbed as a
+quantized ONNX export) into `.rag-engine/models`. Everything else stays in `.rag-engine/`.
+
+To generate answers locally with Ollama:
+
+```bash
+ollama pull qwen2.5:3b
+export RAG_ENGINE_GENERATION__PROVIDER=ollama RAG_ENGINE_GENERATION__MODEL=qwen2.5:3b
+uv run rag-engine query "Which port does PostgreSQL use by default?" --collection demo
+```
+
+(On Windows PowerShell use `$env:RAG_ENGINE_GENERATION__PROVIDER="ollama"` and so on, or set the
+values in the `[generation]` section of `rag-engine.toml`.)
+
+`uv run rag-engine doctor` checks the configuration, storage, cached models and the generation
+provider. Installing without uv: `pip install ".[all]"` inside a virtual environment.
+
+## Python usage
+
+```python
+from rag_engine import RAGEngine, load_settings
+
+with RAGEngine.from_settings(load_settings()) as engine:
+    engine.create_collection("handbook", exist_ok=True)
+    report = engine.ingest_path("handbook", "docs/", metadata={"team": "platform"})
+    print(f"{len(report.items)} files, {report.failed} failed")
+
+    result = engine.retrieve("How are API keys rotated?", collection="handbook", top_k=5,
+                             filters={"team": "platform"})
+    for hit in result.hits:
+        loc = hit.chunk.metadata.location
+        print(hit.rank, hit.score_kind, round(hit.score, 4), hit.chunk.metadata.document_title,
+              loc.page_start, " > ".join(loc.heading_path))
+    for stage in result.trace.stages:
+        print(stage.name, stage.latency_ms, len(stage.candidates))
+
+    # Requires a configured generation provider.
+    answer = engine.query("How are API keys rotated?", collection="handbook")
+    print(answer.status, answer.text)
+    for citation in answer.citations:
+        print(citation.marker, citation.document_title, citation.excerpt)
+```
+
+Components are plain constructor arguments, so any of them can be replaced with your own
+implementation of the protocols in `rag_engine/core/protocols.py`. A runnable script is in
+[examples/python_quickstart.py](examples/python_quickstart.py).
+
+## CLI
+
+```text
+rag-engine init                         create rag-engine.toml
+rag-engine doctor [--json]              diagnose configuration, storage, models, providers
+rag-engine config validate | show       validate or print the effective configuration
+rag-engine collections create|list|delete|verify
+rag-engine ingest PATH... -C NAME       ingest files or directories (recursive)
+rag-engine documents list|delete -C NAME
+rag-engine retrieve QUERY -C NAME [--mode dense|sparse|hybrid] [--filter k=v] [--trace] [--json]
+rag-engine query QUESTION -C NAME [--stream] [--json]
+rag-engine serve [--host 127.0.0.1 --port 8000]
+rag-engine benchmark run CONFIG.toml
+```
+
+## REST API
+
+`rag-engine serve` starts the API on `127.0.0.1:8000` with OpenAPI docs at `/docs`. Endpoints live
+under `/api/v1`: `health`, `collections`, `collections/{name}/documents`, `ingestion`,
+`retrieval`, `query` (JSON or server-sent events), `models` and `metrics`. Examples and the
+authentication model are in [docs/api/rest.md](docs/api/rest.md).
+
+The server refuses to listen on a non-loopback address unless API keys are configured or that is
+explicitly overridden.
+
+## Configuration
+
+Settings come from (highest priority first) `RAG_ENGINE_*` environment variables, a
+`rag-engine.toml` file, and defaults. Nested keys use `__`, for example
+`RAG_ENGINE_RETRIEVAL__MODE=sparse`. Secrets are never read from the config file; providers name
+an environment variable instead. See [docs/guides/configuration.md](docs/guides/configuration.md).
+
+## Deployment with Docker
+
+```bash
+docker compose up --build                    # API + Qdrant server on 127.0.0.1
+docker compose --profile ollama up --build   # also run Ollama
+```
+
+The Dockerfile and compose file are included and CI builds the image, but they have not yet been
+run end to end on a machine with a working Docker daemon. Backup and restore are described in
+[docs/guides/deployment.md](docs/guides/deployment.md).
+
+## Evaluation
+
+```bash
+uv run rag-engine benchmark run benchmarks/configurations/smoke-retrieval.toml
+```
+
+Datasets use the BEIR layout, so public BEIR datasets can be evaluated after downloading them
+(they are not redistributed here; check each dataset's license). Methodology and metric
+definitions: [docs/guides/evaluation.md](docs/guides/evaluation.md).
+
+### Measured so far
+
+Only one dataset has been evaluated: the bundled **smoke corpus** (17 short documents written for
+this project, 27 judged queries plus 3 unanswerable ones). It is far too small and too easy to
+compare methods — most variants reach the ceiling — and is meant to check that the pipeline and
+metrics behave. Full reports, including hardware and model revisions, are in
+[benchmarks/reports](benchmarks/reports).
+
+| Variant (smoke corpus) | nDCG@10 | MRR@10 | Hit@1 | p50 retrieval latency |
+|---|---:|---:|---:|---:|
+| BM25 | 1.000 | 1.000 | 1.000 | 0.7 ms |
+| Dense, bge-small-en-v1.5 | 0.979 | 0.972 | 0.963 | 13.7 ms |
+| Hybrid (RRF) | 1.000 | 1.000 | 1.000 | 14.1 ms |
+| Hybrid + MiniLM reranker | 1.000 | 1.000 | 1.000 | 446 ms |
+| Dense, multilingual MiniLM | 0.949 | 0.932 | 0.889 | 9.2 ms |
+
+Answer-level run with `qwen2.5:3b` through Ollama (hybrid + reranking, temperature 0): the
+reference answer string appeared in 18 of 27 answers (abstentions count as misses), all 3
+unanswerable questions were declined, and every cited marker referred to a provided source. These
+string-matching metrics are a coarse signal; see
+[docs/research/experiment-log.md](docs/research/experiment-log.md) for the per-query analysis.
+
+## Known limitations
+
+- **Citation validity is not citation correctness.** The engine verifies that a cited marker
+  refers to a source that was in the context. It does not verify that the source supports the
+  sentence. With small local models we observed correct retrieval followed by a wrong,
+  validly-cited answer.
+- **Evaluation coverage is minimal.** No public benchmark has been run yet; no claims are made
+  about quality relative to other systems.
+- **Token counts are approximate by default.** The default counter counts words and punctuation,
+  which undercounts subword tokens. A Hugging Face tokenizer can be configured
+  (`chunking.token_counter = "hf:<name>"`).
+- **Parsing runs in-process** with size and structure limits but without CPU/memory sandboxing.
+- **No OCR.** Scanned PDFs without a text layer produce no text. Page numbers are physical page
+  indexes, not printed page labels.
+- **Embedded Qdrant is single-process.** Use a Qdrant server when the API and CLI must run at the
+  same time. The in-memory vector store does not persist.
+- **BM25 statistics are computed per query** from SQLite. This is simple and exact but will be
+  slow for very large collections (hundreds of thousands of chunks); no large-scale measurements
+  have been made.
+- **No web interface yet**, and PostgreSQL metadata storage and OpenTelemetry export are not
+  implemented (both are planned).
+
+## Contributing and security
+
+Contributions are welcome; start with [CONTRIBUTING.md](CONTRIBUTING.md). Please report security
+issues privately as described in [SECURITY.md](SECURITY.md), not in public issues.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Model weights downloaded at
+runtime are subject to their own licenses (the defaults are MIT or Apache-2.0); see
+[docs/guides/licensing.md](docs/guides/licensing.md).

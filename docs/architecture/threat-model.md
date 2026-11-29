@@ -1,0 +1,117 @@
+# Threat model
+
+Scope: rag-engine 0.1.0.dev0 as a library, CLI and single-node API server. This document lists the
+assets, trust boundaries and threats we design against, what is implemented, and what is not.
+
+## Assets
+
+- Document content and metadata in collections.
+- Credentials: provider API keys (environment variables), API keys for the server (stored as
+  SHA-256 hashes in configuration).
+- Availability of the API process and the host's CPU, memory and disk.
+
+## Trust boundaries
+
+| Input | Trust | Notes |
+|---|---|---|
+| Configuration files and environment | Trusted (operator) | Decide providers, endpoints and limits. |
+| Uploaded or ingested files | Untrusted | Parsed in-process. |
+| Retrieved text placed in prompts | Untrusted | May contain adversarial instructions. |
+| Queries and API request bodies | Untrusted | Validated by Pydantic schemas. |
+| Model output | Untrusted | Rendered as text; citations validated. |
+| Model weights from the Hugging Face Hub | Trusted publisher, verified by the hub client | Downloaded on first use. |
+
+## Threats and mitigations
+
+### Malicious or malformed files
+
+- Content-based format detection; extension/content mismatches rejected; binaries, executables
+  and non-DOCX ZIP archives rejected.
+- Limits on file size, pages, extracted characters, CSV rows, JSON depth, ZIP entries, total
+  uncompressed size and compression ratio (zip bombs). Limits are configurable under
+  `[ingestion]`.
+- One failing document never aborts a batch; unexpected parser exceptions are converted into a
+  failed item.
+- python-docx parses XML with entity resolution disabled; HTML parsing uses the standard library
+  parser and drops script, style, template, iframe and object content.
+- **Not implemented:** process isolation, CPU time limits and memory limits for parsers. A crafted
+  PDF could still consume significant CPU in pypdf. Run ingestion of untrusted files in a
+  constrained container until sandboxing is implemented.
+
+### Path traversal and filesystem exposure
+
+- Upload filenames are reduced to their base name and stripped of control characters; they are
+  used as identifiers, never as filesystem paths.
+- Directory ingestion does not follow symbolic links and skips hidden files and directories.
+- Collection names are restricted to `[a-z0-9][a-z0-9_-]{0,62}`.
+
+### Prompt injection through retrieved documents
+
+- Sources are wrapped in delimited blocks; delimiter look-alikes in content are neutralized.
+- The system prompt states that sources are data; the model has no tools and cannot trigger
+  actions.
+- Citations are validated against the provided context, so a model cannot introduce sources.
+- **Residual risk:** a model may still follow injected instructions in its *text*. The prompt is
+  not a security boundary. Applications must not execute or auto-act on model output and must
+  render it as plain text.
+
+### Cross-collection leakage and unauthorized access
+
+- Every SQLite query that reads documents, chunks or postings is scoped by collection; vector
+  search is per collection (separate Qdrant collections). Chunk hydration only returns chunks
+  belonging to the requested collection. Tests cover each retrieval mode.
+- API keys can be limited to a list of collections; the check happens server-side on every
+  request. Collection listing is filtered by scope.
+- **Not implemented:** per-document access control within a collection; multi-tenant isolation
+  beyond collections.
+
+### Server-side request forgery
+
+- Provider endpoints are server configuration only; no request field can change a URL.
+- HTTP clients do not follow redirects.
+- Providers that are not on the local machine are refused unless `generation.allow_remote = true`.
+
+### API abuse and resource exhaustion
+
+- Request validation with size limits on queries and parameters; upload size and file-count limits
+  (checked while reading).
+- Optional token-bucket rate limiting per API key or client address.
+- The server refuses to bind to non-loopback addresses without API keys unless explicitly
+  overridden.
+- **Not implemented:** request timeouts at the server level, queueing of background ingestion,
+  per-key quotas.
+
+### Secret exposure
+
+- Secrets are read from environment variables only; configuration output shows variable names.
+- Log records pass through a redaction filter for common credential shapes; the engine logs IDs,
+  counts and timings, not document text.
+- Provider error messages are truncated and never include request headers.
+- CI includes secret scanning (TruffleHog) and `.gitignore` excludes `.env` and local data.
+
+### Injection into storage
+
+- All SQL uses parameters. Metadata filter keys are validated against a strict pattern before
+  they are used in JSON paths; values are always bound parameters.
+
+### Cross-site scripting
+
+- The API returns JSON with `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
+  Document text, excerpts and answers are returned verbatim and may contain markup; clients
+  (including the planned web interface) must render them as text.
+
+### Dependency and supply-chain risk
+
+- Locked dependencies (`uv.lock`), weekly `pip-audit`, Dependabot, and license checks in CI.
+  GitHub Actions are pinned to commit SHAs.
+
+### Telemetry
+
+- The engine sends no telemetry. The Docker image sets `HF_HUB_DISABLE_TELEMETRY=1`; model
+  downloads contact the Hugging Face Hub on first use only.
+
+## Deletion
+
+Deleting a document removes its row, chunks, lexical postings and vectors. Deleting a collection
+removes all of them plus ingestion job records. Backups and model caches are not touched; see
+`docs/guides/deployment.md`.
