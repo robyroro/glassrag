@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+*.egg-info/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Local engine data, downloaded models and secrets
+.rag-engine/
+rag-engine.toml
+.env
+*.sqlite3
+
+# Downloaded benchmark datasets (see benchmarks/datasets/README.md)
+benchmarks/datasets/*
+!benchmarks/datasets/README.md
+!benchmarks/datasets/smoke/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,14 @@
+.git
+.venv
+.rag-engine
+**/__pycache__
+.mypy_cache
+.ruff_cache
+.pytest_cache
+benchmarks
+tests
+docs
+research
+examples
+*.sqlite3
+.env

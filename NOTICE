@@ -1,0 +1,9 @@
+rag-engine
+Copyright 2026 robyroro
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product does not bundle third-party source code. It depends on third-party packages that
+are installed separately and are distributed under their own licenses; see
+docs/guides/licensing.md. Machine-learning models downloaded at runtime are subject to the
+licenses published by their authors.
