@@ -1,0 +1,52 @@
+# Local deployment: API + Qdrant server. Ports are published on 127.0.0.1 only.
+#
+#   docker compose up --build
+#   docker compose --profile ollama up --build     # also run Ollama in a container
+#
+# The API listens on 0.0.0.0 *inside* its container, which the engine refuses without API keys
+# unless allow_unauthenticated_remote is set. That is acceptable here only because the host port
+# is bound to 127.0.0.1. Configure api.api_keys before exposing it anywhere else.
+
+services:
+  api:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      RAG_ENGINE_VECTOR_STORE__URL: http://qdrant:6333
+      RAG_ENGINE_API__ALLOW_UNAUTHENTICATED_REMOTE: "true"
+      RAG_ENGINE_EMBEDDING__CACHE_DIR: /models
+      RAG_ENGINE_RERANKING__CACHE_DIR: /models
+      # RAG_ENGINE_GENERATION__PROVIDER: ollama
+      # RAG_ENGINE_GENERATION__MODEL: qwen2.5:3b
+      # RAG_ENGINE_GENERATION__BASE_URL: http://ollama:11434
+    volumes:
+      - rag-data:/data
+      - rag-models:/models
+    depends_on:
+      qdrant:
+        condition: service_started
+    restart: unless-stopped
+
+  qdrant:
+    image: qdrant/qdrant:v1.20.2
+    ports:
+      - "127.0.0.1:6333:6333"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:0.40.19
+    profiles: ["ollama"]
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  rag-data:
+  rag-models:
+  qdrant-data:
+  ollama-data:
