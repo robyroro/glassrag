@@ -16,3 +16,11 @@ Public datasets such as those in BEIR can be evaluated by placing them in this d
 example `benchmarks/datasets/scifact/`. They are git-ignored and not redistributed. Licenses
 differ per dataset (some are non-commercial); check the license of each dataset before
 downloading, using or publishing results derived from it.
+
+### SciFact (used in `configurations/scifact-retrieval.toml`)
+
+SciFact (Wadden et al., 2020) in the BEIR format is distributed by the BEIR project as
+`scifact.zip`. Extract `corpus.jsonl`, `queries.jsonl` and `qrels/` into
+`benchmarks/datasets/scifact/`. The archive used for the committed report had SHA-256
+`536e14446a0ba56ed1398ab1055f39fe852686ecad24a6306c80c490fa8e0165`. SciFact is licensed
+CC BY-NC 2.0 (non-commercial).
