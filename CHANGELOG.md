@@ -27,3 +27,19 @@ All notable changes to this project are documented here. The format follows
 - Benchmark runner with BEIR-format datasets, retrieval and answer metrics, latency and memory
   measurements, and self-describing reports; bundled smoke corpus.
 - Dockerfile, Docker Compose configuration, CI and security workflows.
+
+### Changed
+
+- BM25 queries use an in-memory index per collection instead of aggregating postings in SQL on
+  every query: 3-5 ms instead of about 3 s at 99k chunks. The engine's own writes update the index
+  in place (6 ms p50 for the first query after a write at 99k chunks, instead of a 17 s rebuild);
+  writes by other processes are detected through a per-collection revision (schema v2).
+
+### Fixed
+
+- Ingestion slowed down as a collection grew (112 ms per document at 67k documents): a chunk
+  lookup by document used the per-collection index and scanned every chunk. It now stays at about
+  18 ms per document.
+- Results with equal BM25 scores could come back in a different order when the query terms were
+  permuted, because scores were summed in query order. Terms are now summed in sorted order and
+  ties are broken by chunk ID as documented.

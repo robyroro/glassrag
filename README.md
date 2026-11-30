@@ -211,8 +211,20 @@ the analysis is in [docs/research/experiment-log.md](docs/research/experiment-lo
 
 Dense and hybrid variants beat BM25 (paired differences exclude zero); differences among the
 dense-based variants are not distinguishable on 300 queries. The general-domain reranker did not
-help on this scientific dataset. BM25 latency is dominated by per-query SQL aggregation and is
-the main performance limitation found so far.
+help on this scientific dataset. The latencies above were measured before the in-memory BM25
+index: the sparse stage now takes about 1 ms at this size (see below).
+
+**BM25 at scale** (SciFact corpus repeated up to 13 times, sparse stage only, 300 queries,
+`scripts/bench_bm25.py`):
+
+| Chunks | Postings | Query p50 / p95 | Query after a write p50 / max | Full rebuild | Per-query SQL (before) |
+|---:|---:|---:|---:|---:|---:|
+| 7.6k | 0.8M | 0.9 / 1.3 ms | 2.2 / 10 ms | 1.3 s | 203 ms |
+| 99k | 10.2M | 4.9 / 8.2 ms | 6.1 / 14 ms | 17.6 s | 3,012 ms |
+
+Rankings are identical to BM25 computed directly in SQL for all 300 queries (bitwise-equal
+scores), also after 200 interleaved writes. A full rebuild happens only on the first query after
+start-up or after a write by another process.
 
 The bundled **smoke corpus** (17 documents written for this project, 27 judged plus 3
 unanswerable queries) saturates — most variants score 1.0 — and only checks that the pipeline and
@@ -243,9 +255,10 @@ string-matching metrics are a coarse signal; see
   indexes, not printed page labels.
 - **Embedded Qdrant is single-process.** Use a Qdrant server when the API and CLI must run at the
   same time. The in-memory vector store does not persist.
-- **BM25 is slow beyond a few thousand chunks**: statistics and postings are aggregated in SQLite
-  on every query, measured at 183 ms (7.6k chunks) and 304 ms (12.9k chunks) for the sparse
-  stage. Caching and indexing improvements are the next engineering milestone.
+- **The first BM25 query after start-up rebuilds the in-memory index** from SQLite: 1.3 s at
+  7.6k chunks and 17.6 s at 99k chunks, with a peak of about 3.7 GB at 99k chunks while the
+  snapshot is read. A write by another process triggers the same rebuild. Writes made through
+  the engine do not.
 - **No web interface yet**, and PostgreSQL metadata storage and OpenTelemetry export are not
   implemented (both are planned).
 

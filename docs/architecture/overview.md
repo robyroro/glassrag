@@ -61,9 +61,14 @@ mode is therefore extra storage, never stale or deleted content in results.
 ### Retrieval
 
 ```
-query ─▶ QueryProcessor ─▶ ┬─ BM25Retriever (SQLite postings) ─┬─▶ fusion ─▶ reranker ─▶ hydrate
-                           └─ DenseRetriever (vector store)   ─┘
+query ─▶ QueryProcessor ─▶ ┬─ BM25Retriever (in-memory index) ─┬─▶ fusion ─▶ reranker ─▶ hydrate
+                           └─ DenseRetriever (vector store)    ─┘
 ```
+
+- BM25 scores come from an in-memory index per collection, built from the SQLite postings and
+  kept current: the engine's own writes are applied as deltas, and a write by another process
+  (detected through the collection revision) triggers a rebuild on the next query. See the
+  update in [ADR 0002](../adr/0002-sqlite-source-of-truth-and-own-bm25.md).
 
 - Dense and sparse run concurrently in hybrid mode. If the dense leg fails (for example the
   embedding model cannot load), hybrid retrieval continues with sparse results and records a

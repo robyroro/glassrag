@@ -141,10 +141,60 @@ Observations:
 - Process memory after indexing was about 1.6 GB (RSS, includes the model and the in-memory
   vector store); peak working set over the whole run was 2.9 GB.
 
+## 2026-11-30 — BM25 at scale and incremental index
+
+Machine idle (about 6% CPU). Corpus: SciFact repeated 1, 4 and 13 times with a unique suffix
+token per copy, hashing embedder (only the sparse stage and ingestion are timed). Raw results are
+in `benchmarks/reports/20261130_bm25-scale/`. The repeated corpus keeps the vocabulary fixed
+(54k terms), so posting lists are longer than in a real corpus of the same size and the latencies
+are pessimistic.
+
+Cached in-memory index versus the previous per-query SQL aggregation (before deltas):
+
+| Chunks | Postings | Build | Cached p50 / p95 | SQL p50 / p95 | Identical |
+|---:|---:|---:|---:|---:|---:|
+| 7,589 | 0.78M | 1.2 s | 0.63 / 0.87 ms | 183 / 336 ms | 300/300 |
+| 30,356 | 3.1M | 4.7 s | 1.23 / 1.78 ms | 797 / 1,452 ms | 300/300 |
+| 98,657 | 10.2M | 16.3 s | 3.13 / 5.23 ms | 3,010 / 5,501 ms | 300/300 |
+
+Findings:
+
+- **Ingestion was quadratic.** 36, 46 and 112 ms per document at 1x, 4x and 13x (7,528 s for
+  67k documents). A per-phase profile showed parsing, embedding and the vector store flat at
+  about 1.4 ms per document and the SQLite write growing linearly. `EXPLAIN QUERY PLAN` showed
+  `SELECT id FROM chunks WHERE collection = ? AND document_id = ?` using `chunks_collection`,
+  i.e. scanning every chunk of the collection on every document write. Forcing
+  `chunks_document` (`INDEXED BY`) brought 13x ingestion to 1,222 s (18 ms per document). The
+  remaining SQLite cost (about 13 ms per document) is flat; batching documents per transaction
+  was not tried.
+- **The rebuild after a write was the next bottleneck** (17 s at 99k chunks). At 4x, reading the
+  snapshot took 2.8 s, converting rows 0.45 s and building the arrays 1.65 s; a bare SQLite scan
+  of the postings takes 0.5-0.7 s. Reading with `group_concat` per term (5.5 s) or a rowid join
+  (8.3 s) was not faster, so a faster full rebuild would gain 2-3x at most. Writes made through
+  the engine are now applied as deltas instead (ADR 0002 update).
+- **Ties depended on query term order.** Theoretically equal scores differed in the last bit
+  depending on summation order, so tie-breaking by chunk ID did not hold and the SQL comparison
+  in tests was fragile. Scores are now summed in sorted term order and the reference uses the
+  same arithmetic; the maximum score difference against SQL is 0.0.
+
+Incremental index (200 single-document writes, each followed by a query; 50 queries checked
+against SQL afterwards):
+
+| Chunks | Query p50 / p95 | Query after write p50 / p95 / max | Rebuilds | Identical after writes |
+|---:|---:|---:|---:|---:|
+| 7.9k | 0.88 / 1.25 ms | 2.2 / 5.8 / 10 ms | 0 | 50/50 |
+| 99k | 4.94 / 8.16 ms | 6.1 / 10.9 / 14 ms | 0 | 50/50 |
+
+Plain query latency rose from 3.1 to 4.9 ms p50 at 99k chunks because term weights are now
+computed at query time (the average length changes with every write). A single-document
+`ingest_sources` call took 27 ms p50 at 99k chunks; part of that is `get_collection`, which
+counts all chunks of the collection on every call. Peak memory during the initial build is still
+about 3.7 GB at 99k chunks (the snapshot is materialized as Python objects).
+
 ## Next experiments
 
-1. Speed up BM25 (cache per-collection statistics, bound postings for very frequent terms, or
-   use a dedicated index) and re-measure latency at 10k–100k chunks.
+1. Reduce the cost and peak memory of the initial BM25 build (stream the snapshot or persist
+   the index arrays), and stop counting all chunks in `get_collection` on every API call.
 2. Compare chunking strategies on a corpus with long, structured documents.
 3. Evaluate a second generation model to separate model effects from prompt effects.
 4. Replace or complement lexical support with an NLI-style entailment check and measure its

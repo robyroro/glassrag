@@ -1,0 +1,30 @@
+{
+  "machine": {
+    "python": "3.14.3",
+    "platform": "Windows-11-10.0.26320-SP0"
+  },
+  "results": [
+    {
+      "replicas": 1,
+      "documents": 5183,
+      "chunks": 7589,
+      "terms": 54386,
+      "postings": 784949,
+      "queries": 300,
+      "limit": 50,
+      "ingest_seconds": 185.1,
+      "index_build_ms": 1180.0,
+      "index_array_mb": 9.8,
+      "memory_after_build": {
+        "rss_mb": 292.7,
+        "peak_mb": 378.8
+      },
+      "cached_p50_ms": 0.63,
+      "cached_p95_ms": 0.87,
+      "sql_p50_ms": 182.86,
+      "sql_p95_ms": 336.24,
+      "identical_rankings": 300,
+      "max_score_abs_diff": 2.842170943040401e-14
+    }
+  ]
+}
