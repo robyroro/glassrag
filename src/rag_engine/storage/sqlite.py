@@ -99,6 +99,17 @@ def _dt(value: str) -> datetime:
     return datetime.fromisoformat(value)
 
 
+def _document_chunk_ids(conn: sqlite3.Connection, collection: str, document_id: str) -> list[str]:
+    # Without INDEXED BY the planner may pick chunks_collection, which scans every chunk in the
+    # collection and makes each document write cost grow with the collection size.
+    rows = conn.execute(
+        "SELECT id FROM chunks INDEXED BY chunks_document "
+        "WHERE document_id = ? AND collection = ? ORDER BY ordinal",
+        (document_id, collection),
+    )
+    return [row[0] for row in rows]
+
+
 class SQLiteStore:
     def __init__(self, path: Path | str) -> None:
         if isinstance(path, Path):
@@ -273,13 +284,7 @@ class SQLiteStore:
             raise ValueError("chunks and term_frequencies must be aligned")
         validate_metadata_keys(document.metadata)
         with self._transaction() as conn:
-            old_ids = [
-                row[0]
-                for row in conn.execute(
-                    "SELECT id FROM chunks WHERE collection = ? AND document_id = ?",
-                    (document.collection, document.id),
-                )
-            ]
+            old_ids = _document_chunk_ids(conn, document.collection, document.id)
             conn.execute(
                 "DELETE FROM documents WHERE collection = ? AND id = ?",
                 (document.collection, document.id),
@@ -330,13 +335,7 @@ class SQLiteStore:
 
     def delete_document(self, collection: str, document_id: str) -> list[str]:
         with self._transaction() as conn:
-            chunk_ids = [
-                row[0]
-                for row in conn.execute(
-                    "SELECT id FROM chunks WHERE collection = ? AND document_id = ?",
-                    (collection, document_id),
-                )
-            ]
+            chunk_ids = _document_chunk_ids(conn, collection, document_id)
             deleted = conn.execute(
                 "DELETE FROM documents WHERE collection = ? AND id = ?", (collection, document_id)
             ).rowcount
@@ -386,11 +385,8 @@ class SQLiteStore:
         return found
 
     def list_chunks(self, collection: str, document_id: str) -> list[DocumentChunk]:
-        rows = self._query(
-            "SELECT id FROM chunks WHERE collection = ? AND document_id = ? ORDER BY ordinal",
-            (collection, document_id),
-        )
-        ids = [row[0] for row in rows]
+        with self._lock:
+            ids = _document_chunk_ids(self._conn, collection, document_id)
         by_id = self.get_chunks(collection, ids)
         return [by_id[i] for i in ids if i in by_id]
 
