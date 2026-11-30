@@ -8,7 +8,7 @@ from collections.abc import Callable
 import httpx
 import pytest
 
-from rag_engine.config import GenerationSettings
+from rag_engine.config import GenerationSettings, load_settings
 from rag_engine.core.errors import ConfigurationError, GenerationError
 from rag_engine.core.models import ChatMessage, GenerationOptions
 from rag_engine.factory import build_generator
@@ -296,6 +296,33 @@ class TestFactory:
                     provider="ollama", model="m", base_url="http://gpu-box.example:11434"
                 )
             )
+
+    def test_sibling_container_needs_opt_in_unless_listed(self) -> None:
+        """A Compose service name is not known to be local until the operator says so."""
+        unlisted = GenerationSettings(provider="ollama", model="m", base_url="http://ollama:11434")
+        with pytest.raises(ConfigurationError, match="local_hosts"):
+            build_generator(unlisted)
+        listed = unlisted.model_copy(update={"local_hosts": ["Ollama"]})
+        provider = build_generator(listed)
+        assert provider is not None and not provider.is_remote
+
+    def test_listed_hosts_do_not_make_other_hosts_local(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+        with pytest.raises(ConfigurationError, match="allow_remote"):
+            build_generator(
+                GenerationSettings(provider="openai", model="gpt", local_hosts=["ollama"])
+            )
+
+    def test_local_hosts_from_the_environment(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("RAG_ENGINE_GENERATION__LOCAL_HOSTS", '["ollama", "llm.internal"]')
+        assert load_settings(None).generation.local_hosts == ["ollama", "llm.internal"]
+
+    @pytest.mark.parametrize("host", ["", "http://ollama", "ollama:11434", "two words"])
+    def test_local_hosts_must_be_host_names(self, host: str) -> None:
+        with pytest.raises(ValueError, match="local_hosts"):
+            GenerationSettings(local_hosts=[host])
 
     def test_none(self) -> None:
         assert build_generator(GenerationSettings()) is None

@@ -61,6 +61,7 @@ environment variable; the cloud providers default to `OPENAI_API_KEY` and `ANTHR
 | `model` | — | Required when a provider is set |
 | `base_url` | provider default | Ollama `http://127.0.0.1:11434`; required for `openai_compatible` |
 | `allow_remote` | `false` | Must be `true` for any endpoint not on this machine |
+| `local_hosts` | `[]` | Host names that run on this machine besides loopback, e.g. `["ollama"]` for a Compose service; they do not need `allow_remote` |
 | `temperature`, `max_tokens`, `timeout_s`, `max_retries` | 0.0, 512, 120, 2 | Request options |
 | **ingestion** | | `max_file_bytes` (50 MiB), `max_pages` (2000), `max_extracted_chars` (10 M), `max_archive_uncompressed_bytes` (200 MiB), `max_archive_ratio` (100), `max_archive_entries` (10 000), `max_csv_rows` (200 000), `max_json_depth` (64) |
 | **api** | | `host` (`127.0.0.1`), `port` (8000), `api_keys`, `allow_unauthenticated_remote` (`false`), `cors_origins`, `rate_limit_per_minute` (0), `max_upload_bytes` (50 MiB), `max_upload_files` (32) |

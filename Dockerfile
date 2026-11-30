@@ -9,7 +9,9 @@ COPY src ./src
 RUN uv sync --frozen --no-dev --extra all --no-editable
 
 FROM python:3.12-slim
-RUN useradd --create-home --uid 10001 rag && mkdir -p /data && chown rag:rag /data
+# Mount points must exist and belong to the runtime user: Docker initializes a new named volume
+# from the image directory, so a missing /models would be created root-owned and unwritable.
+RUN useradd --create-home --uid 10001 rag && mkdir -p /data /models && chown rag:rag /data /models
 COPY --from=build --chown=rag:rag /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \

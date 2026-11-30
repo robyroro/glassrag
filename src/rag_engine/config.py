@@ -10,6 +10,8 @@ variable (``api_key_env``) and read it when they are constructed.
 from __future__ import annotations
 
 import os
+import re
+from collections.abc import Collection
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Literal
@@ -28,6 +30,9 @@ from rag_engine.core.models import DistanceMetric, RetrievalMode
 
 DEFAULT_CONFIG_FILENAME = "rag-engine.toml"
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]"})
+# A DNS host name or an IPv4 address, without scheme, port or path.
+_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+_HOST_NAME = re.compile(rf"(?=.{{1,253}}$){_LABEL}(?:\.{_LABEL})*")
 
 _config_file: ContextVar[Path | None] = ContextVar("rag_engine_config_file", default=None)
 
@@ -140,6 +145,21 @@ class GenerationSettings(_Section):
             "text is part of every prompt."
         ),
     )
+    local_hosts: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Host names that run on this machine besides localhost, such as a Compose service "
+            "('ollama'). Providers at these hosts do not need allow_remote."
+        ),
+    )
+
+    @field_validator("local_hosts")
+    @classmethod
+    def _host_names(cls, hosts: list[str]) -> list[str]:
+        for host in hosts:
+            if not _HOST_NAME.fullmatch(host):
+                raise ValueError(f"local_hosts: {host!r} is not a host name")
+        return [host.lower() for host in hosts]
 
     @model_validator(mode="after")
     def _check(self) -> GenerationSettings:
@@ -274,6 +294,7 @@ def load_settings(config_file: Path | None = None, **overrides: Any) -> Settings
     return settings
 
 
-def is_local_url(url: str) -> bool:
+def is_local_url(url: str, extra_hosts: Collection[str] = ()) -> bool:
+    """Whether ``url`` points at this machine: loopback, ``*.localhost`` or a listed host."""
     host = urlparse(url).hostname or ""
-    return host in LOCAL_HOSTS or host.endswith(".localhost")
+    return host in LOCAL_HOSTS or host.endswith(".localhost") or host in extra_hosts

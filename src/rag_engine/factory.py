@@ -83,6 +83,7 @@ def build_generator(cfg: GenerationSettings) -> GenerationProvider | None:
             base_url=cfg.base_url or OllamaProvider.DEFAULT_URL,
             timeout_s=timeout_s,
             max_retries=retries,
+            local_hosts=cfg.local_hosts,
         )
     elif cfg.provider == "openai":
         key = _secret(cfg.api_key_env, "OPENAI_API_KEY", required=True, what="The OpenAI provider")
@@ -92,6 +93,7 @@ def build_generator(cfg: GenerationSettings) -> GenerationProvider | None:
             model=model,
             timeout_s=timeout_s,
             max_retries=retries,
+            local_hosts=cfg.local_hosts,
         )
     elif cfg.provider == "openai_compatible":
         if not cfg.base_url:
@@ -104,6 +106,7 @@ def build_generator(cfg: GenerationSettings) -> GenerationProvider | None:
             model=model,
             timeout_s=timeout_s,
             max_retries=retries,
+            local_hosts=cfg.local_hosts,
         )
     else:
         key = _secret(
@@ -115,14 +118,16 @@ def build_generator(cfg: GenerationSettings) -> GenerationProvider | None:
             model=model,
             timeout_s=timeout_s,
             max_retries=retries,
+            local_hosts=cfg.local_hosts,
         )
     if provider.is_remote:
         if not cfg.allow_remote:
             provider.close()
             raise ConfigurationError(
                 f"generation provider '{cfg.provider}' at {provider.base_url} is not on this "
-                "machine. Prompts include retrieved document text. "
-                "Set generation.allow_remote = true to allow it."
+                "machine. Prompts include retrieved document text. Set "
+                "generation.allow_remote = true to allow it, or list the host in "
+                "generation.local_hosts if it runs on this machine (e.g. a Compose service)."
             )
         logger.warning(
             "generation provider '%s' sends prompts, including retrieved document text, to %s",

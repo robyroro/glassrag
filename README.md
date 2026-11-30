@@ -178,9 +178,10 @@ docker compose up --build                    # API + Qdrant server on 127.0.0.1
 docker compose --profile ollama up --build   # also run Ollama
 ```
 
-The Dockerfile and compose file are included and CI builds the image, but they have not yet been
-run end to end on a machine with a working Docker daemon. Backup and restore are described in
-[docs/guides/deployment.md](docs/guides/deployment.md).
+The stack has been run end to end (ingestion, sparse/dense/hybrid retrieval with filters,
+grounded answers with streaming, restart persistence, CLI inside the container), and CI runs
+`scripts/compose_smoke.sh` against it. Configuration for the Ollama profile, upgrades and backups
+are in [docs/guides/deployment.md](docs/guides/deployment.md).
 
 ## Evaluation
 

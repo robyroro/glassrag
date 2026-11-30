@@ -70,6 +70,9 @@ assets, trust boundaries and threats we design against, what is implemented, and
 - Provider endpoints are server configuration only; no request field can change a URL.
 - HTTP clients do not follow redirects.
 - Providers that are not on the local machine are refused unless `generation.allow_remote = true`.
+  "Local" means loopback, `*.localhost`, or a host the operator lists in
+  `generation.local_hosts` (for example a Compose service). Listing a host does not make any other
+  host local.
 
 ### API abuse and resource exhaustion
 

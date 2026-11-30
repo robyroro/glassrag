@@ -10,7 +10,7 @@ import json
 import logging
 import random
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 
@@ -68,9 +68,11 @@ class HTTPProvider:
         max_retries: int = 2,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        local_hosts: Collection[str] = (),
     ) -> None:
         self._model = model
         self._base_url = base_url.rstrip("/")
+        self._local_hosts = frozenset(host.lower() for host in local_hosts)
         self._max_retries = max_retries
         self._sleep = sleep
         self._client = httpx.Client(
@@ -91,7 +93,7 @@ class HTTPProvider:
 
     @property
     def is_remote(self) -> bool:
-        return not is_local_url(self._base_url)
+        return not is_local_url(self._base_url, self._local_hosts)
 
     def close(self) -> None:
         self._client.close()

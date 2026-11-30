@@ -30,6 +30,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Docker Compose disables Qdrant's anonymous usage telemetry, and CI starts the stack and runs
+  `scripts/compose_smoke.sh` (ingestion, retrieval, consistency check) against it.
+- `generation.local_hosts` lists host names that run on this machine besides loopback, such as a
+  Compose service. Generation providers at those hosts do not need `allow_remote`.
 - BM25 queries use an in-memory index per collection instead of aggregating postings in SQL on
   every query: 3-5 ms instead of about 3 s at 99k chunks. The engine's own writes update the index
   in place (6 ms p50 for the first query after a write at 99k chunks, instead of a 17 s rebuild);
@@ -37,6 +41,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The Docker image did not create `/models`, so the `rag-models` volume was owned by root and the
+  embedding model could not be downloaded; every ingestion failed. The documented Ollama profile
+  could not work either, because the `ollama` service name counted as a remote host.
 - Ingestion slowed down as a collection grew (112 ms per document at 67k documents): a chunk
   lookup by document used the per-collection index and scanned every chunk. It now stays at about
   18 ms per document.

@@ -10,20 +10,38 @@ use a Qdrant server.
 ## Docker Compose
 
 ```bash
-docker compose up --build                    # API + Qdrant server
-docker compose --profile ollama up --build   # also an Ollama container
+docker compose up --build --wait             # API + Qdrant server
+scripts/compose_smoke.sh                     # optional end-to-end check (also run in CI)
+```
+
+To generate answers with the Ollama container, uncomment the four `RAG_ENGINE_GENERATION__*`
+variables of the `api` service in `docker-compose.yml`, then:
+
+```bash
+docker compose --profile ollama up --build --wait
 docker compose exec ollama ollama pull qwen2.5:3b
 ```
+
+`RAG_ENGINE_GENERATION__LOCAL_HOSTS: '["ollama"]'` tells the engine that the `ollama` service runs
+on this machine. Without it the engine refuses the provider, because a host name that is not
+loopback is treated as remote (see `generation.allow_remote`). To use an Ollama server running on
+the Docker host instead, set the base URL to `http://host.docker.internal:11434` and list
+`host.docker.internal`.
 
 - Host ports are bound to `127.0.0.1`. The API listens on `0.0.0.0` inside its container, which
   the engine only allows because compose sets `RAG_ENGINE_API__ALLOW_UNAUTHENTICATED_REMOTE=true`.
   Configure `api.api_keys` and remove that variable before exposing the port elsewhere.
 - Volumes: `rag-data` (SQLite, ingestion jobs), `rag-models` (model cache), `qdrant-data`,
   `ollama-data`.
-- The image runs as an unprivileged user and has a health check on `/api/v1/health`.
+- The image runs as an unprivileged user (uid 10001) and has a health check on
+  `/api/v1/health`. Qdrant telemetry is disabled.
+- The first ingestion downloads the embedding model into `rag-models` (about 70 MB for the
+  default model).
 
-These files are built in CI but have not yet been exercised end to end against a running Docker
-daemon; treat them as a starting point.
+**Upgrading from a version before 2026-11-30**: older images did not create `/models`, so Docker
+created the `rag-models` volume owned by root and model downloads failed with "could not load
+model". Remove that volume once (`docker compose down`, then `docker volume rm <project>_rag-models`,
+which holds only the re-downloadable model cache) and start again.
 
 ## Production considerations
 

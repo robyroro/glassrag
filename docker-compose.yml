@@ -17,9 +17,12 @@ services:
       RAG_ENGINE_API__ALLOW_UNAUTHENTICATED_REMOTE: "true"
       RAG_ENGINE_EMBEDDING__CACHE_DIR: /models
       RAG_ENGINE_RERANKING__CACHE_DIR: /models
+      # With the ollama profile. "ollama" is a service on this host, so it is listed as local;
+      # any other host still needs generation.allow_remote.
       # RAG_ENGINE_GENERATION__PROVIDER: ollama
       # RAG_ENGINE_GENERATION__MODEL: qwen2.5:3b
       # RAG_ENGINE_GENERATION__BASE_URL: http://ollama:11434
+      # RAG_ENGINE_GENERATION__LOCAL_HOSTS: '["ollama"]'
     volumes:
       - rag-data:/data
       - rag-models:/models
@@ -30,6 +33,9 @@ services:
 
   qdrant:
     image: qdrant/qdrant:v1.20.2
+    environment:
+      # Qdrant reports anonymous usage telemetry by default; nothing should leave the host.
+      QDRANT__TELEMETRY_DISABLED: "true"
     ports:
       - "127.0.0.1:6333:6333"
     volumes:

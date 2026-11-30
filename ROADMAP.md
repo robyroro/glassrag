@@ -17,7 +17,7 @@ Done in the current development version:
 
 Remaining before tagging 0.1.0:
 
-- [ ] Run the Docker Compose deployment end to end and fix what it reveals
+- [x] Run the Docker Compose deployment end to end and fix what it reveals
 - [ ] Run CI on a hosted repository (Linux and Windows)
 - [x] Evaluate on at least one public BEIR dataset and publish the report (SciFact)
 - [x] Make BM25 fast at 10k+ chunks (in-memory index updated incrementally; ADR 0002 update)

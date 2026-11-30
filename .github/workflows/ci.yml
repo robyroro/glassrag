@@ -64,3 +64,10 @@ jobs:
           /tmp/wheel-env/bin/rag-engine --version
       - name: Build the container image
         run: docker build --tag rag-engine:ci .
+      - name: Smoke-test the Docker Compose deployment
+        run: |
+          docker compose up --detach --build --wait
+          scripts/compose_smoke.sh
+      - name: Show container logs
+        if: failure()
+        run: docker compose logs
