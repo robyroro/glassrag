@@ -1,0 +1,9 @@
+# Store text files with LF and check them out with LF on every platform.
+* text=auto eol=lf
+
+# Never convert binary formats, even if Git's detection would treat them as text.
+*.pdf binary
+*.docx binary
+*.png binary
+*.jpg binary
+*.onnx binary
