@@ -86,7 +86,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "S106", "PLR2004", "S108", "E501", "PTH211", "RUF043", "RUF015", "S104"]
+"tests/**" = ["S101", "S105", "S106", "PLR2004", "S108", "E501", "PTH211", "RUF043", "RUF015", "S104", "S311"]
 "benchmarks/**" = ["S101"]
 
 [tool.mypy]

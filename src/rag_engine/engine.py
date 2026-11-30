@@ -158,12 +158,12 @@ class RAGEngine:
 
     def _build_query_components(self) -> None:
         settings = self.settings
-        sparse = BM25Retriever(
+        self.sparse = BM25Retriever(
             self.store, self.lexical, k1=settings.retrieval.sparse.k1, b=settings.retrieval.sparse.b
         )
         self.pipeline = RetrievalPipeline(
             store=self.store,
-            sparse=sparse,
+            sparse=self.sparse,
             dense=DenseRetriever(self.embedder, self.vectors, settings.embedding.metric),
             reranker=self.reranker,
             settings=settings.retrieval,
@@ -274,6 +274,7 @@ class RAGEngine:
         """Delete a collection, its documents, chunks, lexical postings and vectors."""
         self.get_collection(name)
         self.store.delete_collection(name)
+        self.sparse.evict(name)
         self.vectors.drop_collection(name)
 
     def _compatible_collection(self, name: str) -> CollectionInfo:
@@ -581,9 +582,19 @@ class RAGEngine:
             try:
                 self.vectors.upsert(collection, records)
                 try:
-                    stale = self.store.replace_document(
-                        item.document, item.chunks, item.term_frequencies
-                    )
+                    with self.sparse.writing(collection) as record:
+                        stale = self.store.replace_document(
+                            item.document, item.chunks, item.term_frequencies
+                        )
+                        record(
+                            added=[
+                                (chunk.id, tf)
+                                for chunk, tf in zip(
+                                    item.chunks, item.term_frequencies, strict=True
+                                )
+                            ],
+                            removed=stale,
+                        )
                 except Exception:
                     self.vectors.delete(collection, [c.id for c in item.chunks])
                     raise
@@ -638,7 +649,9 @@ class RAGEngine:
     def delete_document(self, collection: str, document_id: str) -> int:
         """Delete a document with its chunks, postings and vectors; return the chunk count."""
         self.get_collection(collection)
-        chunk_ids = self.store.delete_document(collection, document_id)
+        with self.sparse.writing(collection) as record:
+            chunk_ids = self.store.delete_document(collection, document_id)
+            record(removed=chunk_ids)
         self.vectors.delete(collection, chunk_ids)
         return len(chunk_ids)
 

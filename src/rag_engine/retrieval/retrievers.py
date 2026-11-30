@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
-import math
-from collections import defaultdict
+import logging
+import threading
+import time
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 
 from rag_engine.core.models import Candidate, DistanceMetric, MetadataFilter
 from rag_engine.core.protocols import EmbeddingProvider, VectorStore, score_kind_for_metric
 from rag_engine.retrieval.lexical import LexicalTokenizer
+from rag_engine.retrieval.lexical_index import BM25Index, LexicalChunk
 from rag_engine.storage.sqlite import SQLiteStore
+
+logger = logging.getLogger(__name__)
 
 
 def rank_candidates(
@@ -44,10 +50,15 @@ class DenseRetriever:
 
 
 class BM25Retriever:
-    """Okapi BM25 over the SQLite inverted index.
+    """Okapi BM25 over an in-memory copy of the SQLite inverted index.
 
     Uses the non-negative IDF variant ``log(1 + (N - df + 0.5) / (df + 0.5))``. Repeated query terms
     are counted once. Statistics (N, average length, document frequencies) are per collection.
+
+    One :class:`BM25Index` is cached per collection. Writes made through :meth:`writing` (the
+    engine's ingestion and deletion) update it in place. Any other change of the collection's
+    revision, such as a write from another process, makes the next query rebuild it from SQLite.
+    The revision check is a single indexed SQLite lookup per query.
     """
 
     name = "sparse"
@@ -60,6 +71,67 @@ class BM25Retriever:
         self._tokenizer = tokenizer
         self.k1 = k1
         self.b = b
+        self._indexes: dict[str, BM25Index] = {}
+        self._build_lock = threading.Lock()
+
+    def index(self, collection: str) -> BM25Index:
+        """Return an index that is current for ``collection``, rebuilding it if needed."""
+        revision = self._store.collection_revision(collection)
+        cached = self._indexes.get(collection)
+        if cached is not None and cached.revision == revision:
+            return cached
+        with self._build_lock:
+            cached = self._indexes.get(collection)
+            if cached is not None and cached.revision == self._store.collection_revision(
+                collection
+            ):
+                return cached
+            start = time.perf_counter()
+            index = BM25Index(self._store.lexical_snapshot(collection), k1=self.k1, b=self.b)
+            self._indexes[collection] = index
+            logger.debug(
+                "built BM25 index for %r: %d chunks, %d terms, %d postings in %.0f ms",
+                collection,
+                index.size,
+                len(index.vocab),
+                index.postings_count,
+                (time.perf_counter() - start) * 1000.0,
+            )
+            return index
+
+    def evict(self, collection: str) -> None:
+        """Drop the cached index of a collection (e.g. after deleting it)."""
+        self._indexes.pop(collection, None)
+
+    @contextmanager
+    def writing(self, collection: str) -> Iterator[Callable[..., None]]:
+        """Wrap one SQLite write so the cached index can apply it as a delta.
+
+        The body performs exactly one write (one revision bump) and then calls the yielded
+        function with the chunks it added (ID, term frequencies) and the chunk IDs it removed.
+        Queries wait for the body, so none of them sees the new revision before the delta and
+        rebuilds needlessly. If the revision did not advance by exactly one (another process wrote
+        too), the cached index is dropped and rebuilt on the next query.
+        """
+        with self._build_lock:
+
+            def record(*, added: Sequence[LexicalChunk] = (), removed: Sequence[str] = ()) -> None:
+                cached = self._indexes.get(collection)
+                if cached is None:
+                    return
+                revision = self._store.collection_revision(collection)
+                if revision == cached.revision:
+                    return  # nothing was written
+                if revision != cached.revision + 1:
+                    self._indexes.pop(collection, None)
+                    return
+                try:
+                    cached.apply(revision, added=added, removed=removed)
+                except Exception:  # the write is committed; the cache must not serve it stale
+                    logger.exception("could not update the BM25 index of %r", collection)
+                    self._indexes.pop(collection, None)
+
+            yield record
 
     def retrieve(
         self, query: str, collection: str, limit: int, filters: MetadataFilter | None = None
@@ -67,14 +139,6 @@ class BM25Retriever:
         terms = list(dict.fromkeys(self._tokenizer.tokenize(query)))
         if not terms:
             return []
-        total, avg_length = self._store.lexical_stats(collection)
-        if total == 0:
-            return []
-        df = self._store.document_frequencies(collection, terms)
-        idf = {t: math.log(1.0 + (total - n + 0.5) / (n + 0.5)) for t, n in df.items()}
-        scores: dict[str, float] = defaultdict(float)
-        avg_length = avg_length or 1.0
-        for chunk_id, term, tf, length in self._store.postings(collection, list(df), filters):
-            norm = self.k1 * (1.0 - self.b + self.b * length / avg_length)
-            scores[chunk_id] += idf[term] * tf * (self.k1 + 1.0) / (tf + norm)
-        return rank_candidates(list(scores.items()))[:limit]
+        index = self.index(collection)
+        allowed = self._store.filtered_chunk_ids(collection, filters) if filters else None
+        return rank_candidates(index.search(terms, limit, allowed))[:limit]

@@ -15,6 +15,7 @@ import sqlite3
 import threading
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -90,6 +91,14 @@ MIGRATIONS: tuple[str, ...] = (
         updated_at TEXT NOT NULL
     );
     """,
+    # v2: a per-collection revision, bumped by every write that changes chunks or postings, so
+    # in-memory lexical indexes (in this or another process) know when to rebuild.
+    """
+    CREATE TABLE collection_revisions (
+        collection TEXT PRIMARY KEY,
+        revision INTEGER NOT NULL
+    );
+    """,
 )
 
 _SQLITE_MAX_PARAMS = 900
@@ -108,6 +117,28 @@ def _document_chunk_ids(conn: sqlite3.Connection, collection: str, document_id: 
         (document_id, collection),
     )
     return [row[0] for row in rows]
+
+
+def _bump_revision(conn: sqlite3.Connection, collection: str) -> None:
+    conn.execute(
+        "INSERT INTO collection_revisions VALUES (?, 1) "
+        "ON CONFLICT (collection) DO UPDATE SET revision = revision + 1",
+        (collection,),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class LexicalSnapshot:
+    """A consistent read of one collection's lexical index.
+
+    ``chunk_ids`` and ``lengths`` are aligned and sorted by chunk ID. ``postings`` holds
+    ``(term, chunk_id, tf)`` rows sorted by term, then chunk ID.
+    """
+
+    revision: int
+    chunk_ids: list[str]
+    lengths: list[int]
+    postings: list[tuple[str, str, int]]
 
 
 class SQLiteStore:
@@ -214,6 +245,7 @@ class SQLiteStore:
             conn.execute("DELETE FROM chunks WHERE collection = ?", (name,))
             conn.execute("DELETE FROM documents WHERE collection = ?", (name,))
             conn.execute("DELETE FROM jobs WHERE collection = ?", (name,))
+            _bump_revision(conn, name)
             deleted = conn.execute("DELETE FROM collections WHERE name = ?", (name,)).rowcount
         if not deleted:
             raise CollectionNotFoundError(name)
@@ -331,6 +363,7 @@ class SQLiteStore:
                     for term, count in tf.items()
                 ],
             )
+            _bump_revision(conn, document.collection)
         return [i for i in old_ids if i not in {c.id for c in chunks}]
 
     def delete_document(self, collection: str, document_id: str) -> list[str]:
@@ -339,6 +372,8 @@ class SQLiteStore:
             deleted = conn.execute(
                 "DELETE FROM documents WHERE collection = ? AND id = ?", (collection, document_id)
             ).rowcount
+            if deleted:
+                _bump_revision(conn, collection)
         if not deleted:
             raise DocumentNotFoundError(document_id)
         return chunk_ids
@@ -397,6 +432,51 @@ class SQLiteStore:
         ]
 
     # -- lexical index ------------------------------------------------------
+
+    def collection_revision(self, collection: str) -> int:
+        """Return a counter that changes whenever the collection's chunks or postings change.
+
+        Collections written before schema v2 report 0 until their next write.
+        """
+        rows = self._query(
+            "SELECT revision FROM collection_revisions WHERE collection = ?", (collection,)
+        )
+        return int(rows[0][0]) if rows else 0
+
+    def lexical_snapshot(self, collection: str) -> LexicalSnapshot:
+        """Read revision, chunk lengths and all postings of a collection in one read transaction."""
+        with self._lock:
+            self._conn.execute("BEGIN")
+            try:
+                row = self._conn.execute(
+                    "SELECT revision FROM collection_revisions WHERE collection = ?", (collection,)
+                ).fetchone()
+                chunks = self._conn.execute(
+                    "SELECT id, lexical_length FROM chunks WHERE collection = ? ORDER BY id",
+                    (collection,),
+                ).fetchall()
+                postings = self._conn.execute(
+                    "SELECT term, chunk_id, tf FROM postings WHERE collection = ? "
+                    "ORDER BY term, chunk_id",
+                    (collection,),
+                ).fetchall()
+            finally:
+                self._conn.execute("COMMIT")
+        return LexicalSnapshot(
+            revision=int(row[0]) if row else 0,
+            chunk_ids=[r[0] for r in chunks],
+            lengths=[int(r[1]) for r in chunks],
+            postings=[(r[0], r[1], int(r[2])) for r in postings],
+        )
+
+    def filtered_chunk_ids(self, collection: str, filters: MetadataFilter) -> list[str]:
+        """Return the IDs of chunks in ``collection`` that match ``filters``."""
+        where, params = _filter_sql(filters)
+        rows = self._query(
+            f"SELECT c.id FROM chunks c WHERE c.collection = ?{where}",  # noqa: S608 - placeholders only
+            (collection, *params),
+        )
+        return [row[0] for row in rows]
 
     def lexical_stats(self, collection: str) -> tuple[int, float]:
         row = self._query(
