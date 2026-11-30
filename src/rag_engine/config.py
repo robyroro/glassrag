@@ -177,6 +177,22 @@ class IngestionSettings(_Section):
     max_archive_entries: int = Field(default=10_000, ge=1)
     max_csv_rows: int = Field(default=200_000, ge=1)
     max_json_depth: int = Field(default=64, ge=1)
+    isolation: Literal["process", "none"] = Field(
+        default="process",
+        description=(
+            "'process' parses each document in a worker process with time and memory limits; "
+            "'none' parses in-process (faster to start, no containment)."
+        ),
+    )
+    parse_timeout_s: float = Field(default=60.0, gt=0, description="Wall-clock limit per document.")
+    parse_memory_mb: int = Field(
+        default=1024,
+        ge=128,
+        description="Memory limit of the parser worker (not enforced on macOS).",
+    )
+    worker_max_documents: int = Field(
+        default=1000, ge=1, description="Replace the parser worker after this many documents."
+    )
 
 
 class ApiKeySettings(_Section):

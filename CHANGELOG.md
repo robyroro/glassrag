@@ -30,6 +30,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Parsers run in a worker process with a time limit, a memory limit, crash containment and no
+  access to credentials in the environment (`ingestion.isolation`, `parse_timeout_s`,
+  `parse_memory_mb`, `worker_max_documents`; ADR 0004). `isolation = "none"` restores
+  in-process parsing.
+- `import rag_engine` loads the engine lazily; importing a submodule no longer imports
+  everything.
 - Docker Compose disables Qdrant's anonymous usage telemetry, and CI starts the stack and runs
   `scripts/compose_smoke.sh` (ingestion, retrieval, consistency check) against it.
 - `generation.local_hosts` lists host names that run on this machine besides loopback, such as a

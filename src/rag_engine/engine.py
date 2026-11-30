@@ -71,6 +71,7 @@ from rag_engine.grounding.citations import check_grounding
 from rag_engine.grounding.prompts import build_messages
 from rag_engine.ingestion.detect import SUPPORTED_EXTENSIONS, DocumentFormat, detect_format
 from rag_engine.ingestion.parsers import parse
+from rag_engine.ingestion.sandbox import ParserSandbox
 from rag_engine.retrieval.lexical import build_tokenizer
 from rag_engine.retrieval.pipeline import RetrievalPipeline
 from rag_engine.retrieval.retrievers import BM25Retriever, DenseRetriever
@@ -154,7 +155,12 @@ class RAGEngine:
             ChunkSizing(chunking.max_tokens, chunking.overlap_tokens, chunking.min_tokens),
         )
         self._executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="rag-engine")
+        self.parser_sandbox = self._build_parser_sandbox()
         self._build_query_components()
+
+    def _build_parser_sandbox(self) -> ParserSandbox | None:
+        ingestion = self.settings.ingestion
+        return ParserSandbox(ingestion) if ingestion.isolation == "process" else None
 
     def _build_query_components(self) -> None:
         settings = self.settings
@@ -191,7 +197,12 @@ class RAGEngine:
         if settings.retrieval.sparse != self.settings.retrieval.sparse:
             raise ConfigurationError("lexical settings cannot change without re-indexing")
         old_generator = self.generator
+        ingestion_changed = settings.ingestion != self.settings.ingestion
         self.settings = settings
+        if ingestion_changed:
+            if self.parser_sandbox is not None:
+                self.parser_sandbox.close()
+            self.parser_sandbox = self._build_parser_sandbox()
         self.reranker = reranker
         self.generator = generator
         close = getattr(old_generator, "close", None)
@@ -219,6 +230,8 @@ class RAGEngine:
 
     def close(self) -> None:
         self._executor.shutdown(wait=False, cancel_futures=True)
+        if self.parser_sandbox is not None:
+            self.parser_sandbox.close()
         self.vectors.close()
         self.store.close()
         close = getattr(self.generator, "close", None)
@@ -501,7 +514,10 @@ class RAGEngine:
             )
         try:
             fmt: DocumentFormat = detect_format(source.data, source.filename, source.mime_type)
-            parsed = parse(source.data, fmt, self.settings.ingestion)
+            if self.parser_sandbox is not None:
+                parsed = self.parser_sandbox.parse(source.data, fmt)
+            else:
+                parsed = parse(source.data, fmt, self.settings.ingestion)
         except RagEngineError as exc:
             return failed(exc.code, str(exc))
         except Exception as exc:

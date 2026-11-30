@@ -9,7 +9,7 @@ models and storage are chosen in `factory.py` and can be replaced by passing ins
 rag_engine/
 ├── core/            data models, protocols, errors, deterministic IDs, token counters
 ├── config.py        typed settings (TOML + environment)
-├── ingestion/       format detection, safe parsers, normalization → ParsedDocument
+├── ingestion/       format detection, safe parsers, parser sandbox, normalization → ParsedDocument
 ├── chunking/        strategies returning character spans; chunk construction with provenance
 ├── embeddings/      FastEmbed (ONNX) and a hashing baseline
 ├── storage/         SQLite metadata + inverted index; Qdrant and in-memory vector stores
@@ -35,7 +35,8 @@ rag_engine/
 2. **Parsing** (`ingestion/parsers.py`) produces *blocks* (heading, paragraph, code, table row,
    record) with page numbers where the format has them. Limits are enforced before expensive
    work: file size, pages, extracted characters, CSV rows, JSON depth, ZIP entry count, total
-   uncompressed size and compression ratio.
+   uncompressed size and compression ratio. By default parsing runs in a worker process with
+   time and memory limits (`ingestion/sandbox.py`, [ADR 0004](../adr/0004-parser-sandbox.md)).
 3. **Normalization** (`ingestion/normalize.py`) applies NFC, removes control characters, collapses
    whitespace (except in code) and joins blocks into one text with *segments* recording the
    character range, kind, page and heading path of each block.

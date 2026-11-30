@@ -48,7 +48,9 @@ which holds only the re-downloadable model cache) and start again.
 This is pre-alpha software. Before using it with sensitive data:
 
 - enable API keys with collection scopes, and terminate TLS in a reverse proxy;
-- run ingestion of untrusted files in a resource-limited container (parsers are not sandboxed);
+- keep `ingestion.isolation = "process"` (the default) and run ingestion of untrusted files in a
+  container: the parser worker has time and memory limits but no file system or network
+  confinement;
 - use a Qdrant server with its own authentication and backups;
 - keep `generation.allow_remote = false` unless sending document text to that provider is
   acceptable;

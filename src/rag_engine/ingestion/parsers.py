@@ -4,8 +4,8 @@ Parsers receive untrusted bytes. Each one enforces the configured limits before 
 scales with input size, and converts library-specific failures into :class:`DocumentRejectedError`
 so a malformed file fails its own ingestion item without affecting others.
 
-Parsing runs in-process. Process isolation with CPU/memory limits is a planned hardening step; see
-``docs/architecture/threat-model.md``.
+By default the engine calls :func:`parse` inside a worker process with time and memory limits
+(:mod:`rag_engine.ingestion.sandbox`); these functions themselves are plain in-process code.
 """
 
 from __future__ import annotations

@@ -75,6 +75,9 @@ def make_settings(tmp_path: Path, **overrides: object) -> Settings:
         "embedding": {"provider": "hashing", "dimension": 256},
         "vector_store": {"provider": "memory"},
     }
+    # Parsing in-process keeps most tests fast; test_parser_sandbox.py covers isolation.
+    ingestion = {"isolation": "none", **dict(overrides.pop("ingestion", {}))}  # type: ignore[call-overload]
+    base["ingestion"] = ingestion
     base.update(overrides)
     return Settings(**base)  # type: ignore[arg-type]
 

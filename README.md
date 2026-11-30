@@ -251,7 +251,9 @@ string-matching metrics are a coarse signal; see
 - **Token counts are approximate by default.** The default counter counts words and punctuation,
   which undercounts subword tokens. A Hugging Face tokenizer can be configured
   (`chunking.token_counter = "hf:<name>"`).
-- **Parsing runs in-process** with size and structure limits but without CPU/memory sandboxing.
+- **The parser sandbox limits time, memory and crashes, not file or network access.** Parsers run
+  in a worker process (see [ADR 0004](docs/adr/0004-parser-sandbox.md)); macOS does not enforce
+  its memory limit. Use a container for file system and network confinement.
 - **No OCR.** Scanned PDFs without a text layer produce no text. Page numbers are physical page
   indexes, not printed page labels.
 - **Embedded Qdrant is single-process.** Use a Qdrant server when the API and CLI must run at the

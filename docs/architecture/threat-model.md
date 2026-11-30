@@ -34,9 +34,13 @@ assets, trust boundaries and threats we design against, what is implemented, and
   failed item.
 - python-docx parses XML with entity resolution disabled; HTML parsing uses the standard library
   parser and drops script, style, template, iframe and object content.
-- **Not implemented:** process isolation, CPU time limits and memory limits for parsers. A crafted
-  PDF could still consume significant CPU in pypdf. Run ingestion of untrusted files in a
-  constrained container until sandboxing is implemented.
+- Parsers run in a separate worker process by default (`ingestion.isolation = "process"`,
+  [ADR 0004](../adr/0004-parser-sandbox.md)): a wall-clock limit per document
+  (`parse_timeout_s`), a memory limit applied by the worker before it reads input
+  (`parse_memory_mb`; `RLIMIT_AS` on POSIX, a Job Object on Windows), crash containment, a
+  minimal environment without credentials, and JSON-only replies with a size cap.
+- **Not implemented:** file system and network confinement of the parser worker; macOS does not
+  enforce the memory limit. Run ingestion of untrusted files in a container for those layers.
 
 ### Path traversal and filesystem exposure
 
