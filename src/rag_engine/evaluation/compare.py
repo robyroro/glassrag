@@ -148,9 +148,11 @@ def compare_runs(
         "errors": [],
     }
     unscored = 0
+    skipped = 0
     for position, item in enumerate(items):
         b, c = before.get(position), after.get(position)
         if b is None or c is None:
+            skipped += 1
             continue  # not reached by a cancelled or interrupted run
         entry: dict[str, Any] = {
             "position": position,
@@ -199,7 +201,7 @@ def compare_runs(
         "parameter_changes": _changes(base.get("params"), candidate.get("params")),
         "questions": groups,
         "unscored": unscored,
-        "skipped": len(before.keys() ^ after.keys()),
+        "skipped": skipped,
         "partial": {
             "base": bool((base.get("aggregates") or {}).get("partial", False)),
             "candidate": bool((candidate.get("aggregates") or {}).get("partial", False)),
