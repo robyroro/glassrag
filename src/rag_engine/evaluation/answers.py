@@ -59,7 +59,13 @@ def _with_status(records: Sequence[Mapping[str, Any]], status: str) -> int:
 
 
 def summarize_answers(records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    """Aggregate answer records into the metrics reported by benchmarks and live runs."""
+    """Aggregate answer records into the metrics reported by benchmarks and live runs.
+
+    Every record needs ``status``, ``answerable``, ``valid_citations``, ``invalid_citations``,
+    ``context_tokens``, ``citation_lexical_support``, ``prompt_tokens`` and ``completion_tokens``.
+    ``exact_match``, ``token_f1`` and ``contains_answer`` are present together, and only for
+    answerable questions that have references; the accuracy metrics average over those records.
+    """
     answerable = [r for r in records if r["answerable"]]
     unanswerable = [r for r in records if not r["answerable"]]
     scored = [r for r in answerable if "exact_match" in r]

@@ -17,7 +17,7 @@ DOC = b"# Errors\n\nECONNRESET means the peer reset the TCP connection with an R
 
 
 @pytest.fixture
-def engines(tmp_path: Path) -> Iterator[list[RAGEngine]]:
+def engines() -> Iterator[list[RAGEngine]]:
     made: list[RAGEngine] = []
     yield made
     for rag in made:
@@ -63,9 +63,13 @@ def test_abstention_scores_zero_and_unsupported_is_reported(
         rag.query("What is ECONNRESET?", "docs"), answerable=True, references=[]
     )
     assert unsupported["status"] == "unsupported" and "contains_answer" not in unsupported
+    unanswerable = answer_record(
+        rag.query("What is ECONNRESET?", "docs"), answerable=False, references=["reset"]
+    )
+    assert "exact_match" not in unanswerable and unanswerable["answerable"] is False
 
 
-def record(**fields: Any) -> dict[str, Any]:
+def make_record(**fields: Any) -> dict[str, Any]:
     base: dict[str, Any] = {
         "status": "answered",
         "text": "",
@@ -83,9 +87,9 @@ def record(**fields: Any) -> dict[str, Any]:
 
 def test_summary_of_records() -> None:
     records = [
-        record(
-            valid_citations=1,
-            citation_lexical_support=[0.9],
+        make_record(
+            valid_citations=3,
+            citation_lexical_support=[0.9, 0.5, 0.2],
             context_tokens=20,
             prompt_tokens=10,
             completion_tokens=5,
@@ -93,32 +97,33 @@ def test_summary_of_records() -> None:
             token_f1=1.0,
             contains_answer=1.0,
         ),
-        record(status="abstained", exact_match=0.0, token_f1=0.0, contains_answer=0.0),
-        record(
+        make_record(status="abstained", exact_match=0.0, token_f1=0.0, contains_answer=0.0),
+        make_record(
             status="unsupported",
             invalid_citations=1,
             context_tokens=10,
             prompt_tokens=10,
             completion_tokens=5,
         ),
-        record(status="abstained", answerable=False),
+        make_record(status="abstained", answerable=False),
+        make_record(status="answered", answerable=False),
     ]
     assert summarize_answers(records) == {
-        "answers": 4,
+        "answers": 5,
         "answerable": 3,
-        "unanswerable": 1,
+        "unanswerable": 2,
         "scored_answers": 2,
         "exact_match": 0.5,
         "token_f1": 0.5,
         "contains_answer": 0.5,
         "contains_answer_when_answered": 1.0,
-        "citation_validity": 0.5,
-        "mean_citation_lexical_support": 0.9,
-        "low_support_citation_rate": 0.0,
+        "citation_validity": 0.75,
+        "mean_citation_lexical_support": 0.5333,
+        "low_support_citation_rate": 0.3333,
         "unsupported_rate": 0.3333,
         "false_abstention_rate": 0.3333,
-        "correct_abstention_rate": 1.0,
-        "mean_context_tokens": 7.5,
+        "correct_abstention_rate": 0.5,
+        "mean_context_tokens": 6.0,
         "prompt_tokens": 20,
         "completion_tokens": 10,
     }
