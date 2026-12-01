@@ -198,6 +198,9 @@ def test_parameters_and_generation(tmp_path: Path) -> None:
         assert run["params"]["k_values"] == [1, 5, 10]
         bad_sort = client.get(f"{BASE}/eval-runs/{run['id']}/results?sort=bogus")
         assert bad_sort.status_code == 400
+        absent = client.get(f"{BASE}/eval-runs/{run['id']}/results?sort=ndcg@50")
+        assert absent.status_code == 400
+        assert "not available in this run" in absent.json()["error"]["message"]
 
 
 def test_runs_of_different_sets_are_not_compared(tmp_path: Path) -> None:

@@ -219,6 +219,35 @@ def test_results_sort_weakest_first(prepare: Callable[..., Prepared]) -> None:
         evaluator.results("docs", result["id"], sort="bogus")
 
 
+def test_sorting_by_a_metric_the_run_did_not_compute_is_rejected(
+    prepare: Callable[..., Prepared],
+) -> None:
+    _, evaluator, set_id = prepare()
+    result = run(evaluator, set_id, **SPARSE)
+    with pytest.raises(InvalidInputError, match="not available in this run; available: .*ndcg@3"):
+        evaluator.results("docs", result["id"], sort="ndcg@50")
+    with pytest.raises(InvalidInputError, match="contains_answer"):
+        evaluator.results("docs", result["id"], sort="contains_answer")  # no answers in this run
+
+
+def test_a_run_without_results_sorts_by_position_only(prepare: Callable[..., Prepared]) -> None:
+    _, evaluator, set_id = prepare()
+    started = evaluator.start("docs", set_id, RunParams(**SPARSE))  # queued, never executed
+    assert evaluator.results("docs", started["id"]) == []
+    with pytest.raises(InvalidInputError, match="available: none"):
+        evaluator.results("docs", started["id"], sort="ndcg@3")
+
+
+def test_a_run_whose_questions_all_failed_sorts_by_position_only(
+    prepare: Callable[..., Prepared],
+) -> None:
+    _, evaluator, set_id = prepare(FakeGenerator(fail_on("")))
+    result = run(evaluator, set_id, answers=True, **SPARSE)
+    assert len(evaluator.results("docs", result["id"])) == 3
+    with pytest.raises(InvalidInputError, match="available: none"):
+        evaluator.results("docs", result["id"], sort="ndcg@3")
+
+
 @pytest.mark.parametrize(
     "params",
     [{"k_values": [0]}, {"k_values": [5, 5]}, {"k_values": []}, {"temperature": 0.2}, {"x": 1}],
