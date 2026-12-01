@@ -119,13 +119,22 @@ def test_upload_run_inspect_compare_and_delete(tmp_path: Path) -> None:
         assert {"field": "mode", "base": "sparse", "candidate": "hybrid"} in comparison[
             "parameter_changes"
         ]
-        assert isinstance(comparison["skipped"], int)
+        assert comparison["skipped"] == 0
         assert comparison["partial"] == {"base": False, "candidate": False}
 
         runs = client.get(f"{BASE}/eval-sets/{set_id}/runs").json()["items"]
         assert [r["id"] for r in runs] == [second["id"], first["id"]]
         latest = client.get(f"{BASE}/eval-sets").json()["items"][0]["latest_run"]
         assert latest["id"] == second["id"]
+        assert client.get(f"{BASE}/eval-sets/{set_id}").json()["latest_run"]["id"] == second["id"]
+
+        ended = client.post(f"{BASE}/eval-runs/{second['id']}/cancel")
+        assert ended.status_code == 409 and ended.json()["error"]["code"] == "conflict"
+        no_errors = client.get(f"{BASE}/eval-runs/{second['id']}/results?filter=errors").json()
+        assert no_errors["items"] == [] and no_errors["total"] == 0
+        assert no_errors["next_offset"] is None
+        too_many = client.get(f"{BASE}/eval-runs/{second['id']}/results?limit=201")
+        assert too_many.status_code == 422
 
         assert client.delete(f"{BASE}/eval-runs/{first['id']}").status_code == 204
         missing = client.get(f"{BASE}/eval-runs/{first['id']}")
@@ -145,7 +154,6 @@ def test_rejected_sets_list_every_problem(tmp_path: Path) -> None:
         assert upload(client, "smoke").status_code == 201
         duplicate = upload(client, "smoke")
         assert duplicate.status_code == 409 and duplicate.json()["error"]["code"] == "conflict"
-        assert upload(client, "x", headers=None).status_code == 201
         unknown = client.post(
             "/api/v1/collections/nope/eval-sets",
             data={"name": "smoke"},
@@ -256,3 +264,56 @@ def test_openapi_lists_the_evaluation_paths(tmp_path: Path) -> None:
             "/api/v1/collections/{name}/eval-runs/{run_id}/cancel",
         }
         assert expected <= set(paths)
+
+
+def _routes(set_id: str, run_id: str, other_run_id: str) -> dict[str, Any]:
+    """Every evaluation route as (method, path suffix, request kwargs, has an ID in the path)."""
+    sets = "/eval-sets"
+    runs = "/eval-runs"
+    file = {"file": ("set.jsonl", SET, "application/jsonl")}
+    return {
+        "create_set": ("post", sets, {"data": {"name": "again"}, "files": file}, False),
+        "list_sets": ("get", sets, {}, False),
+        "get_set": ("get", f"{sets}/{set_id}", {}, True),
+        "delete_set": ("delete", f"{sets}/{set_id}", {}, True),
+        "start_run": ("post", f"{sets}/{set_id}/runs", {"json": {}}, True),
+        "list_runs": ("get", f"{sets}/{set_id}/runs", {}, True),
+        "compare": ("get", f"{runs}/compare?base={run_id}&candidate={other_run_id}", {}, True),
+        "get_run": ("get", f"{runs}/{run_id}", {}, True),
+        "results": ("get", f"{runs}/{run_id}/results", {}, True),
+        "cancel": ("post", f"{runs}/{run_id}/cancel", {}, True),
+        "delete_run": ("delete", f"{runs}/{run_id}", {}, True),
+    }
+
+
+@pytest.mark.parametrize("route", list(_routes("s", "r", "q")))
+def test_evaluation_routes_respect_collection_scope(tmp_path: Path, route: str) -> None:
+    keys = [
+        {"name": "admin", "sha256": hash_key("admin-key")},
+        {"name": "reader", "sha256": hash_key("reader-key"), "collections": ["other"]},
+    ]
+    with serve(tmp_path, api_keys=keys) as (client, _):
+        admin = {"X-API-Key": "admin-key"}
+        set_id = seed(client, **admin)
+        first = client.post(f"{BASE}/eval-sets/{set_id}/runs", json={}, headers=admin).json()
+        second = client.post(f"{BASE}/eval-sets/{set_id}/runs", json={}, headers=admin).json()
+        assert (
+            client.post("/api/v1/collections", json={"name": "other"}, headers=admin).status_code
+            == 201
+        )
+        method, suffix, kwargs, has_id = _routes(set_id, first["id"], second["id"])[route]
+
+        denied = client.request(
+            method, f"{BASE}{suffix}", headers={"X-API-Key": "reader-key"}, **kwargs
+        )
+        assert denied.status_code == 403, denied.text
+
+        if has_id:
+            elsewhere = client.request(
+                method,
+                f"/api/v1/collections/other{suffix}",
+                headers=admin,
+                **kwargs,
+            )
+            assert elsewhere.status_code == 404, elsewhere.text
+            assert elsewhere.json()["error"]["code"] == "not_found"

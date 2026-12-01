@@ -227,7 +227,6 @@ def test_refuses_public_bind_without_auth(tmp_path: Path) -> None:
 def test_openapi_lists_only_implemented_routes(client: TestClient) -> None:
     paths = set(client.get("/openapi.json").json()["paths"])
     assert "/api/v1/retrieval" in paths and "/api/v1/query" in paths
-    assert not any("evaluation" in p for p in paths)
 
 
 def test_ingestion_into_a_missing_collection_is_404(client: TestClient) -> None:
