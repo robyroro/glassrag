@@ -21,7 +21,11 @@ function buildHeaders(init: HeadersInit | undefined): Headers {
   return headers;
 }
 
-export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+export async function apiFetch(
+  path: string,
+  init: RequestInit = {},
+  okStatuses: readonly number[] = [],
+): Promise<Response> {
   const headers = buildHeaders(init.headers);
   const requestId = headers.get("X-Request-ID");
   let response: Response;
@@ -38,14 +42,18 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
       requestId,
     });
   }
-  if (!response.ok) {
+  if (!response.ok && !okStatuses.includes(response.status)) {
     throw await ApiError.fromResponse(response, requestId);
   }
   return response;
 }
 
-export async function apiJson<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await apiFetch(path, init);
+export async function apiJson<T>(
+  path: string,
+  init: RequestInit = {},
+  okStatuses: readonly number[] = [],
+): Promise<T> {
+  const response = await apiFetch(path, init, okStatuses);
   if (response.status === 204) {
     return undefined as T;
   }
