@@ -210,6 +210,10 @@ class ApiSettings(_Section):
     rate_limit_per_minute: int = Field(default=0, ge=0, description="0 disables rate limiting.")
     max_upload_bytes: int = Field(default=50 * 1024 * 1024, ge=1)
     max_upload_files: int = Field(default=32, ge=1)
+    ui_enabled: bool = Field(
+        default=True,
+        description="Serve the web console at /ui when its built files are installed.",
+    )
 
 
 class LoggingSettings(_Section):
