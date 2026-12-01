@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,7 @@ from helpers import FakeGenerator, make_engine
 from rag_engine import RAGEngine, __version__
 from rag_engine.core.errors import (
     ConfigurationError,
+    ConflictError,
     EvaluationBusyError,
     GenerationError,
     InvalidInputError,
@@ -80,7 +82,8 @@ def run(evaluator: LiveEvaluator, set_id: str, **params: Any) -> dict[str, Any]:
 
 def fail_on(word: str) -> Callable[[Sequence[ChatMessage]], str]:
     def respond(messages: Sequence[ChatMessage]) -> str:
-        if word in messages[-1].content:
+        question = messages[-1].content.rsplit("Question: ", 1)[-1]
+        if word in question:
             raise GenerationError("fake", "timeout", "the model timed out")
         return REPLY
 
@@ -169,7 +172,9 @@ def test_cancel_stops_after_the_current_question(prepare: Callable[..., Prepared
     assert result["aggregates"]["partial"] is True and result["aggregates"]["questions"] == 1
 
 
-def test_deleting_the_collection_stops_a_run(prepare: Callable[..., Prepared]) -> None:
+def test_deleting_the_collection_stops_a_run(
+    prepare: Callable[..., Prepared], caplog: pytest.LogCaptureFixture
+) -> None:
     holder: dict[str, Any] = {}
 
     def respond(messages: Sequence[ChatMessage]) -> str:
@@ -179,7 +184,9 @@ def test_deleting_the_collection_stops_a_run(prepare: Callable[..., Prepared]) -
     rag, evaluator, set_id = prepare(FakeGenerator(respond))
     holder["rag"] = rag
     started = evaluator.start("docs", set_id, RunParams(answers=True, **SPARSE))
-    evaluator.execute(started["id"])
+    with caplog.at_level(logging.ERROR, logger="rag_engine.evaluation.live"):
+        evaluator.execute(started["id"])
+    assert not [r for r in caplog.records if r.name == "rag_engine.evaluation.live"]
     assert rag.store.get_eval_run(started["id"]) is None
 
 
@@ -223,3 +230,91 @@ def test_run_params_validation(params: dict[str, Any]) -> None:
 
 def test_k_values_are_sorted() -> None:
     assert RunParams(k_values=[10, 1]).k_values == [1, 10]
+
+
+def test_failed_questions_sort_last(prepare: Callable[..., Prepared]) -> None:
+    _, evaluator, set_id = prepare(FakeGenerator(fail_on("ETIMEDOUT")))
+    result = run(evaluator, set_id, answers=True, **SPARSE)
+    ordered = evaluator.results("docs", result["id"], sort="ndcg@3")
+    assert ordered[-1]["item_id"] == "timeout"
+
+
+def test_an_unexpected_exception_fails_the_run(prepare: Callable[..., Prepared]) -> None:
+    def respond(messages: Sequence[ChatMessage]) -> str:
+        if "ETIMEDOUT" in messages[-1].content.rsplit("Question: ", 1)[-1]:
+            raise ValueError("bug")
+        return REPLY
+
+    _, evaluator, set_id = prepare(FakeGenerator(respond))
+    result = run(evaluator, set_id, answers=True, **SPARSE)
+    assert result["status"] == "failed" and result["error"]["code"] == "internal_error"
+    assert result["processed"] == 1
+
+
+def test_a_failing_store_cannot_leave_the_run_stuck(
+    prepare: Callable[..., Prepared], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rag, evaluator, set_id = prepare()
+
+    def boom(*args: Any, **kwargs: Any) -> bool:
+        raise RuntimeError("disk gone")
+
+    started = evaluator.start("docs", set_id, RunParams(**SPARSE))
+    monkeypatch.setattr(rag.store, "add_eval_result", boom)
+    monkeypatch.setattr(rag.store, "finish_eval_run", boom)
+    evaluator.execute(started["id"])  # must not raise
+    monkeypatch.undo()
+    assert evaluator.require_run("docs", started["id"])["status"] == "running"
+
+
+def test_recover_keeps_stored_results(prepare: Callable[..., Prepared]) -> None:
+    rag, evaluator, set_id = prepare()
+    started = evaluator.start("docs", set_id, RunParams())
+    assert rag.store.start_eval_run(started["id"], {}, "2026-01-01T00:00:00+00:00")
+    stored = {
+        "position": 0,
+        "item_id": "reset",
+        "ranked_documents": [],
+        "metrics": None,
+        "first_relevant_rank": None,
+        "retrieval_latency_ms": 1.0,
+        "stage_latency_ms": {},
+        "missing_documents": [],
+    }
+    assert rag.store.add_eval_result(started["id"], 0, "reset", stored, errors=0)
+    assert evaluator.recover() == 1
+    result = evaluator.require_run("docs", started["id"])
+    assert result["status"] == "interrupted"
+    assert result["aggregates"]["questions"] > 0 and result["aggregates"]["partial"] is True
+
+
+def test_retrieval_depth(prepare: Callable[..., Prepared]) -> None:
+    rag, evaluator, _ = prepare()
+    candidate_k = rag.settings.retrieval.candidate_k
+    assert evaluator._depth(RunParams(k_values=[100])) == min(candidate_k, 200)
+    assert evaluator._depth(RunParams(candidate_k=5)) == 5
+
+
+def test_cancel_on_an_ended_run_conflicts(prepare: Callable[..., Prepared]) -> None:
+    _, evaluator, set_id = prepare()
+    result = run(evaluator, set_id, **SPARSE)
+    with pytest.raises(ConflictError):
+        evaluator.cancel("docs", result["id"])
+
+
+def test_a_finished_run_has_timestamps(prepare: Callable[..., Prepared]) -> None:
+    _, evaluator, set_id = prepare()
+    result = run(evaluator, set_id, **SPARSE)
+    assert result["started_at"] and result["finished_at"]
+    assert result["finished_at"] >= result["started_at"]
+
+
+def test_a_run_whose_set_vanished_fails(
+    prepare: Callable[..., Prepared], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rag, evaluator, set_id = prepare()
+    started = evaluator.start("docs", set_id, RunParams(**SPARSE))
+    monkeypatch.setattr(rag.store, "get_eval_set", lambda *a, **k: None)
+    evaluator.execute(started["id"])
+    result = evaluator.require_run("docs", started["id"])
+    assert result["status"] == "failed" and result["error"]["code"] == "not_found"
