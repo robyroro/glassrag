@@ -352,3 +352,20 @@ def test_aggregate_answers_with_failed_item_and_missing_generation_latency() -> 
     assert aggregates["answers"]["answers"] == 2
     assert aggregates["answers"]["generation_latency"]["mean_ms"] == 50.0
     assert json.dumps(aggregates, allow_nan=False)
+
+
+def test_questions_neither_run_reached_count_as_skipped() -> None:
+    results = [scored(i, 0.5) for i in range(3)]
+    comparison = compare_runs(run("b"), run("c"), results, results, ITEMS)
+    assert comparison["skipped"] == 3
+    assert [q["item_id"] for q in comparison["questions"]["unchanged"]] == ["q1", "q2", "q3"]
+
+
+def test_comparing_against_a_run_where_every_question_failed() -> None:
+    failures = [failed(i) for i in range(6)]
+    comparison = compare_runs(run("b"), run("c"), BASE_RESULTS, failures, ITEMS)
+    assert comparison["metric"] == "ndcg@10"
+    questions = comparison["questions"]
+    assert [q["item_id"] for q in questions["errors"]] == [f"q{i}" for i in range(1, 7)]
+    assert not (questions["regressed"] or questions["improved"] or questions["unchanged"])
+    assert comparison["unscored"] == 0 and comparison["skipped"] == 0
