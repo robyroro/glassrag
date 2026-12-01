@@ -12,3 +12,5 @@ research
 examples
 *.sqlite3
 .env
+web/node_modules
+src/rag_engine/api/ui_static
