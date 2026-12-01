@@ -55,8 +55,8 @@ describe("AppShell", () => {
     await waitFor(() => expect(within(select).getAllByRole("option")).toHaveLength(3));
     await userEvent.selectOptions(select, "scifact");
     expect(router.state.location.search).toBe("?collection=scifact");
-    await userEvent.click(screen.getByRole("link", { name: "System" }));
-    expect(router.state.location.pathname).toBe("/system");
+    await userEvent.click(screen.getByRole("link", { name: "Ingestion" }));
+    expect(router.state.location.pathname).toBe("/ingestion");
     expect(router.state.location.search).toBe("?collection=scifact");
   });
 
