@@ -54,7 +54,7 @@ An item has:
 |---|---|---|
 | `id` | string | optional; defaults to `q1`, `q2`, … in file order; unique within the set; at most 128 characters |
 | `question` | string | required, not blank, at most 4,000 characters |
-| `relevant` | list of source keys, or object `{source_key: grade}` | a list gives each key grade 1; grades are integers ≥ 1; required (non-empty) when `answerable` is true, must be empty when it is false |
+| `relevant` | list of source keys, or object `{source_key: grade}` | a list gives each key grade 1; grades are integers from 1 to 10; required (non-empty) when `answerable` is true, must be empty when it is false |
 | `answers` | list of strings | optional reference answers, used only by answer runs |
 | `answerable` | boolean | default `true`; `false` items test correct abstention |
 
