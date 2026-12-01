@@ -259,3 +259,20 @@ progress {
   max-width: 480px;
   accent-color: var(--accent);
 }
+
+.details-table {
+  border-collapse: collapse;
+  margin: 0 0 var(--space-6);
+}
+
+.details-table th {
+  text-align: left;
+  color: var(--text-secondary);
+  font-weight: var(--weight-regular);
+  padding: var(--space-1) var(--space-6) var(--space-1) 0;
+  vertical-align: top;
+}
+
+.details-table td {
+  padding: var(--space-1) 0;
+}
