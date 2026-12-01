@@ -126,3 +126,109 @@ export interface RouteMetrics {
 export interface MetricsSnapshot {
   routes: Record<string, RouteMetrics>;
 }
+
+export type FilterValue = string | number | boolean | string[] | number[];
+export type MetadataFilter = Record<string, FilterValue>;
+export type RetrievalModeValue = "hybrid" | "dense" | "sparse";
+
+export interface Candidate {
+  chunk_id: string;
+  score: number;
+  rank: number;
+}
+
+export interface StageTrace {
+  name: string;
+  latency_ms: number;
+  score_kind: string | null;
+  candidates: Candidate[];
+  detail: Record<string, unknown>;
+}
+
+export interface RetrievalTrace {
+  original_query: string;
+  processed_query: string;
+  mode: RetrievalModeValue;
+  stages: StageTrace[];
+  total_latency_ms: number;
+  warnings: string[];
+}
+
+export interface RetrievedChunk {
+  chunk: DocumentChunk;
+  rank: number;
+  score: number;
+  score_kind: string;
+  stage_scores: Record<string, number>;
+}
+
+export interface RetrievalResult {
+  query: string;
+  collection: string;
+  hits: RetrievedChunk[];
+  trace: RetrievalTrace;
+}
+
+export interface ContextItem {
+  marker: number;
+  chunk: DocumentChunk;
+  text: string;
+  token_count: number;
+  truncated: boolean;
+  retrieval_rank: number;
+  retrieval_score: number;
+  score_kind: string;
+}
+
+export type DropReason = "below_min_score" | "duplicate" | "document_cap" | "budget";
+
+export interface DroppedCandidate {
+  chunk_id: string;
+  retrieval_rank: number;
+  reason: DropReason;
+}
+
+export interface AssembledContext {
+  items: ContextItem[];
+  token_count: number;
+  budget_tokens: number;
+  dropped: DroppedCandidate[];
+}
+
+export interface Citation {
+  marker: number;
+  document_id: string;
+  document_title: string;
+  chunk_id: string;
+  source_uri: string | null;
+  location: SourceLocation;
+  excerpt: string;
+  retrieval_rank: number;
+  retrieval_score: number;
+  score_kind: string;
+  lexical_support: number | null;
+}
+
+export interface GenerationResult {
+  text: string;
+  provider: string;
+  model: string;
+  usage: { prompt_tokens: number | null; completion_tokens: number | null };
+  finish_reason: string | null;
+  latency_ms: number;
+}
+
+export type AnswerStatus = "answered" | "unsupported" | "abstained";
+
+export interface Answer {
+  query: string;
+  collection: string;
+  status: AnswerStatus;
+  text: string;
+  citations: Citation[];
+  invalid_citation_markers: number[];
+  abstain_reason: string | null;
+  retrieval: RetrievalResult;
+  context: AssembledContext;
+  generation: GenerationResult | null;
+}
