@@ -26,6 +26,17 @@ jobs:
           uv run pip-licenses --from=mixed --order=license
           --fail-on="GNU General Public License v2 (GPLv2);GNU General Public License v3 (GPLv3);GNU Affero General Public License v3 (AGPLv3)"
 
+  npm-audit:
+    name: npm audit (web console)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - run: npm audit --omit=dev --audit-level=high
+        working-directory: web
+
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest
