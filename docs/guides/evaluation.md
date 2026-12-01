@@ -140,9 +140,10 @@ relevant, so a deleted document shows up as lower recall.
 A run evaluates the set with one configuration: `mode`, `rerank`, `candidate_k`, `filters` and
 `k_values` (default `[1, 5, 10]`), and with `"answers": true` also `top_k`, `budget_tokens`,
 `temperature` and `max_tokens`. Retrieval metrics are the document-level metrics above, computed
-from a separate retrieval of `3 × max(k)` chunks; answer metrics are those of the benchmark
-runner. In an answer run, `candidate_k` applies to that metrics retrieval only. The retrieval
-inside the answer uses the server's `candidate_k`, as `POST /query` does.
+from a separate retrieval of `3 × max(k)` chunks, capped by `candidate_k` and 200; answer
+metrics are those of the benchmark runner. In an answer run, `candidate_k` applies to that
+metrics retrieval only. The retrieval inside the answer uses the server's `candidate_k`, as
+`POST /query` does.
 
 Each run records a snapshot (collection revision, document and chunk counts, models, version),
 its aggregates and every question's result. A failing question is recorded and the run continues;
@@ -150,8 +151,11 @@ Cancel keeps the results so far.
 
 Only one run is queued or running at a time on a server, across all collections. Starting another
 is refused with `evaluation_busy`, which tells the caller that some collection has a run in
-progress. Stopping the server waits for the run in progress to finish. A run that a forced stop
-cut short is marked `interrupted` the next time the server starts, with the results stored so far.
+progress. Cancel a run before you stop the server: stopping waits for the run in progress and
+accepts no requests meanwhile, so the run can no longer be cancelled, and a second Ctrl+C does not
+stop it. A run cut short by killing the process is marked `interrupted` the next time the server
+starts, with the results stored so far. Run one server per data directory: a second server's
+startup marks the first one's running run `interrupted`.
 
 Comparing two runs of a set lists metric differences, snapshot and parameter changes, and the
 questions that regressed, improved or stayed the same on one metric (nDCG at the largest shared

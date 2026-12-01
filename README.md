@@ -158,7 +158,7 @@ rag-engine benchmark run CONFIG.toml
 
 `rag-engine serve` starts the API on `127.0.0.1:8000` with OpenAPI docs at `/docs`. Endpoints live
 under `/api/v1`: `health`, `collections`, `collections/{name}/documents`,
-`collections/{name}/eval-sets` and `eval-runs` (evaluation), `ingestion`, `retrieval`, `query`
+`collections/{name}/eval-sets` and `collections/{name}/eval-runs` (evaluation), `ingestion`, `retrieval`, `query`
 (JSON or server-sent events), `models` and `metrics`. Examples and the
 authentication model are in [docs/api/rest.md](docs/api/rest.md).
 
