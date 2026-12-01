@@ -1,7 +1,16 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
+import { createBrowserRouter, RouterProvider } from "react-router";
+import { createQueryClient } from "./api/queryClient";
+import { routes } from "./routes";
+
+const router = createBrowserRouter(routes, { basename: "/ui" });
+
 export function App() {
+  const [client] = useState(createQueryClient);
   return (
-    <main>
-      <h1>rag-engine console</h1>
-    </main>
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
   );
 }
