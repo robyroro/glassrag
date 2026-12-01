@@ -13,6 +13,11 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      # The image builds the console with the Node release CI tests it on (22, LTS).
+      # Raise this together with setup-node in ci.yml and engines in web/package.json.
+      - dependency-name: node
+        versions: [">=23"]
   - package-ecosystem: npm
     directory: /web
     schedule:
@@ -21,3 +26,10 @@ updates:
     groups:
       web-dev-dependencies:
         dependency-type: development
+    ignore:
+      # typescript-eslint 8 supports TypeScript below 6.1; remove once it supports newer releases.
+      - dependency-name: typescript
+        versions: [">=6.1"]
+      # Node's type definitions follow the Node release the console targets (22).
+      - dependency-name: "@types/node"
+        versions: [">=23"]
