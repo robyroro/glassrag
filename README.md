@@ -161,6 +161,11 @@ under `/api/v1`: `health`, `collections`, `collections/{name}/documents`, `inges
 `retrieval`, `query` (JSON or server-sent events), `models` and `metrics`. Examples and the
 authentication model are in [docs/api/rest.md](docs/api/rest.md).
 
+`rag-engine serve` also serves a web console at <http://127.0.0.1:8000/ui/> when it is built into
+the package (release wheels and the Docker image include it). It manages collections and documents,
+uploads files, and has a playground that streams answers, links each citation to the highlighted
+passage and shows the retrieval trace. It uses the same API keys as the REST API.
+
 The server refuses to listen on a non-loopback address unless API keys are configured or that is
 explicitly overridden.
 

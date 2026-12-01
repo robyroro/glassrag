@@ -15,6 +15,12 @@ All notable changes to this project are documented here. The format follows
   (paginated), one document with its chunks and their provenance, ingestion (upload, live job
   progress, per-file results, stalled-job warning) and the system (models, readiness, request
   metrics), plus a banner while the server is unreachable. Playwright end-to-end tests run in CI.
+- Web console playground: retrieval and answer queries with mode, result count, reranking,
+  candidate count, context budget, temperature and metadata filters; streamed answers whose `[n]`
+  markers select the cited passage, highlighted inside its chunk with a position gutter; the
+  retrieval trace (stages, warnings, context use and dropped candidates); Stop; partial answers kept
+  when a stream breaks; a retrieval fallback when no generation model is configured; the last 20
+  queries; and keyboard shortcuts (Ctrl+Enter, `/`, `[` and `]`).
 
 ### Changed
 
