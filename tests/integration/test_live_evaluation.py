@@ -1,0 +1,225 @@
+"""Live evaluation against an in-process engine with offline models."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator, Sequence
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from helpers import FakeGenerator, make_engine
+from rag_engine import RAGEngine, __version__
+from rag_engine.core.errors import (
+    ConfigurationError,
+    EvaluationBusyError,
+    GenerationError,
+    InvalidInputError,
+)
+from rag_engine.core.models import ChatMessage
+from rag_engine.engine import IngestionSource
+from rag_engine.evaluation.live import LiveEvaluator, RunParams
+from rag_engine.evaluation.sets import EvalItem
+
+DOCS = {
+    "errors.md": "# Errors\n\nECONNRESET means the peer reset the TCP connection.",
+    "timeouts.md": "# Timeouts\n\nETIMEDOUT means the peer did not answer in time.",
+    "keys.md": "# Keys\n\nAPI keys are rotated every ninety days.",
+}
+RESET = EvalItem(
+    id="reset",
+    question="What does ECONNRESET mean?",
+    relevant={"errors.md": 1},
+    answers=["reset the TCP connection"],
+)
+TIMEOUT = EvalItem(
+    id="timeout",
+    question="What does ETIMEDOUT mean?",
+    relevant={"timeouts.md": 1, "gone.md": 1},
+    answers=["did not answer in time"],
+)
+UNANSWERABLE = EvalItem(id="quokka", question="quokka zebra habitat", answerable=False)
+SPARSE: dict[str, Any] = {"mode": "sparse", "k_values": [1, 3]}
+REPLY = "The peer reset the TCP connection [1]."
+
+Prepared = tuple[RAGEngine, LiveEvaluator, str]
+
+
+@pytest.fixture
+def prepare(tmp_path: Path) -> Iterator[Callable[..., Prepared]]:
+    engines: list[RAGEngine] = []
+
+    def build(
+        generator: FakeGenerator | None = None,
+        items: Sequence[EvalItem] = (RESET, TIMEOUT, UNANSWERABLE),
+    ) -> Prepared:
+        rag = make_engine(tmp_path / f"e{len(engines)}", generator=generator)
+        engines.append(rag)
+        rag.create_collection("docs")
+        rag.ingest_sources(
+            "docs",
+            [
+                IngestionSource(data=text.encode(), filename=key, source_key=key)
+                for key, text in DOCS.items()
+            ],
+        )
+        evaluator = LiveEvaluator(rag)
+        created = evaluator.create_set("docs", "smoke", None, list(items))
+        return rag, evaluator, created["id"]
+
+    yield build
+    for rag in engines:
+        rag.close()
+
+
+def run(evaluator: LiveEvaluator, set_id: str, **params: Any) -> dict[str, Any]:
+    started = evaluator.start("docs", set_id, RunParams(**params))
+    evaluator.execute(started["id"])
+    return evaluator.require_run("docs", started["id"])
+
+
+def fail_on(word: str) -> Callable[[Sequence[ChatMessage]], str]:
+    def respond(messages: Sequence[ChatMessage]) -> str:
+        if word in messages[-1].content:
+            raise GenerationError("fake", "timeout", "the model timed out")
+        return REPLY
+
+    return respond
+
+
+def test_retrieval_run_scores_each_question(prepare: Callable[..., Prepared]) -> None:
+    rag, evaluator, set_id = prepare()
+    result = run(evaluator, set_id, **SPARSE)
+    assert result["status"] == "completed" and result["processed"] == 3
+    assert result["errors"] == 0
+    reset, timeout, quokka = evaluator.results("docs", result["id"])
+    assert reset["ranked_documents"][0]["source_key"] == "errors.md"
+    assert reset["metrics"]["recall@1"] == 1.0 and reset["first_relevant_rank"] == 1
+    assert timeout["metrics"]["recall@1"] == 0.5
+    assert timeout["metrics"]["ndcg@3"] == pytest.approx(0.6131, abs=1e-4)
+    assert timeout["missing_documents"] == ["gone.md"]
+    assert quokka["metrics"] is None and quokka["first_relevant_rank"] is None
+
+    aggregates = result["aggregates"]
+    assert aggregates["questions"] == 3 and aggregates["judged"] == 2
+    assert aggregates["partial"] is False and aggregates["retrieval"]["recall@1"] == 0.75
+    assert "retrieval_total" in aggregates["latency"] and "answers" not in aggregates
+
+    snapshot = result["snapshot"]
+    assert snapshot["documents"] == 3 and snapshot["embedding"]["provider"] == "hashing"
+    assert snapshot["generation"] is None and snapshot["rag_engine"] == __version__
+    assert snapshot["collection_revision"] == rag.store.collection_revision("docs")
+
+
+def test_create_set_reports_missing_documents(prepare: Callable[..., Prepared]) -> None:
+    _, evaluator, _ = prepare()
+    created = evaluator.create_set("docs", " second ", "only timeouts", [TIMEOUT])
+    assert created["name"] == "second" and created["item_count"] == 1
+    assert created["missing_documents"] == [{"source_key": "gone.md", "item_ids": ["timeout"]}]
+    with pytest.raises(InvalidInputError, match="name"):
+        evaluator.create_set("docs", "   ", None, [RESET])
+
+
+def test_answer_run_scores_answers_and_citations(prepare: Callable[..., Prepared]) -> None:
+    _, evaluator, set_id = prepare(FakeGenerator(REPLY))
+    result = run(evaluator, set_id, answers=True, **SPARSE)
+    reset, timeout, quokka = evaluator.results("docs", result["id"])
+    assert reset["answer"]["contains_answer"] == 1.0
+    assert reset["answer"]["citations"][0]["source_key"] == "errors.md"
+    assert timeout["answer"]["contains_answer"] == 0.0
+    assert timeout["answer"]["citations"][0]["source_key"] == "timeouts.md"
+    assert quokka["answer"]["status"] == "abstained"
+    answers = result["aggregates"]["answers"]
+    assert answers["contains_answer"] == 0.5 and answers["correct_abstention_rate"] == 1.0
+    assert result["snapshot"]["generation"] == {"provider": "fake", "model": "fake-model"}
+
+
+def test_a_failing_question_is_recorded_and_the_run_continues(
+    prepare: Callable[..., Prepared],
+) -> None:
+    _, evaluator, set_id = prepare(FakeGenerator(fail_on("ETIMEDOUT")))
+    result = run(evaluator, set_id, answers=True, **SPARSE)
+    assert result["status"] == "completed" and result["errors"] == 1
+    assert evaluator.results("docs", result["id"])[1]["error"]["code"] == "generation_error"
+    assert result["aggregates"]["errors"] == 1 and result["aggregates"]["judged"] == 1
+    failed = evaluator.results("docs", result["id"], errors_only=True)
+    assert [r["item_id"] for r in failed] == ["timeout"]
+
+
+def test_a_run_where_every_question_fails_is_failed(prepare: Callable[..., Prepared]) -> None:
+    _, evaluator, set_id = prepare(FakeGenerator(fail_on("")), items=(RESET, TIMEOUT))
+    result = run(evaluator, set_id, answers=True, **SPARSE)
+    assert result["status"] == "failed" and result["error"]["code"] == "generation_error"
+
+
+def test_cancel_stops_after_the_current_question(prepare: Callable[..., Prepared]) -> None:
+    holder: dict[str, Any] = {}
+
+    def respond(messages: Sequence[ChatMessage]) -> str:
+        holder["evaluator"].cancel("docs", holder["run"])
+        return REPLY
+
+    _, evaluator, set_id = prepare(FakeGenerator(respond))
+    holder["evaluator"] = evaluator
+    started = evaluator.start("docs", set_id, RunParams(answers=True, **SPARSE))
+    holder["run"] = started["id"]
+    evaluator.execute(started["id"])
+    result = evaluator.require_run("docs", started["id"])
+    assert result["status"] == "cancelled" and result["processed"] == 1
+    assert result["aggregates"]["partial"] is True and result["aggregates"]["questions"] == 1
+
+
+def test_deleting_the_collection_stops_a_run(prepare: Callable[..., Prepared]) -> None:
+    holder: dict[str, Any] = {}
+
+    def respond(messages: Sequence[ChatMessage]) -> str:
+        holder["rag"].delete_collection("docs")
+        return REPLY
+
+    rag, evaluator, set_id = prepare(FakeGenerator(respond))
+    holder["rag"] = rag
+    started = evaluator.start("docs", set_id, RunParams(answers=True, **SPARSE))
+    evaluator.execute(started["id"])
+    assert rag.store.get_eval_run(started["id"]) is None
+
+
+def test_one_run_at_a_time_and_answers_need_a_generator(
+    prepare: Callable[..., Prepared],
+) -> None:
+    _, evaluator, set_id = prepare()
+    with pytest.raises(ConfigurationError):
+        evaluator.start("docs", set_id, RunParams(answers=True))
+    evaluator.start("docs", set_id, RunParams())
+    with pytest.raises(EvaluationBusyError):
+        evaluator.start("docs", set_id, RunParams())
+
+
+def test_recover_marks_unfinished_runs_interrupted(prepare: Callable[..., Prepared]) -> None:
+    _, evaluator, set_id = prepare()
+    started = evaluator.start("docs", set_id, RunParams())
+    assert evaluator.recover() == 1
+    result = evaluator.require_run("docs", started["id"])
+    assert result["status"] == "interrupted"
+    assert result["aggregates"]["partial"] is True and result["aggregates"]["questions"] == 0
+
+
+def test_results_sort_weakest_first(prepare: Callable[..., Prepared]) -> None:
+    _, evaluator, set_id = prepare()
+    result = run(evaluator, set_id, **SPARSE)
+    ordered = evaluator.results("docs", result["id"], sort="ndcg@3")
+    assert [r["item_id"] for r in ordered] == ["timeout", "reset", "quokka"]
+    with pytest.raises(InvalidInputError):
+        evaluator.results("docs", result["id"], sort="bogus")
+
+
+@pytest.mark.parametrize(
+    "params",
+    [{"k_values": [0]}, {"k_values": [5, 5]}, {"k_values": []}, {"temperature": 0.2}, {"x": 1}],
+)
+def test_run_params_validation(params: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        RunParams(**params)
+
+
+def test_k_values_are_sorted() -> None:
+    assert RunParams(k_values=[10, 1]).k_values == [1, 10]
