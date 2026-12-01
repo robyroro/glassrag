@@ -1,0 +1,48 @@
+/* Design tokens. Components use these names only; never raw colours. */
+:root {
+  color-scheme: light dark;
+
+  --page: light-dark(#faf8f3, #1a1815);
+  --surface: light-dark(#ffffff, #24211c);
+  --panel: light-dark(#f1ede3, #1f1c18);
+  --border: light-dark(#e7e2d6, #3a352e);
+  --border-strong: light-dark(#d6d0c2, #4a443b);
+  --control-border: light-dark(#8c857b, #7a7369);
+  --text: light-dark(#1c1917, #f5f3ee);
+  --text-secondary: light-dark(#57534e, #a8a29e);
+  --text-muted: light-dark(#6f6862, #948e86);
+  --accent: light-dark(#1d4ed8, #60a5fa);
+  --on-accent: light-dark(#ffffff, #0f172a);
+  --cite-bg: light-dark(#dbeafe, #1e3a5f);
+  --success: light-dark(#13733a, #4ade80);
+  --warning: light-dark(#a3480a, #fbbf24);
+  --danger: light-dark(#b91c1c, #f87171);
+
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1rem;
+  --text-xl: 1.25rem;
+  --weight-regular: 400;
+  --weight-medium: 500;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-control: 6px;
+  --radius-panel: 8px;
+  --duration: 160ms;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
