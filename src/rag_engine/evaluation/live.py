@@ -32,7 +32,12 @@ from rag_engine.core.models import (
 )
 from rag_engine.evaluation.aggregate import aggregate_results
 from rag_engine.evaluation.answers import answer_record
-from rag_engine.evaluation.compare import compare_runs, is_question_metric, question_value
+from rag_engine.evaluation.compare import (
+    available_metrics,
+    compare_runs,
+    is_question_metric,
+    question_value,
+)
 from rag_engine.evaluation.metrics import retrieval_metrics
 from rag_engine.evaluation.sets import EvalItem, relevant_keys
 
@@ -210,6 +215,11 @@ class LiveEvaluator:
                 f"cannot sort by '{sort}'; use position or a per-question metric such as ndcg@10"
             )
         results = self._store.list_eval_results(run_id)
+        if sort != "position" and sort not in available_metrics(results):
+            listing = ", ".join(sorted(available_metrics(results))) or "none"
+            raise InvalidInputError(
+                f"metric '{sort}' is not available in this run; available: {listing}"
+            )
         if errors_only:
             results = [r for r in results if "error" in r]
         if sort != "position":

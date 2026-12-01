@@ -53,7 +53,8 @@ def question_value(result: Mapping[str, Any], metric: str) -> float | None:
     return None if value is None else float(value)
 
 
-def _available(results: Sequence[Mapping[str, Any]]) -> set[str]:
+def available_metrics(results: Sequence[Mapping[str, Any]]) -> set[str]:
+    """The per-question metrics that at least one of ``results`` carries."""
     names: set[str] = set()
     for r in results:
         names.update((r.get("metrics") or {}).keys())
@@ -126,7 +127,7 @@ def compare_runs(
     for run in (base, candidate):
         if run["status"] in _ACTIVE:
             raise InvalidInputError(f"run {run['id']} has not finished")
-    available = _available(base_results) & _available(candidate_results)
+    available = available_metrics(base_results) & available_metrics(candidate_results)
     listing = ", ".join(sorted(available)) or "none"
     if metric is None:
         metric = _default_metric(base, candidate, available)
