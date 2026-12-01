@@ -72,7 +72,7 @@ export function TracePane({ state }: { state: PlaygroundState }) {
           <h3>Context</h3>
           <p>
             {formatCount(context.token_count)} of {formatCount(context.budget_tokens)} tokens ·{" "}
-            {context.items.length} chunks
+            {context.items.length} {context.items.length === 1 ? "chunk" : "chunks"}
           </p>
           {context.dropped.length > 0 && (
             <table className="data-table compact">
