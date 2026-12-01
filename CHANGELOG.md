@@ -11,6 +11,10 @@ All notable changes to this project are documented here. The format follows
 - Web console foundation served at `/ui/` (setting `api.ui_enabled`): a React application in
   `web/` with navigation, collection selection, theme switching and an API key prompt, packaged
   into the wheel and the Docker image. The screens follow in a later change.
+- Web console screens for collections (list, create, delete), a collection's documents
+  (paginated), one document with its chunks and their provenance, ingestion (upload, live job
+  progress, per-file results, stalled-job warning) and the system (models, readiness, request
+  metrics), plus a banner while the server is unreachable. Playwright end-to-end tests run in CI.
 
 ### Changed
 
