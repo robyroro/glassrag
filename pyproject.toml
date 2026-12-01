@@ -57,6 +57,10 @@ dev = [
 requires = ["hatchling>=1.33.0"]
 build-backend = "hatchling.build"
 
+[tool.hatch.build]
+# Git-ignored build output of the web console (npm --prefix web run build).
+artifacts = ["src/rag_engine/api/ui_static/**"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/rag_engine"]
 
