@@ -100,8 +100,14 @@ export function useDeleteDocument(name: string) {
         method: "DELETE",
       }),
     onSuccess: (_result, id) => {
-      client.removeQueries({ queryKey: keys.document(name, id) });
-      return client.invalidateQueries({ queryKey: keys.collection(name) });
+      // Refresh the collection but leave the deleted document's own queries alone: the page
+      // showing it is still mounted until the caller navigates away, and removing or refetching
+      // them would request a document that no longer exists. They expire from the cache unused.
+      const gone = keys.document(name, id);
+      return client.invalidateQueries({
+        queryKey: keys.collection(name),
+        predicate: (query) => !gone.every((part, i) => query.queryKey[i] === part),
+      });
     },
   });
 }
