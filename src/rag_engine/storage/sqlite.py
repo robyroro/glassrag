@@ -209,16 +209,26 @@ class SQLiteStore:
         except sqlite3.IntegrityError as exc:
             raise ConflictError(f"Collection '{info.name}' already exists.") from exc
 
-    def get_collection(self, name: str) -> CollectionInfo:
-        rows = self._query(
-            """
-            SELECT c.*,
-                   (SELECT COUNT(*) FROM documents d WHERE d.collection = c.name) AS document_count,
-                   (SELECT COUNT(*) FROM chunks k WHERE k.collection = c.name) AS chunk_count
-            FROM collections c WHERE c.name = ?
-            """,
-            (name,),
-        )
+    def get_collection(self, name: str, *, with_counts: bool = True) -> CollectionInfo:
+        """Return a collection's configuration and, by default, its document and chunk counts.
+
+        Counting reads every row of the collection. Callers that need only the configuration
+        pass ``with_counts=False`` and get zero counts.
+        """
+        if with_counts:
+            sql = """
+                SELECT c.*,
+                       (SELECT COUNT(*) FROM documents d WHERE d.collection = c.name)
+                           AS document_count,
+                       (SELECT COUNT(*) FROM chunks k WHERE k.collection = c.name) AS chunk_count
+                FROM collections c WHERE c.name = ?
+                """
+        else:
+            sql = """
+                SELECT c.*, 0 AS document_count, 0 AS chunk_count
+                FROM collections c WHERE c.name = ?
+                """
+        rows = self._query(sql, (name,))
         if not rows:
             raise CollectionNotFoundError(name)
         return self._collection(rows[0])

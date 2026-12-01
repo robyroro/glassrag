@@ -29,6 +29,7 @@ from rag_engine.config import Settings, load_settings
 from rag_engine.context.assembler import ContextAssembler
 from rag_engine.core import ids
 from rag_engine.core.errors import (
+    CollectionNotFoundError,
     ConfigurationError,
     ConflictError,
     InvalidInputError,
@@ -280,18 +281,23 @@ class RAGEngine:
     def get_collection(self, name: str) -> CollectionInfo:
         return self.store.get_collection(self._name(name))
 
+    def require_collection(self, name: str) -> None:
+        """Raise ``CollectionNotFoundError`` unless the collection exists. Counts nothing."""
+        if not self.store.collection_exists(self._name(name)):
+            raise CollectionNotFoundError(name)
+
     def list_collections(self, limit: int = 100, offset: int = 0) -> list[CollectionInfo]:
         return self.store.list_collections(limit, offset)
 
     def delete_collection(self, name: str) -> None:
         """Delete a collection, its documents, chunks, lexical postings and vectors."""
-        self.get_collection(name)
+        self.require_collection(name)
         self.store.delete_collection(name)
         self.sparse.evict(name)
         self.vectors.drop_collection(name)
 
     def _compatible_collection(self, name: str) -> CollectionInfo:
-        info = self.get_collection(name)
+        info = self.store.get_collection(self._name(name), with_counts=False)
         if info.embedding_model != self.embedder.model or info.dimension != self.embedder.dimension:
             raise ConfigurationError(
                 f"collection '{name}' was indexed with "
@@ -304,7 +310,7 @@ class RAGEngine:
 
     def verify_collection(self, name: str) -> dict[str, Any]:
         """Compare chunk rows with stored vectors. A mismatch indicates an interrupted write."""
-        self.get_collection(name)
+        self.require_collection(name)
         chunk_count = len(self.store.chunk_ids(name))
         vector_count = self.vectors.count(name)
         return {
@@ -651,11 +657,11 @@ class RAGEngine:
     # -- documents ----------------------------------------------------------
 
     def list_documents(self, collection: str, limit: int = 100, offset: int = 0) -> list[Document]:
-        self.get_collection(collection)
+        self.require_collection(collection)
         return self.store.list_documents(collection, limit, offset)
 
     def get_document(self, collection: str, document_id: str) -> Document:
-        self.get_collection(collection)
+        self.require_collection(collection)
         return self.store.get_document(collection, document_id)
 
     def list_chunks(self, collection: str, document_id: str) -> list[DocumentChunk]:
@@ -664,7 +670,7 @@ class RAGEngine:
 
     def delete_document(self, collection: str, document_id: str) -> int:
         """Delete a document with its chunks, postings and vectors; return the chunk count."""
-        self.get_collection(collection)
+        self.require_collection(collection)
         with self.sparse.writing(collection) as record:
             chunk_ids = self.store.delete_document(collection, document_id)
             record(removed=chunk_ids)

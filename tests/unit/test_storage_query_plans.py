@@ -14,6 +14,7 @@ import pytest
 
 from helpers import make_engine
 from rag_engine import RAGEngine
+from rag_engine.core.errors import CollectionNotFoundError
 from rag_engine.engine import IngestionSource
 
 PLANNED = ("SELECT", "DELETE", "UPDATE")
@@ -81,3 +82,64 @@ def test_listing_a_documents_chunks_does_not_scan_the_collection(engine: RAGEngi
     document_id = engine.list_documents("docs")[0].id
     plans = traced_plans(engine.store._conn, lambda: engine.store.list_chunks("docs", document_id))
     assert_document_scoped(plans)
+
+
+# The per-collection chunk count in get_collection(); internal paths must not run it.
+COUNTING = "FROM chunks k WHERE k.collection"
+
+
+def traced_statements(conn: sqlite3.Connection, action: Callable[[], object]) -> list[str]:
+    statements: list[str] = []
+    conn.set_trace_callback(statements.append)
+    try:
+        action()
+    finally:
+        conn.set_trace_callback(None)
+    return statements
+
+
+def assert_not_counted(statements: list[str]) -> None:
+    assert statements, "no statements were traced"
+    counted = [sql for sql in statements if COUNTING in sql]
+    assert not counted, f"collection rows were counted: {counted}"
+
+
+def test_retrieval_does_not_count_the_collection(engine: RAGEngine) -> None:
+    statements = traced_statements(engine.store._conn, lambda: engine.retrieve("topic 3", "docs"))
+    assert_not_counted(statements)
+
+
+def test_ingestion_does_not_count_the_collection(engine: RAGEngine) -> None:
+    statements = traced_statements(
+        engine.store._conn,
+        lambda: engine.ingest_sources("docs", [source("doc9", "a new document about topic 9")]),
+    )
+    assert_not_counted(statements)
+
+
+def test_document_reads_and_deletes_do_not_count_the_collection(engine: RAGEngine) -> None:
+    document_id = engine.store.list_documents("docs")[0].id
+    statements = traced_statements(
+        engine.store._conn,
+        lambda: (
+            engine.list_documents("docs"),
+            engine.get_document("docs", document_id),
+            engine.list_chunks("docs", document_id),
+            engine.delete_document("docs", document_id),
+        ),
+    )
+    assert_not_counted(statements)
+
+
+def test_get_collection_counts_only_when_asked(engine: RAGEngine) -> None:
+    counted = engine.store.get_collection("docs")
+    assert (counted.document_count, counted.chunk_count >= 5) == (5, True)
+    bare = engine.store.get_collection("docs", with_counts=False)
+    assert (bare.document_count, bare.chunk_count) == (0, 0)
+    assert bare.dimension == counted.dimension == 256
+
+
+def test_require_collection(engine: RAGEngine) -> None:
+    engine.require_collection("docs")
+    with pytest.raises(CollectionNotFoundError):
+        engine.require_collection("missing")
