@@ -33,6 +33,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from rag_engine import __version__
+from rag_engine.api.evaluation import add_evaluation_routes
 from rag_engine.api.schemas import (
     ChunkList,
     CollectionCreate,
@@ -79,6 +80,7 @@ from rag_engine.core.models import (
     RetrievalResult,
 )
 from rag_engine.engine import IngestionSource, RAGEngine
+from rag_engine.evaluation.live import LiveEvaluator
 from rag_engine.observability.metrics import RequestMetrics
 
 logger = logging.getLogger(__name__)
@@ -149,6 +151,7 @@ def create_app(
     check_bind_safety(settings.api)
     owns_engine = engine is None
     rag = engine or RAGEngine.from_settings(settings)
+    evaluator = LiveEvaluator(rag)
     authenticator = Authenticator(settings.api)
     limiter = RateLimiter(settings.api.rate_limit_per_minute)
     metrics = RequestMetrics()
@@ -156,6 +159,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # Runs left queued or running by a previous process are marked interrupted.
+        evaluator.recover()
         yield
         if owns_engine:
             rag.close()
@@ -538,6 +543,13 @@ def create_app(
 
         return StreamingResponse(events(), media_type="text/event-stream")
 
+    add_evaluation_routes(
+        app,
+        evaluator,
+        principal,
+        max_upload_bytes=api.max_upload_bytes,
+        max_set_items=settings.evaluation.max_set_items,
+    )
     mount_ui(app, ui_dir or DEFAULT_UI_DIR, enabled=api.ui_enabled)
     app.state.engine = rag
     return app

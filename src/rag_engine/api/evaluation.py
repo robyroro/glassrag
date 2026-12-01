@@ -1,0 +1,180 @@
+"""Evaluation endpoints: stored sets, runs against the live collection, results, comparison.
+
+All routes live under ``/api/v1/collections/{name}`` and need access to that collection.
+"""
+
+from collections.abc import Callable
+from typing import Annotated, Any, Literal
+
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Query, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import Response
+
+from rag_engine.api.schemas import (
+    ErrorResponse,
+    EvalComparison,
+    EvalResultPage,
+    EvalRun,
+    EvalRunPage,
+    EvalSetCreated,
+    EvalSetDetail,
+    EvalSetPage,
+)
+from rag_engine.api.security import Principal
+from rag_engine.core.errors import PayloadTooLargeError
+from rag_engine.evaluation.live import LiveEvaluator, RunParams
+from rag_engine.evaluation.sets import parse_eval_set
+
+_BASE = "/api/v1/collections/{name}"
+
+
+def _page(items: list[Any], limit: int, offset: int) -> dict[str, Any]:
+    next_offset = offset + limit if len(items) == limit else None
+    return {"items": items, "limit": limit, "offset": offset, "next_offset": next_offset}
+
+
+def add_evaluation_routes(
+    app: FastAPI,
+    evaluator: LiveEvaluator,
+    principal: Callable[..., Principal],
+    *,
+    max_upload_bytes: int,
+    max_set_items: int,
+) -> None:
+    Caller = Annotated[Principal, Depends(principal)]  # noqa: N806 - a type alias
+    Limit = Annotated[int, Query(ge=1, le=500)]  # noqa: N806 - a type alias
+    Offset = Annotated[int, Query(ge=0)]  # noqa: N806 - a type alias
+
+    @app.post(
+        f"{_BASE}/eval-sets",
+        response_model=EvalSetCreated,
+        status_code=201,
+        tags=["evaluation"],
+        responses={409: {"model": ErrorResponse}, 413: {"model": ErrorResponse}},
+    )
+    async def create_eval_set(
+        name: str,
+        who: Caller,
+        file: Annotated[UploadFile, File(description="Questions as JSONL or CSV.")],
+        set_name: Annotated[str, Form(alias="name", min_length=1, max_length=100)],
+        description: Annotated[str | None, Form(max_length=1000)] = None,
+    ) -> dict[str, Any]:
+        """Upload an evaluation set. Sets are immutable: upload a new set to change one."""
+        who.require(name)
+        evaluator.engine.require_collection(name)
+        data = await file.read(max_upload_bytes + 1)
+        if len(data) > max_upload_bytes:
+            raise PayloadTooLargeError(f"the file exceeds {max_upload_bytes} bytes")
+        # Parsing is CPU-bound; keep it off the event loop.
+        items = await run_in_threadpool(
+            parse_eval_set, data, file.filename, file.content_type, max_items=max_set_items
+        )
+        return evaluator.create_set(name, set_name, description, items)
+
+    @app.get(f"{_BASE}/eval-sets", response_model=EvalSetPage, tags=["evaluation"])
+    def list_eval_sets(
+        name: str, who: Caller, limit: Limit = 100, offset: Offset = 0
+    ) -> dict[str, Any]:
+        """Sets of the collection, newest first, each with its latest run."""
+        who.require(name)
+        return _page(evaluator.list_sets(name, limit, offset), limit, offset)
+
+    @app.get(f"{_BASE}/eval-sets/{{set_id}}", response_model=EvalSetDetail, tags=["evaluation"])
+    def get_eval_set(name: str, set_id: str, who: Caller) -> dict[str, Any]:
+        who.require(name)
+        return evaluator.require_set(name, set_id)
+
+    @app.delete(f"{_BASE}/eval-sets/{{set_id}}", status_code=204, tags=["evaluation"])
+    def delete_eval_set(name: str, set_id: str, who: Caller) -> Response:
+        """Delete a set with its runs. Refused while one of its runs is in progress."""
+        who.require(name)
+        evaluator.delete_set(name, set_id)
+        return Response(status_code=204)
+
+    @app.post(
+        f"{_BASE}/eval-sets/{{set_id}}/runs",
+        response_model=EvalRun,
+        status_code=202,
+        tags=["evaluation"],
+        responses={409: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+    )
+    def start_eval_run(
+        name: str,
+        set_id: str,
+        who: Caller,
+        background: BackgroundTasks,
+        body: RunParams | None = None,
+    ) -> dict[str, Any]:
+        """Start a run against the collection as it is now. One run at a time per server."""
+        who.require(name)
+        run = evaluator.start(name, set_id, body or RunParams())
+        background.add_task(evaluator.execute, run["id"])
+        return run
+
+    @app.get(f"{_BASE}/eval-sets/{{set_id}}/runs", response_model=EvalRunPage, tags=["evaluation"])
+    def list_eval_runs(
+        name: str, set_id: str, who: Caller, limit: Limit = 100, offset: Offset = 0
+    ) -> dict[str, Any]:
+        who.require(name)
+        return _page(evaluator.list_runs(name, set_id, limit, offset), limit, offset)
+
+    # Registered before /eval-runs/{run_id} so that "compare" is not read as a run ID.
+    @app.get(f"{_BASE}/eval-runs/compare", response_model=EvalComparison, tags=["evaluation"])
+    def compare_eval_runs(
+        name: str,
+        who: Caller,
+        base: Annotated[str, Query()],
+        candidate: Annotated[str, Query()],
+        metric: Annotated[str | None, Query(max_length=64)] = None,
+    ) -> dict[str, Any]:
+        """Compare two finished runs of one set, question by question."""
+        who.require(name)
+        return evaluator.compare(name, base, candidate, metric)
+
+    @app.get(f"{_BASE}/eval-runs/{{run_id}}", response_model=EvalRun, tags=["evaluation"])
+    def get_eval_run(name: str, run_id: str, who: Caller) -> dict[str, Any]:
+        who.require(name)
+        return evaluator.require_run(name, run_id)
+
+    @app.get(
+        f"{_BASE}/eval-runs/{{run_id}}/results",
+        response_model=EvalResultPage,
+        tags=["evaluation"],
+    )
+    def list_eval_results(
+        name: str,
+        run_id: str,
+        who: Caller,
+        limit: Annotated[int, Query(ge=1, le=200)] = 50,
+        offset: Offset = 0,
+        sort: Annotated[str, Query(max_length=64)] = "position",
+        filter_: Annotated[Literal["errors"] | None, Query(alias="filter")] = None,
+    ) -> dict[str, Any]:
+        """Per-question results; ``sort`` by a metric puts the weakest first and errors last."""
+        who.require(name)
+        results = evaluator.results(name, run_id, sort=sort, errors_only=filter_ == "errors")
+        end = offset + limit
+        return {
+            "items": results[offset:end],
+            "limit": limit,
+            "offset": offset,
+            "next_offset": end if end < len(results) else None,
+            "total": len(results),
+        }
+
+    @app.post(
+        f"{_BASE}/eval-runs/{{run_id}}/cancel",
+        response_model=EvalRun,
+        status_code=202,
+        tags=["evaluation"],
+    )
+    def cancel_eval_run(name: str, run_id: str, who: Caller) -> dict[str, Any]:
+        """Stop a run after the question in progress; its results so far are kept."""
+        who.require(name)
+        return evaluator.cancel(name, run_id)
+
+    @app.delete(f"{_BASE}/eval-runs/{{run_id}}", status_code=204, tags=["evaluation"])
+    def delete_eval_run(name: str, run_id: str, who: Caller) -> Response:
+        who.require(name)
+        evaluator.delete_run(name, run_id)
+        return Response(status_code=204)
