@@ -221,6 +221,12 @@ class LoggingSettings(_Section):
     json_format: bool = False
 
 
+class EvaluationSettings(_Section):
+    max_set_items: int = Field(
+        default=1000, ge=1, le=100_000, description="Most questions one evaluation set may hold."
+    )
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="RAG_ENGINE_",
@@ -239,6 +245,7 @@ class Settings(BaseSettings):
     generation: GenerationSettings = Field(default_factory=GenerationSettings)
     ingestion: IngestionSettings = Field(default_factory=IngestionSettings)
     api: ApiSettings = Field(default_factory=ApiSettings)
+    evaluation: EvaluationSettings = Field(default_factory=EvaluationSettings)
     logging: LoggingSettings = Field(default_factory=LoggingSettings)
 
     @classmethod
