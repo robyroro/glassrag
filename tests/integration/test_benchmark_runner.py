@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from helpers import SMOKE_DATASET
+from helpers import SMOKE_DATASET, FakeGenerator
 from rag_engine.core.errors import ConfigurationError
 from rag_engine.evaluation.datasets import load_beir
 from rag_engine.evaluation.runner import (
@@ -65,6 +65,34 @@ def test_runner_writes_reproducible_reports(tmp_path: Path) -> None:
         )
     assert len(rows) == 90
     assert "| hybrid |" in (report / "summary.md").read_text(encoding="utf-8")
+
+
+def test_runner_scores_generated_answers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("rag_engine.evaluation.runner.build_generator", lambda _s: FakeGenerator())
+    config = BenchmarkConfig(
+        name="generation",
+        dataset=SMOKE_DATASET,
+        k_values=(1, 5),
+        base={"embedding": {"provider": "hashing", "dimension": 128}},
+        variants=(Variant("answers", {"retrieval": {"mode": "sparse"}}),),
+        generation_variants=("answers",),
+        pricing={"fake-model": {"input_per_million": 1.0, "output_per_million": 2.0}},
+    )
+    report = BenchmarkRunner(config, output_root=tmp_path).run()
+    result = json.loads((report / "results.json").read_text(encoding="utf-8"))["answers"]
+    rows = [
+        json.loads(line)
+        for line in (report / "per_query.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    generation = result["generation"]
+    assert generation["answers"] == 30 and generation["unanswerable"] == 3
+    assert generation["answerable"] == 27
+    assert "generation" in result["latency"]
+    assert len(rows) == 30 and all("answerable" in r["answer"] for r in rows)
+    assert all("prompt_tokens" in r["answer"] for r in rows)
+    assert generation["prompt_tokens"] == sum(r["answer"]["prompt_tokens"] for r in rows) > 0
+    assert generation["estimated_cost_usd"] > 0
+    assert generation["pricing_used"] == {"input_per_million": 1.0, "output_per_million": 2.0}
 
 
 def test_config_validation(tmp_path: Path) -> None:

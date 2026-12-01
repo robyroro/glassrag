@@ -435,8 +435,8 @@ class BenchmarkRunner:
                     answer, answerable=query.answerable, references=query.answers
                 )
                 answer_records.append(record)
-                if answer.generation is not None:
-                    latencies["generation"].append(answer.generation.latency_ms)
+                if record["generation_latency_ms"] is not None:
+                    latencies["generation"].append(record["generation_latency_ms"])
                 row["answer"] = record
             rows.append(row)
 
