@@ -94,4 +94,13 @@ describe("apiJson", () => {
     await expect(apiJson<{ a: number }>("/x")).resolves.toEqual({ a: 1 });
     await expect(apiJson("/x", { method: "DELETE" })).resolves.toBeUndefined();
   });
+
+  test("okStatuses lets a caller read a non-2xx body", async () => {
+    mockFetch(() => jsonResponse({ status: "unavailable", checks: { vector_store: false } }, 503));
+    await expect(apiJson("/health/ready", {}, [503])).resolves.toEqual({
+      status: "unavailable",
+      checks: { vector_store: false },
+    });
+    await expect(apiJson("/health/ready")).rejects.toMatchObject({ status: 503 });
+  });
 });

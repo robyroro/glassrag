@@ -1,0 +1,155 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { isFinal } from "../lib/ingestion";
+import { apiJson } from "./client";
+import type {
+  ChunkList,
+  CollectionInfo,
+  CollectionPage,
+  DeletedDocument,
+  DocumentInfo,
+  DocumentPage,
+  IngestionJob,
+  MetricsSnapshot,
+  ModelInfo,
+  Readiness,
+} from "./types";
+
+const enc = encodeURIComponent;
+export const DOCUMENTS_PAGE_SIZE = 50;
+
+export const keys = {
+  collections: ["collections"] as const,
+  collection: (name: string) => ["collections", name] as const,
+  documents: (name: string, offset: number) => ["collections", name, "documents", offset] as const,
+  document: (name: string, id: string) => ["collections", name, "document", id] as const,
+  chunks: (name: string, id: string) => ["collections", name, "document", id, "chunks"] as const,
+  job: (id: string) => ["ingestion", id] as const,
+  models: ["models"] as const,
+  readiness: ["readiness"] as const,
+  metrics: ["metrics"] as const,
+};
+
+export function useCollections() {
+  return useQuery({
+    queryKey: keys.collections,
+    queryFn: () => apiJson<CollectionPage>("/collections?limit=500"),
+  });
+}
+
+export function useCollection(name: string) {
+  return useQuery({
+    queryKey: keys.collection(name),
+    queryFn: () => apiJson<CollectionInfo>(`/collections/${enc(name)}`),
+  });
+}
+
+export function useDocuments(name: string, offset: number) {
+  return useQuery({
+    queryKey: keys.documents(name, offset),
+    queryFn: () =>
+      apiJson<DocumentPage>(
+        `/collections/${enc(name)}/documents?limit=${DOCUMENTS_PAGE_SIZE}&offset=${offset}`,
+      ),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useDocument(name: string, id: string) {
+  return useQuery({
+    queryKey: keys.document(name, id),
+    queryFn: () => apiJson<DocumentInfo>(`/collections/${enc(name)}/documents/${enc(id)}`),
+  });
+}
+
+export function useChunks(name: string, id: string) {
+  return useQuery({
+    queryKey: keys.chunks(name, id),
+    queryFn: () => apiJson<ChunkList>(`/collections/${enc(name)}/documents/${enc(id)}/chunks`),
+  });
+}
+
+export function useCreateCollection() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) =>
+      apiJson<CollectionInfo>("/collections", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      }),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.collections }),
+  });
+}
+
+export function useDeleteCollection() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => apiJson<void>(`/collections/${enc(name)}`, { method: "DELETE" }),
+    onSuccess: (_result, name) => {
+      client.removeQueries({ queryKey: keys.collection(name) });
+      return client.invalidateQueries({ queryKey: keys.collections });
+    },
+  });
+}
+
+export function useDeleteDocument(name: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      apiJson<DeletedDocument>(`/collections/${enc(name)}/documents/${enc(id)}`, {
+        method: "DELETE",
+      }),
+    onSuccess: (_result, id) => {
+      client.removeQueries({ queryKey: keys.document(name, id) });
+      return client.invalidateQueries({ queryKey: keys.collection(name) });
+    },
+  });
+}
+
+export function useUpload() {
+  return useMutation({
+    mutationFn: ({ collection, files }: { collection: string; files: File[] }) => {
+      const form = new FormData();
+      form.append("collection", collection);
+      for (const file of files) {
+        form.append("files", file, file.name);
+      }
+      return apiJson<IngestionJob>("/ingestion", { method: "POST", body: form });
+    },
+  });
+}
+
+/** Polls every second until the job is completed or failed, then refreshes collection data. */
+export function useIngestionJob(id: string | null) {
+  const client = useQueryClient();
+  return useQuery({
+    queryKey: keys.job(id ?? ""),
+    enabled: id !== null,
+    queryFn: async () => {
+      const job = await apiJson<IngestionJob>(`/ingestion/${enc(id ?? "")}`);
+      if (isFinal(job.status)) {
+        void client.invalidateQueries({ queryKey: keys.collections });
+      }
+      return job;
+    },
+    refetchInterval: (query) => {
+      const job = query.state.data;
+      return job && isFinal(job.status) ? false : 1000;
+    },
+  });
+}
+
+export function useModels() {
+  return useQuery({ queryKey: keys.models, queryFn: () => apiJson<ModelInfo>("/models") });
+}
+
+export function useReadiness() {
+  return useQuery({
+    queryKey: keys.readiness,
+    queryFn: () => apiJson<Readiness>("/health/ready", {}, [503]),
+  });
+}
+
+export function useMetrics() {
+  return useQuery({ queryKey: keys.metrics, queryFn: () => apiJson<MetricsSnapshot>("/metrics") });
+}
