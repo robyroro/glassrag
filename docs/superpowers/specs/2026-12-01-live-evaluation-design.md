@@ -66,17 +66,23 @@ new versions, unlike chunk IDs. The benchmark runner also scores at the document
 
 - **JSONL:** one item per line with the fields above. Blank lines are ignored.
 - **CSV:** UTF-8 with a header row; columns `id,question,relevant,answers,answerable` (only
-  `question` is required). `relevant` separates keys with `;` and takes an optional `:grade`
-  (`errors.md:2;timeouts.md`). `answers` separates references with `|`. `answerable` accepts
-  `true`/`false` (case-insensitive) and defaults to true when empty.
+  `question` is required). Columns are comma-separated and header names are case-insensitive.
+  `relevant` separates keys with `;` and takes an optional `:grade` (`errors.md:2;timeouts.md`).
+  A source key that ends in `:<digits>` is always read as key and grade: `page:3` becomes the key
+  `page` with grade 3, and `page:3:1` keeps the key `page:3`. `answers` separates references
+  with `|`. `answerable` accepts `true`/`false` (case-insensitive) and defaults to true when
+  empty.
 
 The format is chosen by the file extension (`.jsonl`, `.csv`), falling back to the content type.
 
-Validation collects problems (at most 100, then a closing line saying only the first 100 are listed, so the user fixes them and uploads again) and rejects the upload with **422 `eval_set_rejected`** whose
+Validation collects problems and rejects the upload with **422 `eval_set_rejected`** whose
 `details` is a list of `{"line": n, "message": "..."}` (line numbers count from 1 and include the
-CSV header). Rules: at least one item, at most `evaluation.max_set_items` (default 1,000; a larger set is reported as "the set has more than N questions" without reading further), the
-field rules above, unique IDs, and the upload size limit `api.max_upload_bytes`. A name already
-used in the collection is **409 `conflict`**.
+CSV header; `line` is null for file-level problems). At most 100 problems are listed, followed by
+a closing problem, "only the first 100 problems are listed; fix them and upload again". Rules: at
+least one item, at most `evaluation.max_set_items` (default 1,000; a larger set is reported as
+"the set has more than N questions" without reading further), the field rules above, unique IDs,
+text that can be encoded as UTF-8 (a lone surrogate escape is rejected), and the upload size
+limit `api.max_upload_bytes`. A name already used in the collection is **409 `conflict`**.
 
 Source keys that do not exist in the collection are accepted. The upload response lists them as
 `missing_documents` (each with the item IDs that cite it). At run time they still count as
@@ -98,7 +104,9 @@ Retrieval asks for `3 × max(k_values)` chunks (capped by `candidate_k`), maps h
 documents and keeps each document's first occurrence, as the benchmark runner does. Answer runs
 then call the same code path as `POST /query` without streaming, which retrieves again at
 `top_k`. Retrieval metrics and retrieval latency always come from the first call, so they mean
-the same thing in retrieval and answer runs and the two kinds of run stay comparable.
+the same thing in retrieval and answer runs and the two kinds of run stay comparable. A run's
+`candidate_k` applies to that first retrieval only; the retrieval inside the answer uses the
+server's `candidate_k`, as `POST /query` does.
 
 Status values: `queued`, `running`, `completed`, `failed`, `cancelled`, `interrupted`. A run
 records `total`, `processed`, `errors`, `created_at`, `started_at`, `finished_at`, its parameters,
@@ -131,14 +139,16 @@ question that fails records `error: {code, message}` instead of metrics.
 |---|---|
 | `evaluation/sets.py` (new) | item model, JSONL and CSV parsing, validation with line numbers |
 | `evaluation/answers.py` (new) | answer scoring moved out of `runner.py`: per-answer metrics and their summary, shared by the benchmark runner and live evaluation |
+| `evaluation/aggregate.py` (new) | aggregates computed from stored per-question results, shared by finished, cancelled and interrupted runs |
 | `evaluation/live.py` (new) | `LiveEvaluator`: runs one set against a `RAGEngine`, writes progress and results, honours cancellation, builds the snapshot and aggregates |
 | `evaluation/compare.py` (new) | compares two runs: metric deltas, snapshot differences, per-question classification |
 | `storage/sqlite.py` | migration v3 and the set, run and result methods |
 | `api/app.py` and `api/models.py` | the endpoints and their response models |
 | `config.py` | `EvaluationSettings`: `max_set_items` |
 
-`metrics.py` is reused unchanged. Moving answer scoring to `evaluation/answers.py` must leave
-benchmark output identical; the existing runner tests guard that.
+`metrics.py` is reused unchanged. Moving answer scoring to `evaluation/answers.py` leaves
+benchmark aggregates unchanged; per-query answer records gain `answerable`, token counts and
+generation latency so a summary can be recomputed from stored records.
 
 ### Storage (migration v3)
 
@@ -170,6 +180,7 @@ CREATE TABLE eval_runs (
     finished_at TEXT
 );
 CREATE INDEX eval_runs_set ON eval_runs (set_id, created_at);
+CREATE INDEX eval_runs_status ON eval_runs (status);
 CREATE TABLE eval_results (
     run_id TEXT NOT NULL REFERENCES eval_runs(id) ON DELETE CASCADE,
     position INTEGER NOT NULL,      -- the item's index in the set
@@ -185,7 +196,8 @@ of 1,000 questions with answers takes a few megabytes; runs are kept until delet
 ### Execution
 
 - `POST …/runs` validates the parameters, checks that the set exists, refuses with
-  **409 `evaluation_busy`** if any run is `queued` or `running` on this server, and with
+  **409 `evaluation_busy`** if any run is `queued` or `running` on this server (across all
+  collections, so a caller can tell that some collection has a run in progress), and with
   **503 `configuration_error`** if `answers` is requested and no generation provider is
   configured. It stores the run as `queued` and starts it as a background task (FastAPI runs
   synchronous tasks in its thread pool, as it does for ingestion jobs). The busy check and the
@@ -197,7 +209,8 @@ of 1,000 questions with answers takes a few megabytes; runs are kept until delet
 - A failing item (provider timeout, generation error) records its error and the run continues. If
   every item fails the run ends `failed` with the last error. An unexpected exception in the
   evaluator itself ends the run `failed` and is logged.
-- On startup the app marks runs left `queued` or `running` as `interrupted`, computing partial
+- Stopping the server waits for the run in progress to finish. On startup the app marks runs left
+  `queued` or `running`, for example by a forced stop, as `interrupted`, computing partial
   aggregates from the stored results.
 - A run of a deleted set or collection stops at its next item: the evaluator treats a missing run
   row as cancellation.
@@ -230,15 +243,21 @@ subclass of `ConflictError`). `docs/api/rest.md` documents every endpoint with e
 
 The comparison returns:
 
-- for each aggregate metric present in both runs: base value, candidate value and difference;
+- for each aggregate metric present in both runs: base value, candidate value, difference and
+  `higher_is_better` (false for retrieval latency and for `low_support_citation_rate`,
+  `unsupported_rate` and `false_abstention_rate`);
 - snapshot differences as a list of `{field, base, candidate}` (for example the collection
   revision or the embedding model) and parameter differences in the same form;
 - each question classified as `regressed`, `improved` or `unchanged` on a primary metric, with
-  both values; regressed questions first, then improved, then unchanged, each ordered by the size
-  of the change. The primary metric defaults to nDCG at the largest `k` both runs computed, or to
-  `contains_answer` when both runs scored answers, and can be set with `metric=`. A difference
-  smaller than 0.001 counts as unchanged. A question that errored in either run is listed
-  separately as `error`.
+  both values. The primary metric defaults to nDCG at the largest `k` both runs computed, or to
+  `contains_answer` when both runs scored answers, and can be set with `metric=`. Questions are
+  classified on the difference rounded to 4 decimals, and a difference below 0.001 counts as
+  unchanged. `regressed` and `improved` are ordered by the size of the change, `unchanged` by
+  position in the set. A question that errored in either run is listed separately under
+  `errors`;
+- `unscored`, the number of questions without the metric in one of the runs, and `skipped`, the
+  number not compared because a run stopped early (cancelled or interrupted);
+- `partial`, whether each run's aggregates cover only part of the set.
 
 ## Console
 
