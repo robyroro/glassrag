@@ -251,8 +251,10 @@ def test_an_unexpected_exception_fails_the_run(prepare: Callable[..., Prepared])
     assert result["processed"] == 1
 
 
-def test_a_failing_store_cannot_leave_the_run_stuck(
-    prepare: Callable[..., Prepared], monkeypatch: pytest.MonkeyPatch
+def test_execute_survives_a_failing_store(
+    prepare: Callable[..., Prepared],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     rag, evaluator, set_id = prepare()
 
@@ -262,8 +264,11 @@ def test_a_failing_store_cannot_leave_the_run_stuck(
     started = evaluator.start("docs", set_id, RunParams(**SPARSE))
     monkeypatch.setattr(rag.store, "add_eval_result", boom)
     monkeypatch.setattr(rag.store, "finish_eval_run", boom)
-    evaluator.execute(started["id"])  # must not raise
+    with caplog.at_level(logging.ERROR, logger="rag_engine.evaluation.live"):
+        evaluator.execute(started["id"])  # must not raise
+    assert "could not mark evaluation run" in caplog.text
     monkeypatch.undo()
+    # the run stays running until recover() marks it interrupted at the next startup
     assert evaluator.require_run("docs", started["id"])["status"] == "running"
 
 
