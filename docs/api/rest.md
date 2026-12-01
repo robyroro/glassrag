@@ -104,9 +104,18 @@ Evaluation sets and runs are described in [the evaluation guide](../guides/evalu
   has a run in progress. Answer runs need a generation model (503 `configuration_error` without
   one). `candidate_k` applies to the retrieval that produces the metrics; the retrieval inside an
   answer uses the server's `candidate_k`, as `POST /query` does.
-- **Stopping the server.** Stopping the server waits for the run in progress to finish. A run cut
-  short by a forced stop is marked `interrupted` the next time the server starts, with the results
-  stored so far.
+- **Stopping the server.** Cancel a run before you stop the server. Stopping waits for the run in
+  progress to finish and accepts no requests meanwhile, so the run can no longer be cancelled; a
+  second Ctrl+C does not stop it. A run cut short by killing the process is marked `interrupted`
+  the next time the server starts, with the results stored so far. A run that was queued but never
+  started (possible only after an internal error between start and execution) is marked
+  `interrupted` the same way, which frees evaluation. Run one server per data directory: the
+  startup of a second server marks the first one's running run `interrupted`.
+- **Results.** `GET .../eval-runs/{id}/results` returns a page with `items`, `limit`, `offset`,
+  `next_offset` and `total`. Its `limit` is at most 200; the other lists allow 500. `sort` by a
+  metric the run did not compute (for example `ndcg@50` on a run with k up to 10) is 400
+  `invalid_input` and lists the available metrics. Per-question metric values are not rounded;
+  aggregates and differences in a comparison are rounded to 4 decimals.
 - **Comparison.** `GET .../eval-runs/compare` returns `metrics`, `snapshot_changes`,
   `parameter_changes` and `questions` grouped as `regressed`, `improved`, `unchanged` and `errors`.
   Each metric carries `higher_is_better`, which is false for latency, `low_support_citation_rate`,
@@ -133,9 +142,9 @@ curl -s -X POST localhost:8000/api/v1/retrieval -H 'Content-Type: application/js
 curl -s -N -X POST localhost:8000/api/v1/query -H 'Content-Type: application/json' \
   -d '{"question": "Is PUT idempotent?", "collection": "handbook", "stream": true}'
 
-curl -s -X POST localhost:8000/api/v1/collections/handbook/eval-sets   -F name=smoke -F file=@questions.jsonl
+curl -s -X POST localhost:8000/api/v1/collections/handbook/eval-sets \n  -F name=smoke -F file=@questions.jsonl
 
-curl -s -X POST localhost:8000/api/v1/collections/handbook/eval-sets/<set-id>/runs   -H 'Content-Type: application/json' -d '{"mode": "hybrid", "k_values": [1, 5, 10]}'
+curl -s -X POST localhost:8000/api/v1/collections/handbook/eval-sets/<set-id>/runs \n  -H 'Content-Type: application/json' -d '{"mode": "hybrid", "k_values": [1, 5, 10]}'
 
 curl -s 'localhost:8000/api/v1/collections/handbook/eval-runs/compare?base=<run-a>&candidate=<run-b>'
 ```

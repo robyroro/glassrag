@@ -1,6 +1,7 @@
 # Live evaluation design (v0.2.0)
 
-Date: 2026-12-01. Status: approved design, not implemented.
+Date: 2026-12-01. Status: approved design; backend implemented (plan 1, branch
+`evaluation-backend`); console not implemented (plan 2).
 
 ## Purpose
 
@@ -143,7 +144,7 @@ question that fails records `error: {code, message}` instead of metrics.
 | `evaluation/live.py` (new) | `LiveEvaluator`: runs one set against a `RAGEngine`, writes progress and results, honours cancellation, builds the snapshot and aggregates |
 | `evaluation/compare.py` (new) | compares two runs: metric deltas, snapshot differences, per-question classification |
 | `storage/sqlite.py` | migration v3 and the set, run and result methods |
-| `api/app.py` and `api/models.py` | the endpoints and their response models |
+| `api/evaluation.py` (new), `api/schemas.py` | the endpoints (routes) and their response models; `api/app.py` wires them |
 | `config.py` | `EvaluationSettings`: `max_set_items` |
 
 `metrics.py` is reused unchanged. Moving answer scoring to `evaluation/answers.py` leaves
@@ -209,9 +210,11 @@ of 1,000 questions with answers takes a few megabytes; runs are kept until delet
 - A failing item (provider timeout, generation error) records its error and the run continues. If
   every item fails the run ends `failed` with the last error. An unexpected exception in the
   evaluator itself ends the run `failed` and is logged.
-- Stopping the server waits for the run in progress to finish. On startup the app marks runs left
-  `queued` or `running`, for example by a forced stop, as `interrupted`, computing partial
-  aggregates from the stored results.
+- Cancel a run before stopping the server: stopping waits for the run in progress and accepts no
+  requests meanwhile, and a second Ctrl+C does not stop it. On startup the app marks runs left
+  `queued` or `running`, for example by killing the process, as `interrupted`, computing partial
+  aggregates from the stored results. Run one server per data directory, since a second server's
+  startup would mark the first one's running run `interrupted`.
 - A run of a deleted set or collection stops at its next item: the evaluator treats a missing run
   row as cancellation.
 
