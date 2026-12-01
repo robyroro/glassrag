@@ -41,6 +41,12 @@ expect_status 200 "$(curl -s -o /dev/null -w '%{http_code}' "$API/health")" "hea
 ready=$(curl -s "$API/health/ready")
 [ "$(json 'd["status"]' <<<"$ready")" = ready ] || fail "not ready: $ready"
 
+step "web console is served"
+BASE="${API%/api/v1}"
+expect_status 200 "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/ui/")" "web console"
+curl -s "$BASE/ui/" | grep -q '<div id="root">' || fail "/ui/ is not the built console page"
+curl -sI "$BASE/ui/" | grep -qi "content-security-policy" || fail "/ui/ has no CSP header"
+
 step "create collection $COLLECTION"
 trap 'curl -s -o /dev/null -X DELETE "$API/collections/$COLLECTION" || true' EXIT
 status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API/collections" \
