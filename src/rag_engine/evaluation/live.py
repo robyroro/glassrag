@@ -232,9 +232,13 @@ class LiveEvaluator:
         )
 
     def recover(self) -> int:
-        """Mark runs a previous process left queued or running as interrupted."""
-        run_ids = self._store.unfinished_eval_runs()
-        for run_id in run_ids:
+        """Mark runs a previous process left queued or running as interrupted.
+
+        Call it only at startup, before any run executes in this process. Returns the number of
+        runs it finished.
+        """
+        interrupted = 0
+        for run_id in self._store.unfinished_eval_runs():
             run = self._store.get_eval_run(run_id)
             if run is None:
                 continue
@@ -243,38 +247,48 @@ class LiveEvaluator:
                 answers=bool(run["params"].get("answers")),
                 partial=True,
             )
-            self._store.finish_eval_run(
+            if self._store.finish_eval_run(
                 run_id, "interrupted", aggregates, None, utc_now().isoformat()
-            )
-        return len(run_ids)
+            ):
+                interrupted += 1
+        return interrupted
 
     # -- execution -----------------------------------------------------------
 
     def execute(self, run_id: str) -> None:
-        """Process a queued run to its end. Meant for a background thread."""
+        """Process a queued run to its end. Meant for a background thread.
+
+        A question that raises a RagEngineError is recorded and the run continues. Any other
+        exception is treated as a bug and ends the run as failed.
+        """
         try:
             self._execute(run_id)
         except Exception:
             logger.exception("evaluation run %s failed", run_id)
-            run = self._store.get_eval_run(run_id)
-            if run is not None:
-                self._store.finish_eval_run(
+            try:
+                self._fail(
                     run_id,
-                    "failed",
-                    aggregate_results(
-                        self._store.list_eval_results(run_id),
-                        answers=bool(run["params"].get("answers")),
-                        partial=True,
-                    ),
                     {
                         "code": "internal_error",
                         "message": "the evaluation stopped unexpectedly; see the server log",
                     },
-                    utc_now().isoformat(),
                 )
+            except Exception:
+                logger.exception("could not mark evaluation run %s failed", run_id)
         finally:
             with self._lock:
                 self._cancelled.discard(run_id)
+
+    def _fail(self, run_id: str, error: dict[str, Any]) -> None:
+        run = self._store.get_eval_run(run_id)
+        if run is None:
+            return
+        aggregates = aggregate_results(
+            self._store.list_eval_results(run_id),
+            answers=bool(run["params"].get("answers")),
+            partial=True,
+        )
+        self._store.finish_eval_run(run_id, "failed", aggregates, error, utc_now().isoformat())
 
     def _cancel_requested(self, run_id: str) -> bool:
         with self._lock:
@@ -286,9 +300,14 @@ class LiveEvaluator:
         if run is None:
             return
         params = RunParams.model_validate(run["params"])
+        if run["status"] != "queued":
+            return
         collection = run["collection"]
         eval_set = store.get_eval_set(collection, run["set_id"])
         if eval_set is None:
+            self._fail(
+                run_id, {"code": "not_found", "message": "the evaluation set no longer exists"}
+            )
             return
         if not store.start_eval_run(
             run_id, self.snapshot(collection, params), utc_now().isoformat()
@@ -329,10 +348,11 @@ class LiveEvaluator:
     def snapshot(self, collection: str, params: RunParams) -> dict[str, Any]:
         """What the run is measured against: the collection's state and the models in use."""
         engine = self.engine
+        store = self._store
         info = engine.get_collection(collection)
         generator = engine.generator if params.answers else None
         return {
-            "collection_revision": engine.store.collection_revision(collection),
+            "collection_revision": store.collection_revision(collection),
             "documents": info.document_count,
             "chunks": info.chunk_count,
             "embedding": {"provider": engine.embedder.provider, "model": engine.embedder.model},
@@ -359,14 +379,20 @@ class LiveEvaluator:
     def _source(
         self, collection: str, document_id: str, cache: dict[str, tuple[str, str] | None]
     ) -> tuple[str, str] | None:
-        if document_id not in cache:
-            try:
-                document = self._store.get_document(collection, document_id)
-            except DocumentNotFoundError:
-                cache[document_id] = None
-            else:
-                cache[document_id] = (document.source_key, document.title)
+        if document_id in cache:
+            return cache[document_id]
+        try:
+            document = self._store.get_document(collection, document_id)
+        except DocumentNotFoundError:
+            return None  # not cached: the document may be ingested again during the run
+        cache[document_id] = (document.source_key, document.title)
         return cache[document_id]
+
+    def _source_key(
+        self, collection: str, document_id: str, cache: dict[str, tuple[str, str] | None]
+    ) -> str | None:
+        source = self._source(collection, document_id, cache)
+        return source[0] if source else None
 
     def _rank(
         self,
@@ -446,9 +472,7 @@ class LiveEvaluator:
                 record["citations"] = [
                     {
                         "marker": citation.marker,
-                        "source_key": (
-                            self._source(collection, citation.document_id, cache) or (None,)
-                        )[0],
+                        "source_key": self._source_key(collection, citation.document_id, cache),
                         "chunk_id": citation.chunk_id,
                         "lexical_support": citation.lexical_support,
                     }
