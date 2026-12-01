@@ -11,6 +11,7 @@ import csv
 import io
 import json
 import re
+from collections import Counter
 from collections.abc import Iterable, Mapping
 from typing import Any
 
@@ -49,7 +50,6 @@ class Problems:
     def __init__(self) -> None:
         self.items: list[dict[str, Any]] = []
         self.attempts = 0
-        self.truncated = False
 
     @property
     def full(self) -> bool:
@@ -58,7 +58,6 @@ class Problems:
     def add(self, line: int | None, message: str) -> None:
         self.attempts += 1
         if self.full:
-            self.truncated = True
             return
         self.items.append({"line": line, "message": message})
 
@@ -129,7 +128,7 @@ def _csv_rows(text: str, problems: Problems, max_items: int) -> Rows:
     if not text.strip():
         problems.add(None, "the file is empty")
         return []
-    reader = csv.reader(io.StringIO(text, newline=""), skipinitialspace=True)
+    reader = csv.reader(io.StringIO(text, newline=""), skipinitialspace=True, strict=True)
     rows: Rows = []
     previous = 0
     try:
@@ -139,7 +138,7 @@ def _csv_rows(text: str, problems: Problems, max_items: int) -> Rows:
             hint = "; separate columns with commas" if len(header) == 1 and ";" in header[0] else ""
             problems.add(1, f"the header must include a question column{hint}")
             return []
-        duplicates = sorted({c for c in header if header.count(c) > 1})
+        duplicates = sorted(c for c, n in Counter(header).items() if n > 1)
         unknown = [column for column in header if column not in FIELDS]
         for column in duplicates:
             problems.add(1, f"column '{column}' appears twice")
@@ -162,6 +161,8 @@ def _csv_rows(text: str, problems: Problems, max_items: int) -> Rows:
             if values.get("id"):
                 raw["id"] = values["id"]
             if values.get("relevant"):
+                # A duplicate-key problem lands before _item's snapshot; any problem rejects the
+                # whole set, so _item accepting this row is harmless.
                 raw["relevant"] = _csv_relevant(values["relevant"], line, problems)
             if values.get("answers"):
                 raw["answers"] = [a.strip() for a in values["answers"].split("|") if a.strip()]
@@ -179,7 +180,7 @@ def _relevant_list(value: list[Any], line: int, problems: Problems) -> dict[str,
         problems.add(line, _RELEVANT_SHAPE)
         return None
     keys = [key.strip() for key in value]
-    repeated = next((key for key in keys if keys.count(key) > 1), None)
+    repeated = next((key for key, n in Counter(keys).items() if n > 1), None)
     if repeated is not None:
         problems.add(line, f"source key '{repeated}' is listed twice")
         return None
@@ -251,8 +252,14 @@ def _item(raw: Mapping[str, Any], line: int, index: int, problems: Problems) -> 
 def _reject(problems: Problems) -> EvalSetRejectedError:
     # File-level problems first, then by line; the sort is stable within a line.
     ordered = sorted(problems.items, key=lambda p: -1 if p["line"] is None else p["line"])
-    if problems.truncated:
-        ordered.append({"line": None, "message": "more problems were found; fix these first"})
+    if len(problems.items) >= MAX_PROBLEMS:
+        ordered.append(
+            {
+                "line": None,
+                "message": f"only the first {MAX_PROBLEMS} problems are listed; "
+                "fix them and upload again",
+            }
+        )
     return EvalSetRejectedError(ordered)
 
 
@@ -286,7 +293,6 @@ def parse_eval_set(
     seen: set[str] = set()
     for index, (line, raw) in enumerate(rows):
         if problems.full:
-            problems.truncated = True
             break
         item = _item(raw, line, index, problems)
         if item is None:
