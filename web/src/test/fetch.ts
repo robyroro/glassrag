@@ -5,6 +5,7 @@ export interface RecordedRequest {
   method: string;
   headers: Headers;
   body: BodyInit | null | undefined;
+  signal: AbortSignal | null | undefined;
 }
 
 export function jsonResponse(body: unknown, status = 200, headers: HeadersInit = {}): Response {
@@ -23,6 +24,7 @@ export function mockFetch(handler: (request: RecordedRequest) => Response | Prom
       method: init.method ?? "GET",
       headers: new Headers(init.headers),
       body: init.body,
+      signal: init.signal,
     };
     requests.push(request);
     return handler(request);

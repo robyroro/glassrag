@@ -1,10 +1,14 @@
 import type {
+  Answer,
+  AssembledContext,
+  Citation,
   CollectionInfo,
   DocumentChunk,
   DocumentInfo,
   IngestionJob,
   ModelInfo,
   Page,
+  RetrievalResult,
 } from "../api/types";
 
 export function page<T>(items: T[], nextOffset: number | null = null, limit = 50): Page<T> {
@@ -87,3 +91,132 @@ export const MODELS: ModelInfo = {
   reranker: null,
   generation: { provider: "ollama", model: "qwen2.5:3b", remote: false },
 };
+
+const [CHUNK_RESET, CHUNK_TIMEOUT] = ERRORS_CHUNKS as [DocumentChunk, DocumentChunk];
+export const QUESTION = "What does ECONNRESET mean?";
+
+export const RETRIEVAL: RetrievalResult = {
+  query: QUESTION,
+  collection: "handbook",
+  hits: [
+    {
+      chunk: CHUNK_RESET,
+      rank: 1,
+      score: 0.9123,
+      score_kind: "rrf",
+      stage_scores: { sparse: 4.2, dense: 0.83 },
+    },
+    {
+      chunk: CHUNK_TIMEOUT,
+      rank: 2,
+      score: 0.4211,
+      score_kind: "rrf",
+      stage_scores: { sparse: 1.1 },
+    },
+  ],
+  trace: {
+    original_query: QUESTION,
+    processed_query: "what does econnreset mean",
+    mode: "hybrid",
+    stages: [
+      {
+        name: "sparse",
+        latency_ms: 4.1,
+        score_kind: "bm25",
+        candidates: [
+          { chunk_id: "chunk-0", score: 4.2, rank: 1 },
+          { chunk_id: "chunk-1", score: 1.1, rank: 2 },
+        ],
+        detail: {},
+      },
+      {
+        name: "dense",
+        latency_ms: 18.3,
+        score_kind: "cosine",
+        candidates: [{ chunk_id: "chunk-0", score: 0.83, rank: 1 }],
+        detail: {},
+      },
+      {
+        name: "fusion",
+        latency_ms: 0.4,
+        score_kind: "rrf",
+        candidates: [
+          { chunk_id: "chunk-0", score: 0.9123, rank: 1 },
+          { chunk_id: "chunk-1", score: 0.4211, rank: 2 },
+        ],
+        detail: {},
+      },
+    ],
+    total_latency_ms: 23.4,
+    warnings: ["reranker unavailable; kept the fused order"],
+  },
+};
+
+export const CONTEXT: AssembledContext = {
+  items: [CHUNK_RESET, CHUNK_TIMEOUT].map((chunk, i) => ({
+    marker: i + 1,
+    chunk,
+    text: chunk.text,
+    token_count: 12,
+    truncated: false,
+    retrieval_rank: i + 1,
+    retrieval_score: i === 0 ? 0.9123 : 0.4211,
+    score_kind: "rrf",
+  })),
+  token_count: 24,
+  budget_tokens: 2000,
+  dropped: [{ chunk_id: "chunk-9-duplicate", retrieval_rank: 3, reason: "duplicate" }],
+};
+
+function citation(
+  marker: number,
+  chunk: DocumentChunk,
+  excerpt: string,
+  support: number,
+): Citation {
+  return {
+    marker,
+    document_id: chunk.metadata.document_id,
+    document_title: chunk.metadata.document_title,
+    chunk_id: chunk.id,
+    source_uri: chunk.metadata.source_uri,
+    location: chunk.metadata.location,
+    excerpt,
+    retrieval_rank: marker,
+    retrieval_score: marker === 1 ? 0.9123 : 0.4211,
+    score_kind: "rrf",
+    lexical_support: support,
+  };
+}
+
+export const ANSWER: Answer = {
+  query: QUESTION,
+  collection: "handbook",
+  status: "answered",
+  text: "The peer reset the connection [1]. It can also time out [2].",
+  citations: [
+    citation(1, CHUNK_RESET, "the peer reset the TCP connection.", 0.88),
+    citation(2, CHUNK_TIMEOUT, "ETIMEDOUT means the peer did not answer in time.", 0.31),
+  ],
+  invalid_citation_markers: [],
+  abstain_reason: null,
+  retrieval: RETRIEVAL,
+  context: CONTEXT,
+  generation: {
+    text: "The peer reset the connection [1]. It can also time out [2].",
+    provider: "fake",
+    model: "fake-model",
+    usage: { prompt_tokens: 10, completion_tokens: 5 },
+    finish_reason: "stop",
+    latency_ms: 120,
+  },
+};
+
+/** The event sequence of a successful streamed answer. */
+export const STREAM: Array<[string, unknown]> = [
+  ["retrieval", RETRIEVAL],
+  ["context", CONTEXT],
+  ["delta", "The peer reset the connection [1]. "],
+  ["delta", "It can also time out [2]."],
+  ["answer", ANSWER],
+];
