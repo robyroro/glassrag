@@ -21,9 +21,16 @@ All notable changes to this project are documented here. The format follows
   retrieval trace (stages, warnings, context use and dropped candidates); Stop; partial answers kept
   when a stream breaks; a retrieval fallback when no generation model is configured; the last 20
   queries; and keyboard shortcuts (Ctrl+Enter, `/`, `[` and `]`).
+- Live evaluation API: evaluation sets stored per collection (JSONL or CSV, questions with
+  documents judged by source key, optional reference answers and unanswerable questions), runs
+  against the live collection as background jobs with retrieval metrics and optional answer
+  metrics, an environment snapshot per run, per-question results, Cancel, recovery of runs
+  interrupted by a restart, and comparison of two runs question by question.
 
 ### Changed
 
+- Benchmark per-query answer records also carry `answerable`, token counts and generation
+  latency; answer scoring is shared with live evaluation. Aggregate results are unchanged.
 - Ingestion, streaming queries, document reads and deletes, and the embedding compatibility
   check confirm that a collection exists without counting its documents and chunks. At 99,000
   chunks a lookup took 4.05 ms with counts and 0.006 ms without.

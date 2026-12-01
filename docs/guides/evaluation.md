@@ -107,3 +107,59 @@ Each run writes `benchmarks/reports/<UTC timestamp>_<name>/`:
   downloaded during the run; compare variants from the same run.
 - Model revisions for Ollama models are not recorded yet; record `ollama show <model>` output
   alongside reports when comparing generation runs.
+
+## Evaluating a live collection
+
+Benchmarks compare methods on public datasets with throwaway indexes. To check your own
+collection, store an evaluation set on it and run the set through the API (or the console).
+
+A set is a JSONL or CSV file of questions with the documents that should come back, judged by
+`source_key` (the uploaded file name), so judgments survive re-ingestion:
+
+```jsonl
+{"id": "reset", "question": "What does ECONNRESET mean?", "relevant": ["errors.md"], "answers": ["the peer reset the connection"]}
+{"question": "Which timeout applies to uploads?", "relevant": {"limits.md": 2, "faq.md": 1}}
+{"question": "What is the office wifi password?", "answerable": false}
+```
+
+Grades are integers from 1 to 10; a plain list gives every key grade 1. CSV uses the columns
+`id,question,relevant,answers,answerable`. Columns are comma-separated and their names are
+case-insensitive. In `relevant`, keys are separated by `;` and may carry a grade
+(`errors.md:2;faq.md`), and `answers` separates references with `|`. A source key that ends in
+`:<digits>` is always read as a key and a grade: `page:3` becomes the key `page` with grade 3.
+Write `page:3:1` to keep the key `page:3`.
+
+Sets are limited to `evaluation.max_set_items` questions (default 1,000) and are immutable;
+upload a new set to change one. An oversized set is rejected as "the set has more than N
+questions" without reading the rest of the file. Any other invalid file is rejected with its
+problems and their line numbers, at most 100 of them, followed by "only the first 100 problems
+are listed; fix them and upload again". Text with a lone surrogate escape is invalid. Documents
+named in a set but missing from the collection are reported at upload and still count as
+relevant, so a deleted document shows up as lower recall.
+
+A run evaluates the set with one configuration: `mode`, `rerank`, `candidate_k`, `filters` and
+`k_values` (default `[1, 5, 10]`), and with `"answers": true` also `top_k`, `budget_tokens`,
+`temperature` and `max_tokens`. Retrieval metrics are the document-level metrics above, computed
+from a separate retrieval of `3 × max(k)` chunks; answer metrics are those of the benchmark
+runner. In an answer run, `candidate_k` applies to that metrics retrieval only. The retrieval
+inside the answer uses the server's `candidate_k`, as `POST /query` does.
+
+Each run records a snapshot (collection revision, document and chunk counts, models, version),
+its aggregates and every question's result. A failing question is recorded and the run continues;
+Cancel keeps the results so far.
+
+Only one run is queued or running at a time on a server, across all collections. Starting another
+is refused with `evaluation_busy`, which tells the caller that some collection has a run in
+progress. Stopping the server waits for the run in progress to finish. A run that a forced stop
+cut short is marked `interrupted` the next time the server starts, with the results stored so far.
+
+Comparing two runs of a set lists metric differences, snapshot and parameter changes, and the
+questions that regressed, improved or stayed the same on one metric (nDCG at the largest shared
+k, or `contains_answer` when both runs scored answers). Each metric says whether higher is better;
+latency, `low_support_citation_rate`, `unsupported_rate` and `false_abstention_rate` are better
+when lower. A question is classified on the difference rounded to 4 decimals and counts as
+unchanged when that is below 0.001. Regressed and improved questions are ordered by the size of
+the change, unchanged questions by their position in the set. Questions that a run stopped early
+did not reach are reported as `skipped`, and `partial` says which runs have aggregates over only
+part of the set. Runs with answers call the configured generation model once per question; with a
+paid API that costs money.

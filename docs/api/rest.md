@@ -19,10 +19,10 @@ documentation is served at `/docs` and the schema at `/openapi.json`. All endpoi
   | 401 | `unauthorized` |
   | 403 | `forbidden` |
   | 404 | `not_found`, `collection_not_found`, `document_not_found` |
-  | 409 | `conflict` |
+  | 409 | `conflict`, `evaluation_busy` (a run is already in progress on this server) |
   | 413 | `payload_too_large` |
   | 415 | `unsupported_format` |
-  | 422 | `invalid_request` (schema validation, with `details`), `document_rejected`, `empty_document` |
+  | 422 | `invalid_request` (schema validation, with `details`), `eval_set_rejected` (with `details`), `document_rejected`, `empty_document` |
   | 429 | `rate_limited` |
   | 502 / 504 | provider failures (`embedding_error`, `generation_error`, ...) / provider timeout |
   | 503 | `configuration_error` (for example, no generation provider configured) |
@@ -65,12 +65,56 @@ documentation is served at `/docs` and the schema at `/openapi.json`. All endpoi
 | GET | `/ingestion/{job_id}` | Ingestion progress and per-file results |
 | POST | `/retrieval` | Ranked evidence with a per-stage trace |
 | POST | `/query` | Grounded answer with citations; `"stream": true` for server-sent events |
+| POST | `/collections/{name}/eval-sets` | Upload an evaluation set (multipart `name`, `description`, `file` as JSONL or CSV) |
+| GET | `/collections/{name}/eval-sets` | List sets with their latest run |
+| GET | `/collections/{name}/eval-sets/{id}` | A set with its questions |
+| DELETE | `/collections/{name}/eval-sets/{id}` | Delete a set and its runs (409 while one runs) |
+| POST | `/collections/{name}/eval-sets/{id}/runs` | Start a run (202); one run at a time per server |
+| GET | `/collections/{name}/eval-sets/{id}/runs` | Runs of a set, newest first |
+| GET | `/collections/{name}/eval-runs/{id}` | Run status, progress, snapshot and aggregates |
+| GET | `/collections/{name}/eval-runs/{id}/results` | Per-question results; `sort=<metric>` (weakest first), `filter=errors` |
+| POST | `/collections/{name}/eval-runs/{id}/cancel` | Stop a run after the current question |
+| DELETE | `/collections/{name}/eval-runs/{id}` | Delete a finished run |
+| GET | `/collections/{name}/eval-runs/compare?base=&candidate=` | Compare two finished runs of one set; optional `metric` |
 
 The web console is served at `/ui/` when it is built into the package (`api.ui_enabled`,
 default `true`). Its pages load without an API key and send a strict Content-Security-Policy;
 the console then calls the endpoints above with the key the user enters.
 
-There is no evaluation endpoint yet; run evaluations with `rag-engine benchmark run`.
+Evaluation sets and runs are described in [the evaluation guide](../guides/evaluation.md#evaluating-a-live-collection).
+`rag-engine benchmark run` remains the tool for comparing methods on public datasets.
+
+### Evaluation sets and runs
+
+- **Upload.** `POST .../eval-sets` takes multipart `name`, an optional `description` and `file`
+  (`.jsonl` or `.csv`) and returns 201 with the set and `missing_documents`, the judged source keys
+  that are not in the collection. A name already used in the collection is 409 `conflict`. A file
+  that fails validation is 422 `eval_set_rejected`; `details` is a list of
+  `{"line": n, "message": "..."}` (`line` is null for file-level problems). At most 100 problems are
+  listed, followed by a closing problem, "only the first 100 problems are listed; fix them and
+  upload again". A set over `evaluation.max_set_items` is reported as "the set has more than N
+  questions" without reading the rest of the file. Grades are integers from 1 to 10, and text
+  with a lone surrogate escape is rejected.
+- **CSV.** Columns are comma-separated and their names are case-insensitive. A source key that ends
+  in `:<digits>` is read as a key and a grade: `page:3` is the key `page` with grade 3. To keep
+  such a key as it is, write `page:3:1`.
+- **Runs.** `POST .../eval-sets/{id}/runs` returns 202 with the run, and the run proceeds in the
+  background. Only one run can be queued or running on the server at a time, across all
+  collections; a second start is 409 `evaluation_busy`, so a caller can tell that some collection
+  has a run in progress. Answer runs need a generation model (503 `configuration_error` without
+  one). `candidate_k` applies to the retrieval that produces the metrics; the retrieval inside an
+  answer uses the server's `candidate_k`, as `POST /query` does.
+- **Stopping the server.** Stopping the server waits for the run in progress to finish. A run cut
+  short by a forced stop is marked `interrupted` the next time the server starts, with the results
+  stored so far.
+- **Comparison.** `GET .../eval-runs/compare` returns `metrics`, `snapshot_changes`,
+  `parameter_changes` and `questions` grouped as `regressed`, `improved`, `unchanged` and `errors`.
+  Each metric carries `higher_is_better`, which is false for latency, `low_support_citation_rate`,
+  `unsupported_rate` and `false_abstention_rate`. A question is classified on the difference
+  rounded to 4 decimals and counts as unchanged when it is below 0.001. `regressed` and `improved`
+  are ordered by the size of the change, `unchanged` by position in the set. `skipped` counts
+  questions not compared because a run stopped early, `unscored` those without the metric, and
+  `partial` says for each run whether its aggregates cover only part of the set.
 
 ## Examples
 
@@ -88,6 +132,12 @@ curl -s -X POST localhost:8000/api/v1/retrieval -H 'Content-Type: application/js
 
 curl -s -N -X POST localhost:8000/api/v1/query -H 'Content-Type: application/json' \
   -d '{"question": "Is PUT idempotent?", "collection": "handbook", "stream": true}'
+
+curl -s -X POST localhost:8000/api/v1/collections/handbook/eval-sets   -F name=smoke -F file=@questions.jsonl
+
+curl -s -X POST localhost:8000/api/v1/collections/handbook/eval-sets/<set-id>/runs   -H 'Content-Type: application/json' -d '{"mode": "hybrid", "k_values": [1, 5, 10]}'
+
+curl -s 'localhost:8000/api/v1/collections/handbook/eval-runs/compare?base=<run-a>&candidate=<run-b>'
 ```
 
 A retrieval response contains `hits` (each with `rank`, `score`, `score_kind`, `stage_scores`
