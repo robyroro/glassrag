@@ -35,7 +35,13 @@ npm run lint           # ESLint
 npm run typecheck      # tsc --noEmit
 npm test               # Vitest
 npm run build          # writes src/rag_engine/api/ui_static/, served by `rag-engine serve` at /ui/
+npx playwright install chromium   # once: the browser for end-to-end tests (~150 MB)
+npm run e2e            # end-to-end tests against the build; run `npm run build` first
 ```
+
+`npm run e2e` starts `tests/e2e/serve_console.py` (offline test models) through `uv run`. Without
+`uv`, set `E2E_SERVER_COMMAND` to another way of running that script. To use an installed browser
+instead of Playwright's download, set `E2E_BROWSER_CHANNEL` (for example `msedge` or `chrome`).
 
 Run `uv run rag-engine serve` in another terminal while using the dev server.
 
