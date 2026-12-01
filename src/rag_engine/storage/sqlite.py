@@ -608,6 +608,10 @@ class SQLiteStore:
     def create_eval_set(self, eval_set: Mapping[str, Any]) -> None:
         try:
             with self._transaction() as conn:
+                if not conn.execute(
+                    "SELECT 1 FROM collections WHERE name = ?", (eval_set["collection"],)
+                ).fetchone():
+                    raise CollectionNotFoundError(eval_set["collection"])
                 conn.execute(
                     "INSERT INTO eval_sets VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (
@@ -615,7 +619,7 @@ class SQLiteStore:
                         eval_set["collection"],
                         eval_set["name"],
                         eval_set["description"],
-                        json.dumps(eval_set["items"]),
+                        json.dumps(eval_set["items"], ensure_ascii=False),
                         len(eval_set["items"]),
                         eval_set["created_at"],
                     ),
@@ -629,13 +633,16 @@ class SQLiteStore:
         self, collection: str, set_id: str, *, with_items: bool = True
     ) -> dict[str, Any] | None:
         rows = self._query(
-            "SELECT * FROM eval_sets WHERE id = ? AND collection = ?", (set_id, collection)
+            f"SELECT {_eval_set_columns(with_items)} "  # noqa: S608 - fixed column names
+            "FROM eval_sets WHERE id = ? AND collection = ?",
+            (set_id, collection),
         )
         return self._eval_set(rows[0], with_items=with_items) if rows else None
 
     def list_eval_sets(self, collection: str, limit: int, offset: int) -> list[dict[str, Any]]:
         rows = self._query(
-            "SELECT * FROM eval_sets WHERE collection = ? "
+            f"SELECT {_eval_set_columns(False)} "  # noqa: S608 - fixed column names
+            "FROM eval_sets WHERE collection = ? "
             "ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?",
             (collection, limit, offset),
         )
@@ -644,8 +651,9 @@ class SQLiteStore:
     def delete_eval_set(self, collection: str, set_id: str) -> bool:
         with self._transaction() as conn:
             active = conn.execute(
-                "SELECT 1 FROM eval_runs WHERE set_id = ? AND status IN ('queued', 'running')",
-                (set_id,),
+                "SELECT 1 FROM eval_runs WHERE set_id = ? AND collection = ? "
+                "AND status IN ('queued', 'running')",
+                (set_id, collection),
             ).fetchone()
             if active:
                 raise ConflictError("this set has a run in progress; cancel it first")
@@ -683,7 +691,7 @@ class SQLiteStore:
                     run["id"],
                     run["set_id"],
                     run["collection"],
-                    json.dumps(run["params"]),
+                    json.dumps(run["params"], ensure_ascii=False),
                     run["total"],
                     run["created_at"],
                 ),
@@ -709,7 +717,7 @@ class SQLiteStore:
             updated = conn.execute(
                 "UPDATE eval_runs SET status = 'running', snapshot = ?, started_at = ? "
                 "WHERE id = ? AND status = 'queued'",
-                (json.dumps(snapshot), started_at, run_id),
+                (json.dumps(snapshot, ensure_ascii=False), started_at, run_id),
             ).rowcount
         return updated > 0
 
@@ -722,17 +730,18 @@ class SQLiteStore:
         *,
         errors: int,
     ) -> bool:
-        """Store one question's result and advance the run; False if the run was deleted."""
+        """Store one question's result and advance the run; False unless the run is running."""
         with self._transaction() as conn:
             updated = conn.execute(
-                "UPDATE eval_runs SET processed = ?, errors = ? WHERE id = ?",
+                "UPDATE eval_runs SET processed = ?, errors = ? "
+                "WHERE id = ? AND status = 'running'",
                 (position + 1, errors, run_id),
             ).rowcount
             if not updated:
                 return False
             conn.execute(
                 "INSERT INTO eval_results VALUES (?, ?, ?, ?)",
-                (run_id, position, item_id, json.dumps(result)),
+                (run_id, position, item_id, json.dumps(result, ensure_ascii=False)),
             )
         return True
 
@@ -743,19 +752,21 @@ class SQLiteStore:
         aggregates: Mapping[str, Any],
         error: Mapping[str, Any] | None,
         finished_at: str,
-    ) -> None:
+    ) -> bool:
+        """Finish a queued or running run; False if it is gone or already finished."""
         with self._transaction() as conn:
-            conn.execute(
+            updated = conn.execute(
                 "UPDATE eval_runs SET status = ?, aggregates = ?, error = ?, finished_at = ? "
-                "WHERE id = ?",
+                "WHERE id = ? AND status IN ('queued', 'running')",
                 (
                     status,
-                    json.dumps(aggregates),
-                    json.dumps(error) if error is not None else None,
+                    json.dumps(aggregates, ensure_ascii=False),
+                    json.dumps(error, ensure_ascii=False) if error is not None else None,
                     finished_at,
                     run_id,
                 ),
-            )
+            ).rowcount
+        return updated > 0
 
     def list_eval_results(self, run_id: str) -> list[dict[str, Any]]:
         rows = self._query(
@@ -765,7 +776,8 @@ class SQLiteStore:
 
     def unfinished_eval_runs(self) -> list[str]:
         rows = self._query(
-            "SELECT id FROM eval_runs WHERE status IN ('queued', 'running') ORDER BY created_at"
+            "SELECT id FROM eval_runs WHERE status IN ('queued', 'running') "
+            "ORDER BY created_at, rowid"
         )
         return [row[0] for row in rows]
 
@@ -803,6 +815,11 @@ class SQLiteStore:
             "started_at": row["started_at"],
             "finished_at": row["finished_at"],
         }
+
+
+def _eval_set_columns(with_items: bool) -> str:
+    columns = "id, collection, name, description, item_count, created_at"
+    return f"{columns}, items" if with_items else columns
 
 
 def _filter_sql(filters: MetadataFilter | None) -> tuple[str, list[Any]]:
