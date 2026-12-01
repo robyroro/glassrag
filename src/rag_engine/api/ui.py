@@ -75,11 +75,13 @@ def mount_ui(app: FastAPI, static_dir: Path, *, enabled: bool) -> bool:
         return False
     root = static_dir.resolve()
 
-    @app.get(UI_PREFIX, include_in_schema=False)
+    methods = ["GET", "HEAD"]
+
+    @app.api_route(UI_PREFIX, methods=methods, include_in_schema=False)
     def ui_root() -> RedirectResponse:
         return RedirectResponse(f"{UI_PREFIX}/", status_code=307)
 
-    @app.get(f"{UI_PREFIX}/{{path:path}}", include_in_schema=False)
+    @app.api_route(f"{UI_PREFIX}/{{path:path}}", methods=methods, include_in_schema=False)
     def ui_file(path: str) -> FileResponse:
         candidate = (root / path).resolve()
         if path and candidate.is_relative_to(root) and candidate.is_file():

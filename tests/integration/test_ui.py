@@ -58,6 +58,13 @@ def test_index_is_served_with_security_headers(client: TestClient) -> None:
     assert response.headers["referrer-policy"] == "no-referrer"
 
 
+def test_head_requests_are_answered(client: TestClient) -> None:
+    response = client.head("/ui/")
+    assert response.status_code == 200
+    assert "content-security-policy" in response.headers
+    assert client.head("/ui/assets/index-abc123.js").status_code == 200
+
+
 def test_ui_without_slash_redirects(client: TestClient) -> None:
     response = client.get("/ui", follow_redirects=False)
     assert response.status_code == 307
