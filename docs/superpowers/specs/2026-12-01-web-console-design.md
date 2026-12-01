@@ -110,8 +110,10 @@ the control or pane that caused them.
 - Collections, documents, chunks and system data are TanStack Query queries, invalidated after
   every write (create, delete, ingestion finished).
 - Ingestion: `POST /api/v1/ingestion` without `wait` returns the job; the UI polls
-  `GET /api/v1/ingestion/{job_id}` every second until the status is final. A 404 while polling
-  means the server restarted (jobs live in memory) and is shown as "Job expired".
+  `GET /api/v1/ingestion/{job_id}` every second until the status is final. Jobs are stored in
+  SQLite and survive restarts, but a job interrupted by a restart stays `running`; when a running
+  job's `updated_at` is more than 60 seconds old, the UI shows it as "Stalled (the server may
+  have restarted)".
 - Streaming answers use `fetch` and read the SSE stream, because `EventSource` cannot send headers
   or POST. Events fill the panes as they arrive: `retrieval` → Trace, `context` → Evidence,
   `delta` → Answer, `answer` → final citations, `error` → inline error. "Stop" aborts the request.
@@ -147,12 +149,16 @@ move; navigation and controls are standard web components.
 | `--border-strong` | `#D6D0C2` | `#4A443B` | Emphasized dividers, hover |
 | `--text` | `#1C1917` | `#F5F3EE` | Body text |
 | `--text-secondary` | `#57534E` | `#A8A29E` | Supporting text |
-| `--text-muted` | `#78716C` | `#8A847C` | Captions, placeholders |
+| `--text-muted` | `#6F6862` | `#948E86` | Captions, placeholders |
 | `--accent` | `#1D4ED8` | `#60A5FA` | Primary action, focus, selection, citations |
 | `--cite-bg` | `#DBEAFE` | `#1E3A5F` | Highlighted evidence passage |
-| `--success` | `#15803D` | `#4ADE80` | State only |
-| `--warning` | `#B45309` | `#FBBF24` | State only |
+| `--success` | `#13733A` | `#4ADE80` | State only |
+| `--warning` | `#A3480A` | `#FBBF24` | State only |
 | `--danger` | `#B91C1C` | `#F87171` | State only |
+| `--control-border` | `#8C857B` | `#7A7369` | Input borders, 3:1 against surfaces |
+| `--on-accent` | `#FFFFFF` | `#0F172A` | Text on accent fills |
+
+These values replace the first draft's, which failed AA on the panel colour.
 
 Every text and control pairing must reach WCAG AA (4.5:1 for text, 3:1 for large text and UI
 components); a unit test computes the ratios from the token file. A value that fails is adjusted
@@ -212,5 +218,5 @@ the passage sits within it. Hovering a marker previews the same highlight.
   the Python package works without the UI, and only release builds and Docker need Node.
 - **Stale UI build:** a wheel built without running the UI build silently has no console.
   Mitigation: the CI build job fails if `ui_static/index.html` is missing from the wheel.
-- **In-memory ingestion jobs:** progress is lost on restart; the UI states it and the server
-  behaviour is unchanged in v1.
+- **Interrupted ingestion jobs:** a server restart leaves a running job's status at `running`;
+  the UI flags it as stalled, and the server behaviour is unchanged in v1.
