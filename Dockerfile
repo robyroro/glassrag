@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM python:3.12-slim AS build
+FROM python:3.15-slim AS build
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 RUN pip install --no-cache-dir uv==0.12.23
 WORKDIR /app
@@ -8,7 +8,7 @@ RUN uv sync --frozen --no-dev --extra all --no-install-project
 COPY src ./src
 RUN uv sync --frozen --no-dev --extra all --no-editable
 
-FROM python:3.12-slim
+FROM python:3.15-slim
 # Mount points must exist and belong to the runtime user: Docker initializes a new named volume
 # from the image directory, so a missing /models would be created root-owned and unwritable.
 RUN useradd --create-home --uid 10001 rag && mkdir -p /data /models && chown rag:rag /data /models
