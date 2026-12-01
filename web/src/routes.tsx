@@ -1,6 +1,8 @@
 import { Navigate, type RouteObject } from "react-router";
 import { AppShell } from "./components/AppShell";
+import { CollectionPage } from "./pages/CollectionPage";
 import { CollectionsPage } from "./pages/CollectionsPage";
+import { DocumentPage } from "./pages/DocumentPage";
 import { IngestionPage } from "./pages/IngestionPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { PlaygroundPage } from "./pages/PlaygroundPage";
@@ -13,6 +15,8 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <Navigate to="/collections" replace /> },
       { path: "collections", element: <CollectionsPage /> },
+      { path: "collections/:name", element: <CollectionPage /> },
+      { path: "collections/:name/documents/:id", element: <DocumentPage /> },
       { path: "playground", element: <PlaygroundPage /> },
       { path: "ingestion", element: <IngestionPage /> },
       { path: "system", element: <SystemPage /> },
