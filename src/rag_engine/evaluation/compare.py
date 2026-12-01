@@ -26,6 +26,15 @@ ANSWER_METRICS = (
 )
 QUESTION_ANSWER_METRICS = ("exact_match", "token_f1", "contains_answer")
 UNCHANGED_BELOW = 0.001
+LOWER_IS_BETTER = frozenset(
+    {
+        "retrieval_latency_p50_ms",
+        "retrieval_latency_p95_ms",
+        "low_support_citation_rate",
+        "unsupported_rate",
+        "false_abstention_rate",
+    }
+)
 _RETRIEVAL_METRIC = re.compile(r"^(recall|precision|mrr|ndcg|hit_rate)@\d+$")
 _ACTIVE = ("queued", "running")
 
@@ -36,6 +45,7 @@ def is_question_metric(name: str) -> bool:
 
 
 def question_value(result: Mapping[str, Any], metric: str) -> float | None:
+    """The question's score on ``metric``; None means it was not scored on that metric."""
     if metric in QUESTION_ANSWER_METRICS:
         value = (result.get("answer") or {}).get(metric)
     else:
@@ -65,6 +75,7 @@ def _flatten(value: Mapping[str, Any] | None, prefix: str = "") -> dict[str, Any
 def _changes(
     base: Mapping[str, Any] | None, candidate: Mapping[str, Any] | None
 ) -> list[dict[str, Any]]:
+    # A missing key and an explicit None compare equal; snapshots have a fixed shape.
     b, c = _flatten(base), _flatten(candidate)
     return [
         {"field": key, "base": b.get(key), "candidate": c.get(key)}
@@ -85,8 +96,16 @@ def _aggregate_values(aggregates: Mapping[str, Any] | None) -> dict[str, float]:
     return values
 
 
-def _default_metric(base: Mapping[str, Any], candidate: Mapping[str, Any]) -> str:
-    if base["params"].get("answers") and candidate["params"].get("answers"):
+def _default_metric(
+    base: Mapping[str, Any],
+    candidate: Mapping[str, Any],
+    available: set[str],
+) -> str:
+    if (
+        base["params"].get("answers")
+        and candidate["params"].get("answers")
+        and "contains_answer" in available
+    ):
         return "contains_answer"
     common = set(base["params"]["k_values"]) & set(candidate["params"]["k_values"])
     if not common:
@@ -107,9 +126,18 @@ def compare_runs(
     for run in (base, candidate):
         if run["status"] in _ACTIVE:
             raise InvalidInputError(f"run {run['id']} has not finished")
-    metric = metric or _default_metric(base, candidate)
-    if metric not in _available(base_results) & _available(candidate_results):
-        raise InvalidInputError(f"metric '{metric}' is not available in both runs")
+    available = _available(base_results) & _available(candidate_results)
+    listing = ", ".join(sorted(available)) or "none"
+    if metric is None:
+        metric = _default_metric(base, candidate, available)
+    elif not is_question_metric(metric):
+        raise InvalidInputError(
+            f"metric '{metric}' is not scored per question; use one of: {listing}"
+        )
+    elif metric not in available:
+        raise InvalidInputError(
+            f"metric '{metric}' is not available in both runs; available: {listing}"
+        )
 
     before = {r["position"]: r for r in base_results}
     after = {r["position"]: r for r in candidate_results}
@@ -138,9 +166,9 @@ def compare_runs(
         if base_value is None or candidate_value is None:
             unscored += 1
             continue
-        difference = round(candidate_value - base_value, 4)
+        difference = round(candidate_value - base_value, 4) + 0.0  # -0.0 becomes 0.0
         entry |= {"base": base_value, "candidate": candidate_value, "difference": difference}
-        if abs(candidate_value - base_value) < UNCHANGED_BELOW:
+        if abs(difference) < UNCHANGED_BELOW:
             groups["unchanged"].append(entry)
         elif difference < 0:
             groups["regressed"].append(entry)
@@ -149,14 +177,15 @@ def compare_runs(
     groups["regressed"].sort(key=lambda e: (e["difference"], e["position"]))
     groups["improved"].sort(key=lambda e: (-e["difference"], e["position"]))
 
-    base_values = _aggregate_values(base["aggregates"])
-    candidate_values = _aggregate_values(candidate["aggregates"])
+    base_values = _aggregate_values(base.get("aggregates"))
+    candidate_values = _aggregate_values(candidate.get("aggregates"))
     metrics = [
         {
             "name": name,
             "base": base_values[name],
             "candidate": candidate_values[name],
-            "difference": round(candidate_values[name] - base_values[name], 4),
+            "difference": round(candidate_values[name] - base_values[name], 4) + 0.0,
+            "higher_is_better": name not in LOWER_IS_BETTER,
         }
         for name in sorted(base_values.keys() & candidate_values.keys())
     ]
@@ -170,4 +199,9 @@ def compare_runs(
         "parameter_changes": _changes(base.get("params"), candidate.get("params")),
         "questions": groups,
         "unscored": unscored,
+        "skipped": len(before.keys() ^ after.keys()),
+        "partial": {
+            "base": bool((base.get("aggregates") or {}).get("partial", False)),
+            "candidate": bool((candidate.get("aggregates") or {}).get("partial", False)),
+        },
     }
