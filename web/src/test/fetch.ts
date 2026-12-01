@@ -30,3 +30,34 @@ export function mockFetch(handler: (request: RecordedRequest) => Response | Prom
   vi.stubGlobal("fetch", fetchMock);
   return { requests, fetchMock };
 }
+
+type Handler = (
+  request: RecordedRequest,
+  match: RegExpMatchArray,
+) => Response | Promise<Response>;
+
+/**
+ * Route API requests by method and path (without the /api/v1 prefix). Unmatched requests answer
+ * 418 so the query client does not retry them as it would a 5xx.
+ */
+export function mockApi(routes: Array<[method: string, path: RegExp, handler: Handler]>) {
+  return mockFetch((request) => {
+    const path = request.url.replace(/^\/api\/v1/, "");
+    for (const [method, pattern, handler] of routes) {
+      const match = path.match(pattern);
+      if (match && method === request.method) {
+        return handler(request, match);
+      }
+    }
+    return jsonResponse(
+      {
+        error: {
+          code: "not_mocked",
+          message: `${request.method} ${path} is not mocked`,
+          request_id: null,
+        },
+      },
+      418,
+    );
+  });
+}
