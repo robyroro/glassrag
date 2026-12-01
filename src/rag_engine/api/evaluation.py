@@ -69,7 +69,8 @@ def add_evaluation_routes(
         items = await run_in_threadpool(
             parse_eval_set, data, file.filename, file.content_type, max_items=max_set_items
         )
-        return evaluator.create_set(name, set_name, description, items)
+        # One store query per relevant key: also off the event loop.
+        return await run_in_threadpool(evaluator.create_set, name, set_name, description, items)
 
     @app.get(f"{_BASE}/eval-sets", response_model=EvalSetPage, tags=["evaluation"])
     def list_eval_sets(
@@ -82,9 +83,16 @@ def add_evaluation_routes(
     @app.get(f"{_BASE}/eval-sets/{{set_id}}", response_model=EvalSetDetail, tags=["evaluation"])
     def get_eval_set(name: str, set_id: str, who: Caller) -> dict[str, Any]:
         who.require(name)
-        return evaluator.require_set(name, set_id)
+        eval_set = evaluator.require_set(name, set_id)
+        runs = evaluator.list_runs(name, set_id, 1, 0)
+        return eval_set | {"latest_run": runs[0] if runs else None}
 
-    @app.delete(f"{_BASE}/eval-sets/{{set_id}}", status_code=204, tags=["evaluation"])
+    @app.delete(
+        f"{_BASE}/eval-sets/{{set_id}}",
+        status_code=204,
+        tags=["evaluation"],
+        responses={409: {"model": ErrorResponse}},
+    )
     def delete_eval_set(name: str, set_id: str, who: Caller) -> Response:
         """Delete a set with its runs. Refused while one of its runs is in progress."""
         who.require(name)
@@ -167,13 +175,19 @@ def add_evaluation_routes(
         response_model=EvalRun,
         status_code=202,
         tags=["evaluation"],
+        responses={409: {"model": ErrorResponse}},
     )
     def cancel_eval_run(name: str, run_id: str, who: Caller) -> dict[str, Any]:
         """Stop a run after the question in progress; its results so far are kept."""
         who.require(name)
         return evaluator.cancel(name, run_id)
 
-    @app.delete(f"{_BASE}/eval-runs/{{run_id}}", status_code=204, tags=["evaluation"])
+    @app.delete(
+        f"{_BASE}/eval-runs/{{run_id}}",
+        status_code=204,
+        tags=["evaluation"],
+        responses={409: {"model": ErrorResponse}},
+    )
     def delete_eval_run(name: str, run_id: str, who: Caller) -> Response:
         who.require(name)
         evaluator.delete_run(name, run_id)
