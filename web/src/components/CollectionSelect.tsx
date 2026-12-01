@@ -1,14 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
-import { apiJson } from "../api/client";
-import type { CollectionPage } from "../api/types";
+import { useCollections } from "../api/queries";
 import { useCollectionParam } from "../hooks/useCollectionParam";
 
 export function CollectionSelect() {
   const [collection, setCollection] = useCollectionParam();
-  const { data, isPending } = useQuery({
-    queryKey: ["collections"],
-    queryFn: () => apiJson<CollectionPage>("/collections?limit=500"),
-  });
+  const { data, isPending } = useCollections();
   const names = data?.items.map((c) => c.name) ?? [];
   return (
     <label className="shell-field">
