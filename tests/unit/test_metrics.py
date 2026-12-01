@@ -8,6 +8,7 @@ from rag_engine.evaluation.metrics import (
     answer_contains,
     exact_match,
     hit_rate_at_k,
+    latency_summary,
     ndcg_at_k,
     normalize_answer,
     percentile,
@@ -59,3 +60,13 @@ def test_percentile() -> None:
     assert percentile([1, 2, 3, 4], 50) == 2.5
     assert percentile([5], 95) == 5
     assert math.isnan(percentile([], 50))
+
+
+def test_latency_summary() -> None:
+    assert latency_summary([]) == {}
+    assert latency_summary([1.0, 2.0, 3.0, 4.0]) == {
+        "mean_ms": 2.5,
+        "p50_ms": 2.5,
+        "p95_ms": 3.85,
+        "max_ms": 4.0,
+    }

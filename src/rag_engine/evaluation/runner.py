@@ -25,7 +25,7 @@ import tempfile
 import time
 import tomllib
 from collections import defaultdict
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -37,16 +37,11 @@ from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 
 from rag_engine.config import Settings
 from rag_engine.core.errors import ConfigurationError, InvalidInputError
-from rag_engine.core.models import AnswerStatus, IngestionStatus
+from rag_engine.core.models import IngestionStatus
 from rag_engine.engine import IngestionSource, RAGEngine
+from rag_engine.evaluation.answers import answer_record, summarize_answers
 from rag_engine.evaluation.datasets import EvalDataset, load_beir
-from rag_engine.evaluation.metrics import (
-    answer_contains,
-    exact_match,
-    percentile,
-    retrieval_metrics,
-    token_f1,
-)
+from rag_engine.evaluation.metrics import latency_summary, retrieval_metrics
 from rag_engine.factory import build_generator, build_reranker
 
 COLLECTION = "bench"
@@ -220,17 +215,6 @@ def _rss_mb() -> dict[str, float | None]:
     return {
         "rss_mb": round(mem.rss / 1024**2, 1),
         "peak_mb": round(peak / 1024**2, 1) if peak else None,
-    }
-
-
-def _latency_summary(values: Sequence[float]) -> dict[str, float]:
-    if not values:
-        return {}
-    return {
-        "mean_ms": round(sum(values) / len(values), 3),
-        "p50_ms": round(percentile(values, 50), 3),
-        "p95_ms": round(percentile(values, 95), 3),
-        "max_ms": round(max(values), 3),
     }
 
 
@@ -412,7 +396,7 @@ class BenchmarkRunner:
             raise ConfigurationError(
                 f"variant '{variant.name}' requests generation but none is configured"
             )
-        answer_stats: dict[str, float] = defaultdict(float)
+        answer_records: list[dict[str, Any]] = []
         warnings: set[str] = set()
         top_k = min(max_k * 3, engine.settings.retrieval.candidate_k)
 
@@ -447,7 +431,13 @@ class BenchmarkRunner:
                 for name, value in scores.items():
                     sums[name] += value
             if answer is not None:
-                row["answer"] = self._score_answer(answer, query, answer_stats, latencies)
+                record = answer_record(
+                    answer, answerable=query.answerable, references=query.answers
+                )
+                answer_records.append(record)
+                if answer.generation is not None:
+                    latencies["generation"].append(answer.generation.latency_ms)
+                row["answer"] = record
             rows.append(row)
 
         summary: dict[str, Any] = {
@@ -457,96 +447,24 @@ class BenchmarkRunner:
             if judged
             else {},
             "latency": {
-                name: _latency_summary(values) for name, values in sorted(latencies.items())
+                name: latency_summary(values) for name, values in sorted(latencies.items())
             },
             "warnings": sorted(warnings),
         }
         if generate:
-            summary["generation"] = self._summarize_answers(answer_stats, engine)
+            summary["generation"] = self._summarize_answers(answer_records, engine)
         return summary, rows
 
-    def _score_answer(
-        self,
-        answer: Any,
-        query: Any,
-        stats: dict[str, float],
-        latencies: dict[str, list[float]],
+    def _summarize_answers(
+        self, records: list[dict[str, Any]], engine: RAGEngine
     ) -> dict[str, Any]:
-        abstained = answer.status is AnswerStatus.ABSTAINED
-        record: dict[str, Any] = {
-            "status": answer.status.value,
-            "text": answer.text,
-            "valid_citations": len(answer.citations),
-            "invalid_citations": len(answer.invalid_citation_markers),
-            "context_tokens": answer.context.token_count,
-        }
-        supports = [c.lexical_support for c in answer.citations if c.lexical_support is not None]
-        record["citation_lexical_support"] = supports
-        stats["support_sum"] += sum(supports)
-        stats["support_n"] += len(supports)
-        stats["low_support"] += sum(1 for s in supports if s < 0.5)
-        stats["context_tokens"] += answer.context.token_count
-        stats["valid_citations"] += len(answer.citations)
-        stats["invalid_citations"] += len(answer.invalid_citation_markers)
-        stats["answers"] += 1
-        if answer.generation is not None:
-            latencies["generation"].append(answer.generation.latency_ms)
-            usage = answer.generation.usage
-            stats["prompt_tokens"] += usage.prompt_tokens or 0
-            stats["completion_tokens"] += usage.completion_tokens or 0
-        if query.answerable:
-            stats["answerable"] += 1
-            stats["false_abstentions"] += abstained
-            if query.answers:
-                # An abstention on an answerable question scores 0, so declining to answer is
-                # never rewarded by the accuracy metrics.
-                text = "" if abstained else answer.text
-                record["exact_match"] = exact_match(text, query.answers)
-                record["token_f1"] = token_f1(text, query.answers)
-                record["contains_answer"] = answer_contains(text, query.answers)
-                stats["scored"] += 1
-                stats["exact_match"] += record["exact_match"]
-                stats["token_f1"] += record["token_f1"]
-                stats["contains_answer"] += record["contains_answer"]
-                if not abstained:
-                    stats["answered_scored"] += 1
-                    stats["answered_contains_answer"] += record["contains_answer"]
-            stats["unsupported"] += answer.status is AnswerStatus.UNSUPPORTED
-        else:
-            stats["unanswerable"] += 1
-            stats["correct_abstentions"] += abstained
-        return record
-
-    def _summarize_answers(self, stats: dict[str, float], engine: RAGEngine) -> dict[str, Any]:
-        def ratio(a: str, b: str) -> float | None:
-            return round(stats[a] / stats[b], 4) if stats[b] else None
-
-        cited = stats["valid_citations"] + stats["invalid_citations"]
-        summary: dict[str, Any] = {
-            "answers": int(stats["answers"]),
-            "answerable": int(stats["answerable"]),
-            "unanswerable": int(stats["unanswerable"]),
-            "scored_answers": int(stats["scored"]),
-            "exact_match": ratio("exact_match", "scored"),
-            "token_f1": ratio("token_f1", "scored"),
-            "contains_answer": ratio("contains_answer", "scored"),
-            "contains_answer_when_answered": ratio("answered_contains_answer", "answered_scored"),
-            "citation_validity": round(stats["valid_citations"] / cited, 4) if cited else None,
-            "mean_citation_lexical_support": ratio("support_sum", "support_n"),
-            "low_support_citation_rate": ratio("low_support", "support_n"),
-            "unsupported_rate": ratio("unsupported", "answerable"),
-            "false_abstention_rate": ratio("false_abstentions", "answerable"),
-            "correct_abstention_rate": ratio("correct_abstentions", "unanswerable"),
-            "mean_context_tokens": ratio("context_tokens", "answers"),
-            "prompt_tokens": int(stats["prompt_tokens"]),
-            "completion_tokens": int(stats["completion_tokens"]),
-        }
+        summary = summarize_answers(records)
         model = engine.generator.model if engine.generator else None
         price = self.config.pricing.get(model or "")
         if price:
             summary["estimated_cost_usd"] = round(
-                stats["prompt_tokens"] / 1e6 * price.get("input_per_million", 0.0)
-                + stats["completion_tokens"] / 1e6 * price.get("output_per_million", 0.0),
+                summary["prompt_tokens"] / 1e6 * price.get("input_per_million", 0.0)
+                + summary["completion_tokens"] / 1e6 * price.get("output_per_million", 0.0),
                 6,
             )
             summary["pricing_used"] = price
