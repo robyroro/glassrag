@@ -308,6 +308,13 @@ def test_evaluation_routes_respect_collection_scope(tmp_path: Path, route: str) 
         )
         assert denied.status_code == 403, denied.text
 
+        # Access is checked before any lookup, so unknown IDs are 403 too, never 404.
+        method, suffix, kwargs, _ = _routes("missing", "missing", "missing")[route]
+        unknown = client.request(
+            method, f"{BASE}{suffix}", headers={"X-API-Key": "reader-key"}, **kwargs
+        )
+        assert unknown.status_code == 403, unknown.text
+
         if has_id:
             elsewhere = client.request(
                 method,
