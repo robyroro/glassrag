@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Web console foundation served at `/ui/` (setting `api.ui_enabled`): a React application in
+  `web/` with navigation, collection selection, theme switching and an API key prompt, packaged
+  into the wheel and the Docker image. The screens follow in a later change.
+
+### Changed
+
+- Ingestion, streaming queries, document reads and deletes, and the embedding compatibility
+  check confirm that a collection exists without counting its documents and chunks. At 99,000
+  chunks a lookup took 4.05 ms with counts and 0.006 ms without.
+
 ## [0.1.0] - 2026-12-01
 
 ### Added

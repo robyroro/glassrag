@@ -24,6 +24,21 @@ uv run pytest -m models          # downloads about 150 MB of ONNX models on firs
 uv run pytest -m ollama          # needs `ollama serve` and `ollama pull qwen2.5:3b`
 ```
 
+### Web console
+
+Requirements: Node.js 22.22+. From `web/`:
+
+```bash
+npm ci                 # install exact versions from package-lock.json
+npm run dev            # dev server on http://localhost:5173/ui/, proxies /api to 127.0.0.1:8000
+npm run lint           # ESLint
+npm run typecheck      # tsc --noEmit
+npm test               # Vitest
+npm run build          # writes src/rag_engine/api/ui_static/, served by `rag-engine serve` at /ui/
+```
+
+Run `uv run rag-engine serve` in another terminal while using the dev server.
+
 ## Making changes
 
 1. Open an issue first for anything larger than a bug fix, so we can agree on the approach.

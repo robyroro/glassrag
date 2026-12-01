@@ -66,6 +66,10 @@ documentation is served at `/docs` and the schema at `/openapi.json`. All endpoi
 | POST | `/retrieval` | Ranked evidence with a per-stage trace |
 | POST | `/query` | Grounded answer with citations; `"stream": true` for server-sent events |
 
+The web console is served at `/ui/` when it is built into the package (`api.ui_enabled`,
+default `true`). Its pages load without an API key and send a strict Content-Security-Policy;
+the console then calls the endpoints above with the key the user enters.
+
 There is no evaluation endpoint yet; run evaluations with `rag-engine benchmark run`.
 
 ## Examples
