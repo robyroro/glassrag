@@ -20,7 +20,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from rag_engine.core.errors import CollectionNotFoundError, ConflictError, DocumentNotFoundError
+from rag_engine.core.errors import (
+    CollectionNotFoundError,
+    ConflictError,
+    DocumentNotFoundError,
+    EvaluationBusyError,
+)
 from rag_engine.core.models import (
     ChunkMetadata,
     CollectionInfo,
@@ -98,6 +103,44 @@ MIGRATIONS: tuple[str, ...] = (
         collection TEXT PRIMARY KEY,
         revision INTEGER NOT NULL
     );
+    """,
+    # v3: live evaluation. Sets belong to a collection; runs and results go with their set.
+    """
+    CREATE TABLE eval_sets (
+        id TEXT PRIMARY KEY,
+        collection TEXT NOT NULL REFERENCES collections(name) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        description TEXT,
+        items TEXT NOT NULL,
+        item_count INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE (collection, name)
+    );
+    CREATE TABLE eval_runs (
+        id TEXT PRIMARY KEY,
+        set_id TEXT NOT NULL REFERENCES eval_sets(id) ON DELETE CASCADE,
+        collection TEXT NOT NULL,
+        status TEXT NOT NULL,
+        params TEXT NOT NULL,
+        snapshot TEXT,
+        total INTEGER NOT NULL,
+        processed INTEGER NOT NULL,
+        errors INTEGER NOT NULL,
+        aggregates TEXT,
+        error TEXT,
+        created_at TEXT NOT NULL,
+        started_at TEXT,
+        finished_at TEXT
+    );
+    CREATE INDEX eval_runs_set ON eval_runs (set_id, created_at);
+    CREATE INDEX eval_runs_status ON eval_runs (status);
+    CREATE TABLE eval_results (
+        run_id TEXT NOT NULL REFERENCES eval_runs(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        item_id TEXT NOT NULL,
+        result TEXT NOT NULL,
+        PRIMARY KEY (run_id, position)
+    ) WITHOUT ROWID;
     """,
 )
 
@@ -255,6 +298,7 @@ class SQLiteStore:
             conn.execute("DELETE FROM chunks WHERE collection = ?", (name,))
             conn.execute("DELETE FROM documents WHERE collection = ?", (name,))
             conn.execute("DELETE FROM jobs WHERE collection = ?", (name,))
+            conn.execute("DELETE FROM eval_sets WHERE collection = ?", (name,))
             _bump_revision(conn, name)
             deleted = conn.execute("DELETE FROM collections WHERE name = ?", (name,)).rowcount
         if not deleted:
@@ -557,6 +601,207 @@ class SQLiteStore:
             "items": json.loads(row["items"]),
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
+        }
+
+    # -- evaluation ---------------------------------------------------------
+
+    def create_eval_set(self, eval_set: Mapping[str, Any]) -> None:
+        try:
+            with self._transaction() as conn:
+                conn.execute(
+                    "INSERT INTO eval_sets VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        eval_set["id"],
+                        eval_set["collection"],
+                        eval_set["name"],
+                        eval_set["description"],
+                        json.dumps(eval_set["items"]),
+                        len(eval_set["items"]),
+                        eval_set["created_at"],
+                    ),
+                )
+        except sqlite3.IntegrityError as exc:
+            raise ConflictError(
+                f"An evaluation set named '{eval_set['name']}' already exists."
+            ) from exc
+
+    def get_eval_set(
+        self, collection: str, set_id: str, *, with_items: bool = True
+    ) -> dict[str, Any] | None:
+        rows = self._query(
+            "SELECT * FROM eval_sets WHERE id = ? AND collection = ?", (set_id, collection)
+        )
+        return self._eval_set(rows[0], with_items=with_items) if rows else None
+
+    def list_eval_sets(self, collection: str, limit: int, offset: int) -> list[dict[str, Any]]:
+        rows = self._query(
+            "SELECT * FROM eval_sets WHERE collection = ? "
+            "ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?",
+            (collection, limit, offset),
+        )
+        return [self._eval_set(row, with_items=False) for row in rows]
+
+    def delete_eval_set(self, collection: str, set_id: str) -> bool:
+        with self._transaction() as conn:
+            active = conn.execute(
+                "SELECT 1 FROM eval_runs WHERE set_id = ? AND status IN ('queued', 'running')",
+                (set_id,),
+            ).fetchone()
+            if active:
+                raise ConflictError("this set has a run in progress; cancel it first")
+            deleted = conn.execute(
+                "DELETE FROM eval_sets WHERE id = ? AND collection = ?", (set_id, collection)
+            ).rowcount
+        return deleted > 0
+
+    @staticmethod
+    def _eval_set(row: sqlite3.Row, *, with_items: bool) -> dict[str, Any]:
+        result: dict[str, Any] = {
+            "id": row["id"],
+            "collection": row["collection"],
+            "name": row["name"],
+            "description": row["description"],
+            "item_count": row["item_count"],
+            "created_at": row["created_at"],
+        }
+        if with_items:
+            result["items"] = json.loads(row["items"])
+        return result
+
+    def create_eval_run(self, run: Mapping[str, Any]) -> None:
+        """Insert a queued run unless a run is already queued or running (one at a time)."""
+        with self._transaction() as conn:
+            busy = conn.execute(
+                "SELECT 1 FROM eval_runs WHERE status IN ('queued', 'running')"
+            ).fetchone()
+            if busy:
+                raise EvaluationBusyError()
+            conn.execute(
+                "INSERT INTO eval_runs (id, set_id, collection, status, params, total, processed, "
+                "errors, created_at) VALUES (?, ?, ?, 'queued', ?, ?, 0, 0, ?)",
+                (
+                    run["id"],
+                    run["set_id"],
+                    run["collection"],
+                    json.dumps(run["params"]),
+                    run["total"],
+                    run["created_at"],
+                ),
+            )
+
+    def get_eval_run(self, run_id: str, collection: str | None = None) -> dict[str, Any] | None:
+        rows = self._query("SELECT * FROM eval_runs WHERE id = ?", (run_id,))
+        if not rows or (collection is not None and rows[0]["collection"] != collection):
+            return None
+        return self._eval_run(rows[0])
+
+    def list_eval_runs(self, set_id: str, limit: int, offset: int) -> list[dict[str, Any]]:
+        rows = self._query(
+            "SELECT * FROM eval_runs WHERE set_id = ? "
+            "ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?",
+            (set_id, limit, offset),
+        )
+        return [self._eval_run(row) for row in rows]
+
+    def start_eval_run(self, run_id: str, snapshot: Mapping[str, Any], started_at: str) -> bool:
+        """Mark a queued run running; False if it is gone or no longer queued."""
+        with self._transaction() as conn:
+            updated = conn.execute(
+                "UPDATE eval_runs SET status = 'running', snapshot = ?, started_at = ? "
+                "WHERE id = ? AND status = 'queued'",
+                (json.dumps(snapshot), started_at, run_id),
+            ).rowcount
+        return updated > 0
+
+    def add_eval_result(
+        self,
+        run_id: str,
+        position: int,
+        item_id: str,
+        result: Mapping[str, Any],
+        *,
+        errors: int,
+    ) -> bool:
+        """Store one question's result and advance the run; False if the run was deleted."""
+        with self._transaction() as conn:
+            updated = conn.execute(
+                "UPDATE eval_runs SET processed = ?, errors = ? WHERE id = ?",
+                (position + 1, errors, run_id),
+            ).rowcount
+            if not updated:
+                return False
+            conn.execute(
+                "INSERT INTO eval_results VALUES (?, ?, ?, ?)",
+                (run_id, position, item_id, json.dumps(result)),
+            )
+        return True
+
+    def finish_eval_run(
+        self,
+        run_id: str,
+        status: str,
+        aggregates: Mapping[str, Any],
+        error: Mapping[str, Any] | None,
+        finished_at: str,
+    ) -> None:
+        with self._transaction() as conn:
+            conn.execute(
+                "UPDATE eval_runs SET status = ?, aggregates = ?, error = ?, finished_at = ? "
+                "WHERE id = ?",
+                (
+                    status,
+                    json.dumps(aggregates),
+                    json.dumps(error) if error is not None else None,
+                    finished_at,
+                    run_id,
+                ),
+            )
+
+    def list_eval_results(self, run_id: str) -> list[dict[str, Any]]:
+        rows = self._query(
+            "SELECT result FROM eval_results WHERE run_id = ? ORDER BY position", (run_id,)
+        )
+        return [json.loads(row[0]) for row in rows]
+
+    def unfinished_eval_runs(self) -> list[str]:
+        rows = self._query(
+            "SELECT id FROM eval_runs WHERE status IN ('queued', 'running') ORDER BY created_at"
+        )
+        return [row[0] for row in rows]
+
+    def delete_eval_run(self, run_id: str, collection: str) -> bool:
+        with self._transaction() as conn:
+            row = conn.execute(
+                "SELECT status FROM eval_runs WHERE id = ? AND collection = ?",
+                (run_id, collection),
+            ).fetchone()
+            if row is None:
+                return False
+            if row[0] in ("queued", "running"):
+                raise ConflictError("the run is still in progress; cancel it first")
+            conn.execute("DELETE FROM eval_runs WHERE id = ?", (run_id,))
+        return True
+
+    @staticmethod
+    def _eval_run(row: sqlite3.Row) -> dict[str, Any]:
+        def load(value: str | None) -> Any:
+            return json.loads(value) if value is not None else None
+
+        return {
+            "id": row["id"],
+            "set_id": row["set_id"],
+            "collection": row["collection"],
+            "status": row["status"],
+            "params": json.loads(row["params"]),
+            "snapshot": load(row["snapshot"]),
+            "total": row["total"],
+            "processed": row["processed"],
+            "errors": row["errors"],
+            "aggregates": load(row["aggregates"]),
+            "error": load(row["error"]),
+            "created_at": row["created_at"],
+            "started_at": row["started_at"],
+            "finished_at": row["finished_at"],
         }
 
 
