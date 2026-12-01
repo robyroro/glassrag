@@ -1,8 +1,15 @@
 import { render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { App } from "./App";
+import { jsonResponse, mockFetch } from "./test/fetch";
 
-test("renders the console heading", () => {
+test("the browser router serves the console under /ui", async () => {
+  mockFetch(() => jsonResponse({ items: [], limit: 500, offset: 0, next_offset: null }));
+  window.history.replaceState(null, "", "/ui/system");
+  const { App } = await import("./App");
   render(<App />);
-  expect(screen.getByRole("heading", { name: "rag-engine console" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "System" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Collections" })).toHaveAttribute(
+    "href",
+    "/ui/collections",
+  );
 });
