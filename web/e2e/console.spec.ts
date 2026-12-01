@@ -1,16 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-
-/** Fail the test on any console error, including CSP violations. */
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on("console", (message) => {
-    if (message.type() === "error") {
-      errors.push(message.text());
-    }
-  });
-  page.on("pageerror", (error) => errors.push(error.message));
-  return errors;
-}
+import { expect, test } from "@playwright/test";
+import { collectErrors } from "./helpers";
 
 test("create a collection, ingest documents, inspect and delete them", async ({ page }) => {
   const errors = collectErrors(page);
