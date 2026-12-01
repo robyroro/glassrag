@@ -70,11 +70,11 @@ def test_csv_items() -> None:
         ),
         (
             '{"question": "q", "relevant": {"a.md": 0}}',
-            "grade for 'a.md' must be an integer of at least 1",
+            "grade for 'a.md' must be an integer from 1 to 10",
         ),
         (
             '{"question": "q", "relevant": {"a.md": true}}',
-            "grade for 'a.md' must be an integer of at least 1",
+            "grade for 'a.md' must be an integer from 1 to 10",
         ),
         ('{"question": "q"}', "an answerable question needs at least one relevant document"),
         (
@@ -114,7 +114,7 @@ def test_duplicate_ids_and_limits() -> None:
     ) == [{"line": 2, "message": "duplicate id 'a'"}]
     three = "\n".join('{"question": "x", "relevant": ["a.md"]}' for _ in range(3))
     assert problems(three, max_items=2) == [
-        {"line": None, "message": "the set has 3 questions; the limit is 2"}
+        {"line": None, "message": "the set has more than 2 questions; the limit is 2"}
     ]
     assert problems("\n\n") == [{"line": None, "message": "the set has no questions"}]
 
@@ -141,7 +141,7 @@ def test_csv_problems() -> None:
         {"line": 2, "message": "the row has more values than the header"}
     ]
     assert problems("question,relevant\nx,a.md:0\n", "set.csv") == [
-        {"line": 2, "message": "grade for 'a.md' must be an integer of at least 1"}
+        {"line": 2, "message": "grade for 'a.md' must be an integer from 1 to 10"}
     ]
     assert problems("question,relevant,answerable\nx,a.md,maybe\n", "set.csv") == [
         {"line": 2, "message": "answerable must be true or false"}
@@ -154,3 +154,135 @@ def test_relevant_keys_lists_items_per_document() -> None:
         '{"id": "b", "question": "y", "relevant": ["e.md"]}'
     )
     assert relevant_keys(items) == {"e.md": ["a", "b"], "t.md": ["a"]}
+
+
+OK_LINE = '{"question": "x", "relevant": ["a.md"]}'
+
+
+def test_problem_list_is_bounded() -> None:
+    details = problems("\n".join("{}" for _ in range(300)))
+    assert details is not None and len(details) == 101
+    assert details[-1] == {"line": None, "message": "more problems were found; fix these first"}
+    assert all(p["line"] is not None for p in details[:-1])
+
+
+def test_rows_are_counted_only_up_to_the_limit() -> None:
+    five = "\n".join(OK_LINE for _ in range(5))
+    assert problems(five, max_items=2) == [
+        {"line": None, "message": "the set has more than 2 questions; the limit is 2"}
+    ]
+    assert len(parse(five, max_items=5)) == 5
+
+
+def test_jsonl_splits_on_newlines_only() -> None:
+    items = parse('{"question": "a\u2028b\u2029c\u0085d", "relevant": ["a.md"]}\r\n' + OK_LINE)
+    assert [item.question for item in items] == ["a\u2028b\u2029c\u0085d", "x"]
+
+
+def test_csv_grade_suffixes() -> None:
+    windows_key = "C:" + chr(92) + "docs" + chr(92) + "a.md"
+    items = parse(f"question,relevant\nx,a.md:²;{windows_key};b.md:3\n", "set.csv")
+    assert items[0].relevant == {"a.md:²": 1, windows_key: 1, "b.md": 3}
+    grade = "must be an integer from 1 to 10"
+    for suffix in ("-1", "2.5", "+2", "11", "0"):
+        assert problems(f"question,relevant\nx,b.md:{suffix}\n", "set.csv") == [
+            {"line": 2, "message": f"grade for 'b.md' {grade}"}
+        ]
+
+
+def test_grade_upper_bound() -> None:
+    assert parse('{"question": "q", "relevant": {"a.md": 10}}')[0].relevant == {"a.md": 10}
+    assert problems('{"question": "q", "relevant": {"a.md": 11}}') == [
+        {"line": 1, "message": "grade for 'a.md' must be an integer from 1 to 10"}
+    ]
+
+
+def test_csv_reports_the_first_line_of_a_record() -> None:
+    text = 'question,relevant\n"line one\nline two\nline three",a.md:0\nok,a.md\n'
+    assert problems(text, "set.csv") == [
+        {"line": 2, "message": "grade for 'a.md' must be an integer from 1 to 10"}
+    ]
+    later = 'question,relevant\nok,a.md\n\n"two\nlines",a.md:0\n'
+    assert problems(later, "set.csv") == [
+        {"line": 4, "message": "grade for 'a.md' must be an integer from 1 to 10"}
+    ]
+
+
+def test_csv_header_handling() -> None:
+    items = parse(" Question , RELEVANT\nx, a.md\n", "set.csv")
+    assert items[0].relevant == {"a.md": 1}
+    assert problems("question,question\nx,y\n", "set.csv") == [
+        {"line": 1, "message": "column 'question' appears twice"}
+    ]
+    assert problems("question;relevant\nx;a.md\n", "set.csv") == [
+        {
+            "line": 1,
+            "message": "the header must include a question column; separate columns with commas",
+        }
+    ]
+    assert problems("", "set.csv") == [{"line": None, "message": "the file is empty"}]
+    assert problems("\n \n", "set.csv") == [{"line": None, "message": "the file is empty"}]
+    assert problems("question,relevant\n", "set.csv") == [
+        {"line": None, "message": "the set has no questions"}
+    ]
+
+
+def test_csv_oversized_field_is_a_problem() -> None:
+    details = problems("question\n" + "x" * 200_000 + "\n", "set.csv")
+    assert details is not None and details[0]["line"] == 2
+    assert str(details[0]["message"]).startswith("invalid CSV")
+
+
+def test_duplicate_source_keys() -> None:
+    message = "source key 'a.md' is listed twice"
+    assert problems('{"question": "q", "relevant": ["a.md", " a.md"]}') == [
+        {"line": 1, "message": message}
+    ]
+    assert problems('{"question": "q", "relevant": {"a.md": 1, " a.md": 2}}') == [
+        {"line": 1, "message": message}
+    ]
+    assert problems("question,relevant\nx,a.md;a.md:2\n", "set.csv") == [
+        {"line": 2, "message": message}
+    ]
+
+
+def test_lengths_are_checked_after_stripping() -> None:
+    padded = " " + "x" * 128 + " "
+    assert parse(f'{{"id": "{padded}", "question": "q", "relevant": ["a.md"]}}')[0].id == "x" * 128
+    assert problems('{"id": "' + "x" * 129 + '", "question": "q", "relevant": ["a.md"]}') == [
+        {"line": 1, "message": "id must be a non-empty string of at most 128 characters"}
+    ]
+    assert problems('{"id": "  ", "question": "q", "relevant": ["a.md"]}') == [
+        {"line": 1, "message": "id must be a non-empty string of at most 128 characters"}
+    ]
+    long_question = " " + "x" * 4000 + " "
+    assert len(parse(f'{{"question": "{long_question}", "relevant": ["a.md"]}}')) == 1
+
+
+def test_default_id_collision_is_explained() -> None:
+    assert problems(
+        '{"id": "q2", "question": "x", "relevant": ["a.md"]}\n'
+        '{"question": "y", "relevant": ["a.md"]}'
+    ) == [
+        {
+            "line": 2,
+            "message": "duplicate id 'q2' (the default id for this row); give the row an id",
+        }
+    ]
+
+
+def test_accepted_edge_cases() -> None:
+    assert parse('{"question": "q", "answerable": false, "relevant": []}')[0].answerable is False
+    assert len(parse(OK_LINE + "\n" + OK_LINE, max_items=2)) == 2
+    item = parse('{"question": "q", "relevant": ["a.md"], "answers": ["  a ", " ", "b"]}')[0]
+    assert item.answers == ["a", "b"]
+    csv_items = parse("question,relevant,answerable\nx,a.md,TRUE\ny,,False\n", "set.csv")
+    assert [i.answerable for i in csv_items] == [True, False]
+
+
+def test_bom_and_crlf() -> None:
+    jsonl = "\ufeff" + OK_LINE + "\r\n" + OK_LINE.replace('"x"', '"y"') + "\r\n"
+    assert [i.question for i in parse(jsonl)] == ["x", "y"]
+    csv_text = "\ufeffquestion,relevant\r\nx,a.md\r\ny,b.md:2\r\n"
+    items = parse(csv_text, "set.csv")
+    assert [i.relevant for i in items] == [{"a.md": 1}, {"b.md": 2}]
