@@ -10,7 +10,7 @@ const PATH = "/collections/handbook/documents/doc-errors?collection=handbook";
 
 function api() {
   const deleted: string[] = [];
-  mockApi([
+  const { requests } = mockApi([
     ["GET", /^\/collections\?/, () => jsonResponse(page([HANDBOOK], null, 500))],
     ["GET", /^\/collections\/handbook$/, () => jsonResponse(HANDBOOK)],
     ["GET", /^\/collections\/handbook\/documents\?/, () => jsonResponse(page([]))],
@@ -29,7 +29,7 @@ function api() {
       },
     ],
   ]);
-  return deleted;
+  return { deleted, requests };
 }
 
 describe("DocumentPage", () => {
@@ -59,13 +59,16 @@ describe("DocumentPage", () => {
   });
 
   test("deletes the document after confirmation and returns to the collection", async () => {
-    const deleted = api();
+    const { deleted, requests } = api();
     const { router } = renderApp(PATH);
     await userEvent.click(await screen.findByRole("button", { name: "Delete document" }));
     await userEvent.click(screen.getByRole("button", { name: "Yes, delete document" }));
     expect(await screen.findByRole("heading", { name: "handbook" })).toBeInTheDocument();
     expect(deleted).toEqual(["doc-errors"]);
     expect(router.state.location.pathname).toBe("/collections/handbook");
+    // The deleted document's own queries must not be fetched again (they would 404).
+    const afterDelete = requests.slice(requests.findIndex((r) => r.method === "DELETE") + 1);
+    expect(afterDelete.filter((r) => r.url.includes("/documents/doc-errors"))).toEqual([]);
   });
 
   test("has no accessibility violations", async () => {
