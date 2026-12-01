@@ -61,9 +61,11 @@ from rag_engine.core.errors import (
     ConfigurationError,
     ConflictError,
     DocumentRejectedError,
+    EvalSetRejectedError,
     GenerationError,
     InvalidInputError,
     NotFoundError,
+    PayloadTooLargeError,
     ProviderError,
     RagEngineError,
     UnsupportedFormatError,
@@ -89,10 +91,6 @@ class RateLimitedError(RagEngineError):
     code = "rate_limited"
 
 
-class PayloadTooLargeError(RagEngineError):
-    code = "payload_too_large"
-
-
 def status_for(exc: RagEngineError) -> int:
     mapping: list[tuple[type[RagEngineError], int]] = [
         (AuthenticationError, 401),
@@ -102,6 +100,7 @@ def status_for(exc: RagEngineError) -> int:
         (PayloadTooLargeError, 413),
         (UnsupportedFormatError, 415),
         (DocumentRejectedError, 422),
+        (EvalSetRejectedError, 422),
         (InvalidInputError, 400),
         (RateLimitedError, 429),
         (ConfigurationError, 503),
@@ -210,7 +209,7 @@ def create_app(
         status = status_for(exc)
         if status >= 500:
             logger.warning("request %s failed: %s", request.state.request_id, exc)
-        return _error(exc.code, str(exc), status, request)
+        return _error(exc.code, str(exc), status, request, exc.details)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:

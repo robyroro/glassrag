@@ -10,6 +10,8 @@ from __future__ import annotations
 
 class RagEngineError(Exception):
     code = "internal_error"
+    details: list[dict[str, object]] | None = None
+    """Structured information for clients, such as every problem found in an upload."""
 
 
 class ConfigurationError(RagEngineError):
@@ -44,6 +46,20 @@ class DocumentRejectedError(InvalidInputError):
     code = "document_rejected"
 
 
+class EvalSetRejectedError(InvalidInputError):
+    """An uploaded evaluation set failed validation; ``details`` lists every problem."""
+
+    code = "eval_set_rejected"
+
+    def __init__(self, problems: list[dict[str, object]]) -> None:
+        count = len(problems)
+        super().__init__(
+            f"the evaluation set was rejected: {count} problem{'s' if count != 1 else ''}; "
+            "see details"
+        )
+        self.details = problems
+
+
 class NotFoundError(RagEngineError):
     code = "not_found"
 
@@ -66,6 +82,19 @@ class DocumentNotFoundError(NotFoundError):
 
 class ConflictError(RagEngineError):
     code = "conflict"
+
+
+class EvaluationBusyError(ConflictError):
+    code = "evaluation_busy"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "another evaluation run is in progress; wait for it to finish or cancel it"
+        )
+
+
+class PayloadTooLargeError(RagEngineError):
+    code = "payload_too_large"
 
 
 class AccessDeniedError(RagEngineError):
