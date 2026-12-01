@@ -213,6 +213,24 @@ def _relevant(value: Any, line: int, problems: Problems) -> dict[str, int] | Non
     return None
 
 
+def _has_invalid_unicode(raw: Mapping[str, Any]) -> bool:
+    """True if any text of the row cannot be encoded as UTF-8 (a lone surrogate escape)."""
+    relevant = raw.get("relevant")
+    answers = raw.get("answers")
+    texts: list[Any] = [raw.get("id"), raw.get("question")]
+    if isinstance(answers, list):
+        texts.extend(answers)
+    if isinstance(relevant, (list, dict)):
+        texts.extend(relevant)  # list items, or the keys of an object
+    for text in texts:
+        if isinstance(text, str):
+            try:
+                text.encode("utf-8")
+            except UnicodeEncodeError:
+                return True
+    return False
+
+
 def _item(raw: Mapping[str, Any], line: int, index: int, problems: Problems) -> EvalItem | None:
     before = problems.attempts
     for key in raw:
@@ -230,6 +248,8 @@ def _item(raw: Mapping[str, Any], line: int, index: int, problems: Problems) -> 
     answers = raw.get("answers", [])
     if not isinstance(answers, list) or not all(isinstance(a, str) for a in answers):
         problems.add(line, "answers must be a list of strings")
+    if _has_invalid_unicode(raw):
+        problems.add(line, "text contains invalid Unicode (a lone surrogate escape)")
     answerable = raw.get("answerable", True)
     if not isinstance(answerable, bool):
         problems.add(line, "answerable must be true or false")
