@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from rag_engine.core.errors import EvalSetRejectedError
@@ -156,13 +158,14 @@ def test_relevant_keys_lists_items_per_document() -> None:
     assert relevant_keys(items) == {"e.md": ["a", "b"], "t.md": ["a"]}
 
 
+CLOSING = "only the first 100 problems are listed; fix them and upload again"
 OK_LINE = '{"question": "x", "relevant": ["a.md"]}'
 
 
 def test_problem_list_is_bounded() -> None:
     details = problems("\n".join("{}" for _ in range(300)))
     assert details is not None and len(details) == 101
-    assert details[-1] == {"line": None, "message": "more problems were found; fix these first"}
+    assert details[-1] == {"line": None, "message": CLOSING}
     assert all(p["line"] is not None for p in details[:-1])
 
 
@@ -286,3 +289,34 @@ def test_bom_and_crlf() -> None:
     csv_text = "\ufeffquestion,relevant\r\nx,a.md\r\ny,b.md:2\r\n"
     items = parse(csv_text, "set.csv")
     assert [i.relevant for i in items] == [{"a.md": 1}, {"b.md": 2}]
+
+
+def test_closing_line_is_added_whenever_the_cap_is_reached() -> None:
+    details = problems("\n".join("not json" for _ in range(150)))
+    assert details is not None and len(details) == 101
+    assert details[-1] == {"line": None, "message": CLOSING}
+    # Exactly 100 problems from 50 rows, then valid rows: the cap is reached, so the line is true.
+    details = problems("\n".join(["{}"] * 50 + [OK_LINE] * 5))
+    assert details is not None and details[-1]["message"] == CLOSING
+    # Fewer than 100 problems never get the closing line.
+    few = problems("\n".join(["{}"] * 10))
+    assert few is not None and len(few) == 20 and all(p["line"] is not None for p in few)
+
+
+def test_validation_is_linear_in_the_input_size() -> None:
+    keys = ", ".join(f'"k{i}.md"' for i in range(50_000))
+    started = time.perf_counter()
+    items = parse('{"question": "q", "relevant": [' + keys + "]}")
+    assert len(items[0].relevant) == 50_000
+    header = ",".join(["question"] * 40_000)
+    assert problems(header + "\nx\n", "set.csv") == [
+        {"line": 1, "message": "column 'question' appears twice"}
+    ]
+    assert time.perf_counter() - started < 2
+
+
+def test_csv_unterminated_quote_is_a_problem() -> None:
+    details = problems('question,relevant\nok,a.md\n"never closed\n', "set.csv")
+    assert details is not None and len(details) == 1
+    assert details[0]["line"] == 3
+    assert str(details[0]["message"]).startswith("invalid CSV:")

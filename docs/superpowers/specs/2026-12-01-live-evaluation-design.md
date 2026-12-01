@@ -72,9 +72,9 @@ new versions, unlike chunk IDs. The benchmark runner also scores at the document
 
 The format is chosen by the file extension (`.jsonl`, `.csv`), falling back to the content type.
 
-Validation collects every problem and rejects the upload with **422 `eval_set_rejected`** whose
+Validation collects problems (at most 100, then a closing line saying only the first 100 are listed, so the user fixes them and uploads again) and rejects the upload with **422 `eval_set_rejected`** whose
 `details` is a list of `{"line": n, "message": "..."}` (line numbers count from 1 and include the
-CSV header). Rules: at least one item, at most `evaluation.max_set_items` (default 1,000), the
+CSV header). Rules: at least one item, at most `evaluation.max_set_items` (default 1,000; a larger set is reported as "the set has more than N questions" without reading further), the
 field rules above, unique IDs, and the upload size limit `api.max_upload_bytes`. A name already
 used in the collection is **409 `conflict`**.
 
