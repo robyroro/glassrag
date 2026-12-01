@@ -228,3 +228,13 @@ def test_openapi_lists_only_implemented_routes(client: TestClient) -> None:
     paths = set(client.get("/openapi.json").json()["paths"])
     assert "/api/v1/retrieval" in paths and "/api/v1/query" in paths
     assert not any("evaluation" in p for p in paths)
+
+
+def test_ingestion_into_a_missing_collection_is_404(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/ingestion?wait=true",
+        data={"collection": "missing"},
+        files=[("files", ("errors.md", DOC, "text/markdown"))],
+    )
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "collection_not_found"

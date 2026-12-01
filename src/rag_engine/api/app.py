@@ -418,7 +418,7 @@ def create_app(settings: Settings | None = None, *, engine: RAGEngine | None = N
     ) -> JSONResponse:
         """Upload documents. Re-uploading a file with the same name creates a new version."""
         who.require(collection)
-        rag.get_collection(collection)
+        rag.require_collection(collection)
         if len(files) > api.max_upload_files:
             raise InvalidInputError(f"at most {api.max_upload_files} files per request")
         try:
@@ -515,7 +515,7 @@ def create_app(settings: Settings | None = None, *, engine: RAGEngine | None = N
             return rag.query(body.question, body.collection, **kwargs)
         if rag.generator is None:
             raise ConfigurationError("no generation provider is configured")
-        rag.get_collection(body.collection)
+        rag.require_collection(body.collection)
 
         def events() -> Iterator[str]:
             try:
