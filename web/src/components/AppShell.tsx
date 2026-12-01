@@ -4,6 +4,7 @@ import { onAuthRequired } from "../auth/authRequired";
 import { ApiKeyPrompt } from "./ApiKeyPrompt";
 import "./AppShell.css";
 import { CollectionSelect } from "./CollectionSelect";
+import { NetworkBanner } from "./NetworkBanner";
 import { ThemeToggle } from "./ThemeToggle";
 
 const NAV = [
@@ -36,6 +37,7 @@ export function AppShell() {
           <ThemeToggle />
         </div>
       </header>
+      <NetworkBanner />
       {needsKey && <ApiKeyPrompt onSaved={() => setNeedsKey(false)} />}
       <main className="shell-main">
         <Outlet />
