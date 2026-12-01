@@ -320,3 +320,28 @@ def test_csv_unterminated_quote_is_a_problem() -> None:
     assert details is not None and len(details) == 1
     assert details[0]["line"] == 3
     assert str(details[0]["message"]).startswith("invalid CSV:")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        r'{"question": "bad \ud800 text", "relevant": ["a.md"]}',
+        r'{"question": "q", "relevant": ["bad\udc00.md"]}',
+        r'{"question": "q", "relevant": {"bad\udc00.md": 1}}',
+        r'{"id": "x\ud800", "question": "q", "relevant": ["a.md"]}',
+        r'{"question": "q", "answers": ["a\ud800"], "relevant": ["a.md"]}',
+    ],
+)
+def test_lone_surrogate_escapes_are_rejected(line: str) -> None:
+    assert problems(line) == [
+        {"line": 1, "message": "text contains invalid Unicode (a lone surrogate escape)"}
+    ]
+
+
+def test_invalid_unicode_is_reported_once_per_row() -> None:
+    line = r'{"question": "a\ud800", "answers": ["b\ud800"], "relevant": ["c\ud800"]}'
+    assert problems(line) == [
+        {"line": 1, "message": "text contains invalid Unicode (a lone surrogate escape)"}
+    ]
+    valid = r'{"question": "café 😀", "relevant": ["a.md"]}'  # a surrogate pair
+    assert parse(valid)[0].question == "café \U0001f600"

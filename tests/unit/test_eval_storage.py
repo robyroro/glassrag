@@ -210,10 +210,16 @@ def test_paging(store: SQLiteStore) -> None:
     assert store.list_eval_runs("s0", 10, 3) == []
 
 
-def test_unfinished_runs_keep_creation_order(store: SQLiteStore) -> None:
+def test_unfinished_runs_keep_insertion_order_for_equal_timestamps(store: SQLiteStore) -> None:
     store.create_eval_set(eval_set())
-    store.create_eval_run(run("b"))
-    assert store.unfinished_eval_runs() == ["b"]
+    with store._transaction() as conn:  # bypasses the one-run-at-a-time check
+        for run_id in ("z", "a"):
+            conn.execute(
+                "INSERT INTO eval_runs (id, set_id, collection, status, params, total, processed, "
+                "errors, created_at) VALUES (?, 's1', 'docs', 'queued', '{}', 1, 0, 0, ?)",
+                (run_id, NOW),
+            )
+    assert store.unfinished_eval_runs() == ["z", "a"]
 
 
 def test_upgrade_from_schema_v2_keeps_data(tmp_path: Path) -> None:
