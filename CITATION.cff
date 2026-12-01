@@ -4,7 +4,8 @@ title: "rag-engine: a modular retrieval and context engineering engine"
 type: software
 authors:
   - alias: "robyroro"
-version: "0.1.0.dev0"
+version: "0.1.0"
+date-released: "2026-12-01"
 license: Apache-2.0
 keywords:
   - retrieval-augmented generation

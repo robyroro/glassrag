@@ -2,9 +2,9 @@
 
 Items below are **plans**, not features. The README lists what is implemented.
 
-## v0.1.0 — Foundation (in progress)
+## v0.1.0 — Foundation (released 2026-12-01)
 
-Done in the current development version:
+Done:
 
 - [x] Core contracts, configuration, deterministic IDs
 - [x] Ingestion for PDF, DOCX, Markdown, HTML, text, CSV, JSON/JSONL with safety limits
@@ -15,10 +15,10 @@ Done in the current development version:
 - [x] Ollama, OpenAI, Anthropic and OpenAI-compatible providers with streaming
 - [x] CLI, REST API, initial test suite, benchmark runner, Dockerfile and compose file
 
-Remaining before tagging 0.1.0:
+Release checklist:
 
 - [x] Run the Docker Compose deployment end to end and fix what it reveals
-- [ ] Run CI on a hosted repository (Linux and Windows)
+- [x] Run CI on a hosted repository (Linux and Windows)
 - [x] Evaluate on at least one public BEIR dataset and publish the report (SciFact)
 - [x] Make BM25 fast at 10k+ chunks (in-memory index updated incrementally; ADR 0002 update)
 - [x] Parser sandboxing (subprocess with time and memory limits; ADR 0004)

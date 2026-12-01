@@ -1,6 +1,6 @@
 # Threat model
 
-Scope: rag-engine 0.1.0.dev0 as a library, CLI and single-node API server. This document lists the
+Scope: rag-engine 0.1.0 as a library, CLI and single-node API server. This document lists the
 assets, trust boundaries and threats we design against, what is implemented, and what is not.
 
 ## Assets
