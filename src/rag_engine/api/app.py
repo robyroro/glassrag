@@ -14,7 +14,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
-from pathlib import PurePath
+from pathlib import Path, PurePath
 from typing import Annotated, Any
 
 from fastapi import (
@@ -54,6 +54,7 @@ from rag_engine.api.security import (
     RateLimiter,
     check_bind_safety,
 )
+from rag_engine.api.ui import DEFAULT_UI_DIR, mount_ui
 from rag_engine.config import Settings, load_settings
 from rag_engine.core.errors import (
     AccessDeniedError,
@@ -139,7 +140,12 @@ def _page_offset(count: int, limit: int, offset: int) -> int | None:
     return offset + limit if count == limit else None
 
 
-def create_app(settings: Settings | None = None, *, engine: RAGEngine | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    engine: RAGEngine | None = None,
+    ui_dir: Path | None = None,
+) -> FastAPI:
     settings = settings or load_settings()
     check_bind_safety(settings.api)
     owns_engine = engine is None
@@ -195,7 +201,8 @@ def create_app(settings: Settings | None = None, *, engine: RAGEngine | None = N
         )
         response.headers["X-Request-ID"] = request.state.request_id
         response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Cache-Control"] = "no-store"
+        # The console sets its own caching for static files; everything else is never cached.
+        response.headers.setdefault("Cache-Control", "no-store")
         return response
 
     @app.exception_handler(RagEngineError)
@@ -532,5 +539,6 @@ def create_app(settings: Settings | None = None, *, engine: RAGEngine | None = N
 
         return StreamingResponse(events(), media_type="text/event-stream")
 
+    mount_ui(app, ui_dir or DEFAULT_UI_DIR, enabled=api.ui_enabled)
     app.state.engine = rag
     return app
