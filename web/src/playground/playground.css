@@ -176,7 +176,7 @@ mark {
 }
 
 .query-options input[type="number"] {
-  width: 7ch;
+  width: 9ch;
 }
 
 .query-advanced {
@@ -205,4 +205,13 @@ mark {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+
+.history-list button {
+  text-align: left;
+}
+
+/* The global .hint rule sets flex-basis: 100%; here the hint only needs its own width. */
+.history-list .hint {
+  flex: 0 0 auto;
 }

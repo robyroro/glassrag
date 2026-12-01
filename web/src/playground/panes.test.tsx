@@ -129,6 +129,13 @@ describe("TracePane", () => {
     expect(pane).toHaveTextContent("fake:fake-model");
   });
 
+  test("counts a single context chunk in the singular", () => {
+    const first = CONTEXT.items.slice(0, 1);
+    render(<TracePane state={{ ...done, context: { ...CONTEXT, items: first } }} />);
+    expect(screen.getByRole("region", { name: "Trace" })).toHaveTextContent("· 1 chunk");
+    expect(screen.getByRole("region", { name: "Trace" })).not.toHaveTextContent("1 chunks");
+  });
+
   test("invites a query before the first run", () => {
     render(<TracePane state={initialState} />);
     expect(screen.getByText("Run a query to see how it was retrieved.")).toBeInTheDocument();
