@@ -132,3 +132,15 @@ def percentile(values: Sequence[float], q: float) -> float:
     if low == high:
         return ordered[low]
     return ordered[low] + (ordered[high] - ordered[low]) * (position - low)
+
+
+def latency_summary(values: Sequence[float]) -> dict[str, float]:
+    """Mean, p50, p95 and max of latencies in milliseconds; empty when there are none."""
+    if not values:
+        return {}
+    return {
+        "mean_ms": round(sum(values) / len(values), 3),
+        "p50_ms": round(percentile(values, 50), 3),
+        "p95_ms": round(percentile(values, 95), 3),
+        "max_ms": round(max(values), 3),
+    }
