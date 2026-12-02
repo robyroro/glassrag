@@ -1,6 +1,6 @@
 # Python SDK design (v0.2.0)
 
-Date: 2026-12-02. Status: approved design, not implemented.
+Date: 2026-12-02. Status: approved design; implemented (branch `python-sdk`).
 
 ## Purpose
 

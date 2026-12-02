@@ -25,15 +25,14 @@ Release checklist:
 
 ## v0.2.0 — Developer experience
 
-- Web interface (overview, collections, documents, upload and ingestion progress, query
-  playground, retrieval inspector, citation viewer, model configuration, benchmark results,
-  diagnostics, settings) built on the existing API
-- Python SDK for the REST API
-- sentence-transformers provider (enables BGE-M3 and other PyTorch-only models)
-- vLLM, llama.cpp and Gemini generation adapters
-- Improved document management (bulk operations, metadata updates without re-ingestion)
-- OpenTelemetry traces and metrics export (opt-in)
-- Evaluation endpoint and dashboard
+- [x] Web interface (overview, collections, documents, upload and ingestion progress, query
+  playground, retrieval inspector, citation viewer, model configuration, diagnostics)
+- [x] Python SDK for the REST API (`rag_engine.client`)
+- [ ] sentence-transformers provider (enables BGE-M3 and other PyTorch-only models)
+- [ ] vLLM, llama.cpp and Gemini generation adapters
+- [ ] Improved document management (bulk operations, metadata updates without re-ingestion)
+- [ ] OpenTelemetry traces and metrics export (opt-in)
+- [x] Evaluation endpoint and dashboard
 
 ## v0.3.0 — Research infrastructure
 

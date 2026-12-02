@@ -168,6 +168,10 @@ uploads files, and has a playground that streams answers, links each citation to
 passage and shows the retrieval trace. Its evaluation screens store question sets on a collection,
 run them, show metrics per question and compare two runs. It uses the same API keys as the REST API.
 
+From Python, `rag_engine.client` wraps the API with `Client` and `AsyncClient`: collections,
+uploads, retrieval, streamed answers and live evaluation, with the same result types as the
+in-process engine. See [docs/guides/python-sdk.md](docs/guides/python-sdk.md).
+
 The server refuses to listen on a non-loopback address unless API keys are configured or that is
 explicitly overridden.
 

@@ -4,6 +4,8 @@ Start the server with `rag-engine serve` (default `127.0.0.1:8000`). Interactive
 documentation is served at `/docs` and the schema at `/openapi.json`. All endpoints are under
 `/api/v1`.
 
+From Python, use the client in `rag_engine.client` ([guide](../guides/python-sdk.md)).
+
 ## Conventions
 
 - **Errors** always use one envelope; stack traces are never returned:

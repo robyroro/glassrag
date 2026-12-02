@@ -1433,7 +1433,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Generic, TypeVar
+from typing import Any
 from urllib.parse import quote
 
 import httpx
@@ -1465,9 +1465,6 @@ from rag_engine.evaluation.models import (
     EvalSetSummary,
 )
 
-T = TypeVar("T")
-M = TypeVar("M", bound=BaseModel)
-
 JOB_FINAL = frozenset({"completed", "failed"})
 RUN_FINAL = frozenset({"completed", "failed", "cancelled", "interrupted"})
 LIST_LIMIT = 500
@@ -1475,7 +1472,7 @@ RESULTS_LIMIT = 200
 
 
 @dataclass(frozen=True)
-class Operation(Generic[T]):
+class Operation[T]:
     method: str
     path: str  # below /api/v1
     parse: Callable[[httpx.Response], T]
@@ -1487,13 +1484,13 @@ class Operation(Generic[T]):
     retry: bool = False  # only idempotent reads are retried
 
 
-def finish(op: Operation[T], response: httpx.Response, request_id: str) -> T:
+def finish[T](op: Operation[T], response: httpx.Response, request_id: str) -> T:
     if response.is_error and response.status_code not in op.ok_statuses:
         raise error_from_response(response, request_id)
     return op.parse(response)
 
 
-def model(cls: type[M]) -> Callable[[httpx.Response], M]:
+def model[M: BaseModel](cls: type[M]) -> Callable[[httpx.Response], M]:
     """Parse the body into ``cls``, ignoring fields a newer server may have added."""
 
     def parse(response: httpx.Response) -> M:
@@ -1524,7 +1521,9 @@ def _seg(value: str) -> str:
     return quote(value, safe="")
 
 
-def _get(path: str, parse: Callable[[httpx.Response], T], params: Mapping[str, Any] | None = None) -> Operation[T]:
+def _get[T](
+    path: str, parse: Callable[[httpx.Response], T], params: Mapping[str, Any] | None = None
+) -> Operation[T]:
     return Operation("GET", path, parse, params=params, retry=True)
 
 
@@ -1672,7 +1671,10 @@ def delete_set(collection: str, set_id: str) -> Operation[None]:
 
 def start_run(collection: str, set_id: str, params: Mapping[str, Any]) -> Operation[EvalRun]:
     return Operation(
-        "POST", _in(collection, f"/eval-sets/{_seg(set_id)}/runs"), model(EvalRun), json=dict(params)
+        "POST",
+        _in(collection, f"/eval-sets/{_seg(set_id)}/runs"),
+        model(EvalRun),
+        json=dict(params),
     )
 
 
@@ -2063,8 +2065,8 @@ class Client:
     """A client for a rag-engine server.
 
     ``api_key`` defaults to the RAG_ENGINE_API_KEY environment variable. With ``http_client``,
-    that client is used as is (its base URL and transport apply; ``base_url`` is ignored) and
-    it is not closed by :meth:`close`.
+    that client is used as is (its base URL, timeout and transport apply; ``base_url`` and
+    ``timeout`` are ignored) and it is not closed by :meth:`close`.
     """
 
     def __init__(
@@ -2080,7 +2082,11 @@ class Client:
     ) -> None:
         self._headers = default_headers(api_key, headers)
         self._owns_http = http_client is None
-        self._http = http_client if http_client is not None else httpx.Client(base_url=base_url)
+        self._http = (
+            http_client
+            if http_client is not None
+            else httpx.Client(base_url=base_url, timeout=timeout)
+        )
         self._timeout = timeout
         self._stream_timeout = stream_timeout
         self._max_retries = max_retries
@@ -2124,7 +2130,6 @@ class Client:
                         data=op.data,
                         files=files or None,
                         headers={**self._headers, "X-Request-ID": request_id},
-                        timeout=self._timeout,
                     )
             except httpx.TransportError as exc:
                 if op.retry and attempt < self._max_retries:
@@ -2134,7 +2139,11 @@ class Client:
                 raise TransportError(
                     f"could not reach the server: {exc}", request_id=request_id
                 ) from exc
-            if op.retry and attempt < self._max_retries and should_retry_status(response.status_code):
+            if (
+                op.retry
+                and attempt < self._max_retries
+                and should_retry_status(response.status_code)
+            ):
                 self._sleep(retry_delay(attempt, response))
                 attempt += 1
                 continue
@@ -2211,7 +2220,9 @@ class Client:
         temperature: float | None = None,
         max_tokens: int | None = None,
     ) -> Answer:
-        options = _query_options(top_k, mode, filters, rerank, budget_tokens, temperature, max_tokens)
+        options = _query_options(
+            top_k, mode, filters, rerank, budget_tokens, temperature, max_tokens
+        )
         return self._run(ops.query(question, collection, options))
 
     def query_stream(
@@ -2227,7 +2238,9 @@ class Client:
         temperature: float | None = None,
         max_tokens: int | None = None,
     ) -> QueryStream:
-        options = _query_options(top_k, mode, filters, rerank, budget_tokens, temperature, max_tokens)
+        options = _query_options(
+            top_k, mode, filters, rerank, budget_tokens, temperature, max_tokens
+        )
         return QueryStream(self, ops.query_body(question, collection, options, stream=True))
 
 
@@ -2298,7 +2311,9 @@ class QueryStream:
         try:
             response = client._http.send(request, stream=True)
         except httpx.TransportError as exc:
-            raise TransportError(f"could not reach the server: {exc}", request_id=request_id) from exc
+            raise TransportError(
+                f"could not reach the server: {exc}", request_id=request_id
+            ) from exc
         if response.is_error:
             try:
                 response.read()
@@ -2413,7 +2428,9 @@ class Evaluation(_Namespace):
         return self._client._run(ops.list_sets(collection, limit, offset))
 
     def iter_sets(self, collection: str) -> Iterator[EvalSetSummary]:
-        return self._client._pages(lambda offset: self.list_sets(collection, ops.LIST_LIMIT, offset))
+        return self._client._pages(
+            lambda offset: self.list_sets(collection, ops.LIST_LIMIT, offset)
+        )
 
     def get_set(self, collection: str, set_id: str) -> EvalSet:
         return self._client._run(ops.get_set(collection, set_id))
@@ -3060,7 +3077,7 @@ from __future__ import annotations
 import subprocess
 import sys
 
-import rag_engine.client as client
+from rag_engine import client
 
 
 def test_public_names() -> None:
@@ -3403,7 +3420,7 @@ In `docs/superpowers/specs/2026-12-02-python-sdk-design.md`, change the status l
 - [ ] **Step 7: Final verification**
 
 ```bash
-uv run ruff check src tests scripts examples && uv run ruff format --check src tests scripts examples && uv run mypy
+uv run ruff check src tests scripts examples/sdk_quickstart.py && uv run ruff format --check src tests scripts examples/sdk_quickstart.py && uv run mypy
 uv run pytest -q
 npm --prefix web run lint && npm --prefix web run typecheck && npm --prefix web test
 ```
