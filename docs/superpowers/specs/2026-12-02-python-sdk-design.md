@@ -188,7 +188,7 @@ answer = stream.answer                # the Answer, once the final event has arr
 
 - **Uploads.** `files` is a list whose entries are a `str` or `Path`, a `(name, bytes)` or
   `(name, file)` tuple, or an open binary file with a `name`. Paths are opened just before the
-  request and closed after it. Bare `bytes` raise `ValueError` because the server chooses the
+  request and closed after it. Bare `bytes` raise `TypeError` because the server chooses the
   parser by extension and derives the source key from the name. Upload limits stay on the
   server. `metadata` is a flat dictionary sent as JSON. `upload_set` takes one such file;
   its extension selects JSONL or CSV.

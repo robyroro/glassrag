@@ -991,7 +991,7 @@ def test_parts_from_paths_tuples_and_open_files(tmp_path: Path) -> None:
 
 
 def test_bytes_and_nameless_files_are_refused(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="pass \\(name, data\\)"), multipart([("files", b"x")]):
+    with pytest.raises(TypeError, match="pass \\(name, data\\)"), multipart([("files", b"x")]):
         pass
     with pytest.raises(ValueError, match="needs a name"), multipart([("files", io.BytesIO(b"x"))]):
         pass
@@ -1011,7 +1011,7 @@ def test_paths_opened_before_a_refusal_are_closed(
         return handle  # type: ignore[no-any-return]
 
     monkeypatch.setattr(Path, "open", spy)
-    with pytest.raises(ValueError), multipart([("files", path), ("files", b"raw")]):
+    with pytest.raises(TypeError), multipart([("files", path), ("files", b"raw")]):
         pass
     assert len(handles) == 1 and handles[0].closed
 
@@ -1087,8 +1087,9 @@ Part = tuple[str, tuple[str, bytes | BinaryIO, str]]
 
 
 def _part(field: str, file: FileInput, opened: list[BinaryIO]) -> Part:
+    content: bytes | BinaryIO
     if isinstance(file, bytes | bytearray):
-        raise ValueError("bytes need a file name: pass (name, data)")
+        raise TypeError("bytes need a file name: pass (name, data)")
     if isinstance(file, str | os.PathLike):
         path = Path(file)
         handle = path.open("rb")
