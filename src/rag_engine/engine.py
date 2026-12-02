@@ -21,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import TracebackType
-from typing import Any, Literal, Self
+from typing import Any, Self
 
 from rag_engine.chunking.builder import build_chunks, index_text
 from rag_engine.chunking.strategies import ChunkSizing, build_chunker
@@ -50,6 +50,7 @@ from rag_engine.core.models import (
     IngestionStatus,
     Metadata,
     MetadataFilter,
+    QueryEvent,
     RetrievalMode,
     RetrievalRequest,
     RetrievalResult,
@@ -110,14 +111,6 @@ class _Prepared:
     texts: list[str]
     status: IngestionStatus
     started: float
-
-
-@dataclass(frozen=True)
-class QueryEvent:
-    """A streaming event: ``retrieval``, ``context``, ``delta``, or the final ``answer``."""
-
-    type: Literal["retrieval", "context", "delta", "answer"]
-    data: Any
 
 
 def _ms(start: float) -> float:
