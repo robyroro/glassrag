@@ -26,9 +26,17 @@ All notable changes to this project are documented here. The format follows
   against the live collection as background jobs with retrieval metrics and optional answer
   metrics, an environment snapshot per run, per-question results, Cancel, recovery of runs
   interrupted by a restart, and comparison of two runs question by question.
+- Web console evaluation screens: upload sets (with missing documents and line-numbered problems),
+  start runs with retrieval and answer options, follow progress, cancel or run again, read metrics
+  by cut-off, latency, answer metrics, the snapshot and per-question results (weakest first, failed
+  questions, ranked documents, answers and citations), open a question in the Playground with the
+  run's parameters, and compare two runs (metric changes stated with a sign and a word, snapshot and
+  parameter changes, regressed, improved, unchanged and failed questions).
 
 ### Changed
 
+- The evaluation set list fetches each set's latest run in one query, and results in set order are
+  paged in SQL instead of being loaded in full for every page.
 - Benchmark per-query answer records also carry `answerable`, token counts and generation
   latency; answer scoring is shared with live evaluation. Aggregate results are unchanged.
 - Ingestion, streaming queries, document reads and deletes, and the embedding compatibility

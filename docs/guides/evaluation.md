@@ -167,3 +167,11 @@ the change, unchanged questions by their position in the set. Questions that a r
 did not reach are reported as `skipped`, and `partial` says which runs have aggregates over only
 part of the set. Runs with answers call the configured generation model once per question; with a
 paid API that costs money.
+
+In the console, **Evaluation** lists the collection's sets and uploads new ones. A set's page starts
+runs (Evaluate answers is disabled when no generation model is configured, and says when the model
+is a paid remote API), shows progress with Cancel, marks a run whose collection revision differs
+from the previous run, and compares two selected runs. A run's page shows the metrics by cut-off,
+latency, answer metrics, the snapshot and every question, weakest first; a question opens in the
+Playground with the run's parameters. A run on the server's default retrieval mode opens there as
+hybrid, because the Playground always names a mode.
