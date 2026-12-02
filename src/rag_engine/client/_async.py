@@ -62,8 +62,8 @@ class AsyncClient:
     """An asyncio client for a rag-engine server, with the same methods as Client.
 
     ``api_key`` defaults to the RAG_ENGINE_API_KEY environment variable. With ``http_client``,
-    that client is used as is (its base URL and transport apply; ``base_url`` is ignored) and
-    it is not closed by :meth:`aclose`.
+    that client is used as is (its base URL, timeout and transport apply; ``base_url`` and
+    ``timeout`` are ignored) and it is not closed by :meth:`aclose`.
     """
 
     def __init__(
@@ -80,7 +80,9 @@ class AsyncClient:
         self._headers = default_headers(api_key, headers)
         self._owns_http = http_client is None
         self._http = (
-            http_client if http_client is not None else httpx.AsyncClient(base_url=base_url)
+            http_client
+            if http_client is not None
+            else httpx.AsyncClient(base_url=base_url, timeout=timeout)
         )
         self._timeout = timeout
         self._stream_timeout = stream_timeout
@@ -125,7 +127,6 @@ class AsyncClient:
                         data=op.data,
                         files=files or None,
                         headers={**self._headers, "X-Request-ID": request_id},
-                        timeout=self._timeout,
                     )
             except httpx.TransportError as exc:
                 if op.retry and attempt < self._max_retries:
