@@ -19,6 +19,8 @@ from rag_engine import RAGEngine
 from rag_engine.api.app import create_app
 from rag_engine.api.security import hash_key
 from rag_engine.config import ApiSettings
+from rag_engine.core.errors import GenerationError
+from rag_engine.evaluation.live import LiveEvaluator
 
 DOCS = {
     "errors.md": b"# Errors\n\nECONNRESET means the peer reset the TCP connection.",
@@ -346,3 +348,59 @@ def test_result_pages_report_the_total_and_sets_their_latest_run(tmp_path: Path)
         assert failed["items"] == [] and failed["total"] == 0
         sets = client.get(f"{BASE}/eval-sets").json()["items"]
         assert sets[0]["latest_run"]["id"] == run["id"]
+
+
+def _json(value: Any) -> Any:
+    return json.loads(json.dumps(value))
+
+
+def test_typed_responses_keep_exactly_what_the_evaluator_produced(tmp_path: Path) -> None:
+    def respond(messages: Any) -> str:
+        if any("What does ETIMEDOUT mean?" in m.content for m in messages):
+            raise GenerationError("fake", "timeout", "the model timed out")
+        return "Reset [1]."
+
+    with serve(tmp_path, generator=FakeGenerator(respond)) as (client, rag):
+        set_id = seed(client)
+        first = start(client, set_id)
+        second = start(client, set_id, answers=True)
+        evaluator = LiveEvaluator(rag)
+
+        run = client.get(f"{BASE}/eval-runs/{second['id']}").json()
+        assert run == _json(evaluator.require_run("docs", second["id"]))
+        assert run["aggregates"]["answers"]["scored_answers"] == 0
+
+        page = client.get(f"{BASE}/eval-runs/{second['id']}/results").json()
+        assert page["items"] == _json(evaluator.results("docs", second["id"]))
+        ok, failed = page["items"]
+        assert "error" not in ok and "answer" in ok
+        assert failed["error"]["code"] == "generation_error" and "metrics" not in failed
+
+        detail = client.get(f"{BASE}/eval-sets/{set_id}").json()
+        latest = evaluator.list_runs("docs", set_id, 1, 0)[0]
+        assert detail == _json(evaluator.require_set("docs", set_id) | {"latest_run": latest})
+        sets = client.get(f"{BASE}/eval-sets").json()["items"]
+        assert sets == _json(evaluator.list_sets("docs", 100, 0))
+        runs = client.get(f"{BASE}/eval-sets/{set_id}/runs").json()["items"]
+        assert runs == _json(evaluator.list_runs("docs", set_id, 100, 0))
+
+        comparison = client.get(
+            f"{BASE}/eval-runs/compare?base={first['id']}&candidate={second['id']}"
+        ).json()
+        assert comparison == _json(evaluator.compare("docs", first["id"], second["id"], None))
+
+
+def test_openapi_describes_the_evaluation_payloads(tmp_path: Path) -> None:
+    with serve(tmp_path) as (client, _):
+        schemas = client.get("/openapi.json").json()["components"]["schemas"]
+    for name in ("EvalRun", "EvalAggregates", "EvalResult", "EvalComparison", "EvalSet"):
+        assert name in schemas, name
+    assert any(name.startswith("RunParams") for name in schemas)
+    assert schemas["EvalRun"]["properties"]["status"]["enum"] == [
+        "queued",
+        "running",
+        "completed",
+        "failed",
+        "cancelled",
+        "interrupted",
+    ]
