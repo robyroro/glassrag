@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vitest";
 import type { EvalRun, ModelInfo } from "../api/types";
@@ -133,5 +133,79 @@ describe("EvalSetPage", () => {
     const { container } = renderApp(PATH);
     await screen.findByRole("table", { name: "Runs" });
     await expectNoAxeViolations(container);
+  });
+
+  test("starts a run with the chosen parameters", async () => {
+    const { started } = api();
+    renderApp(PATH);
+    await userEvent.selectOptions(await screen.findByLabelText("Retrieval mode"), "sparse");
+    await userEvent.selectOptions(screen.getByLabelText("Rerank"), "off");
+    await userEvent.type(screen.getByLabelText("Candidates per retriever"), "50");
+    await userEvent.clear(screen.getByLabelText("Cut-offs (k)"));
+    await userEvent.type(screen.getByLabelText("Cut-offs (k)"), "3, 1");
+    fireEvent.change(screen.getByLabelText("Metadata filters (JSON)"), {
+      target: { value: '{"team": "net"}' },
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Run evaluation" }));
+    expect(started).toEqual([
+      { k_values: [1, 3], answers: false, mode: "sparse", rerank: false, candidate_k: 50, filters: { team: "net" } },
+    ]);
+  });
+
+  test("evaluates answers with their options", async () => {
+    const { started } = api();
+    renderApp(PATH);
+    // The checkbox stays disabled until /models answers.
+    expect(await screen.findByText(/ollama:qwen2\.5:3b/)).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText("Evaluate answers"));
+    await userEvent.type(screen.getByLabelText("Chunks for the answer"), "4");
+    await userEvent.type(screen.getByLabelText("Temperature"), "0.2");
+    await userEvent.click(screen.getByRole("button", { name: "Run evaluation" }));
+    expect(started).toEqual([{ k_values: [1, 5, 10], answers: true, top_k: 4, temperature: 0.2 }]);
+  });
+
+  test("answers are unavailable without a generation model", async () => {
+    api({ models: { ...MODELS, generation: null } });
+    renderApp(PATH);
+    const box = await screen.findByLabelText("Evaluate answers");
+    await screen.findByText("Unavailable: the server has no generation model configured.");
+    expect(box).toBeDisabled();
+  });
+
+  test("a remote generation model is said to cost money", async () => {
+    api({ models: { ...MODELS, generation: { provider: "openai", model: "gpt-x", remote: true } } });
+    renderApp(PATH);
+    expect(await screen.findByText(/a remote API, so a run costs money/)).toBeInTheDocument();
+  });
+
+  test("checks the cut-offs before starting", async () => {
+    const { started } = api();
+    renderApp(PATH);
+    await userEvent.clear(await screen.findByLabelText("Cut-offs (k)"));
+    await userEvent.type(screen.getByLabelText("Cut-offs (k)"), "0, 5");
+    await userEvent.click(screen.getByRole("button", { name: "Run evaluation" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Each k must be a whole number from 1 to 100.");
+    expect(started).toEqual([]);
+  });
+
+  test("says when another run is in progress", async () => {
+    api({
+      start: () =>
+        jsonResponse(
+          {
+            error: {
+              code: "evaluation_busy",
+              message: "an evaluation run is already in progress",
+              request_id: "r3",
+            },
+          },
+          409,
+        ),
+    });
+    renderApp(PATH);
+    await userEvent.click(await screen.findByRole("button", { name: "Run evaluation" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Another evaluation is running on this server.",
+    );
   });
 });

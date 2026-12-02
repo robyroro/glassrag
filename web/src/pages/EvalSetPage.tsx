@@ -5,6 +5,7 @@ import { Skeleton } from "../components/Skeleton";
 import "../evaluation/evaluation.css";
 import { NeedCollection } from "../evaluation/NeedCollection";
 import { QuestionsSection } from "../evaluation/QuestionsSection";
+import { RunForm } from "../evaluation/RunForm";
 import { RunsTable } from "../evaluation/RunsTable";
 import { useCollectionParam } from "../hooks/useCollectionParam";
 import { evalLink, plural } from "../lib/evaluation";
@@ -44,6 +45,7 @@ function SetView({ collection, setId }: { collection: string; setId: string }) {
         </span>
       </div>
       {data.description && <p>{data.description}</p>}
+      <RunForm collection={collection} setId={setId} />
       <RunsTable collection={collection} setId={setId} />
       <QuestionsSection items={data.items} />
     </>
