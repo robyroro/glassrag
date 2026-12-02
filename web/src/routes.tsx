@@ -3,6 +3,7 @@ import { AppShell } from "./components/AppShell";
 import { CollectionPage } from "./pages/CollectionPage";
 import { CollectionsPage } from "./pages/CollectionsPage";
 import { DocumentPage } from "./pages/DocumentPage";
+import { EvalComparePage } from "./pages/EvalComparePage";
 import { EvalRunPage } from "./pages/EvalRunPage";
 import { EvalSetPage } from "./pages/EvalSetPage";
 import { EvaluationSetsPage } from "./pages/EvaluationSetsPage";
@@ -24,6 +25,7 @@ export const routes: RouteObject[] = [
       { path: "evaluation", element: <EvaluationSetsPage /> },
       { path: "evaluation/sets/:setId", element: <EvalSetPage /> },
       { path: "evaluation/runs/:runId", element: <EvalRunPage /> },
+      { path: "evaluation/compare", element: <EvalComparePage /> },
       { path: "ingestion", element: <IngestionPage /> },
       { path: "system", element: <SystemPage /> },
       { path: "*", element: <NotFoundPage /> },
