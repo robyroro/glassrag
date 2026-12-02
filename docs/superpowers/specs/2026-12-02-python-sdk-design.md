@@ -57,16 +57,17 @@ Delivery is one plan and one pull request.
 | `client/_sync.py` | `Client`, its namespaces and `QueryStream`; each method runs one operation through an `httpx.Client` |
 | `client/_async.py` | the same for `AsyncClient` over `httpx.AsyncClient` |
 | `client/_sse.py` | an incremental SSE parser fed with text chunks, shared by both clients |
+| `client/_stream.py` | turns server events into `QueryEvent`s and `StreamError`s, keeping what has arrived; shared by both clients |
 | `client/_uploads.py` | turns paths, `(name, bytes)`, `(name, file)` and open files into multipart parts, and closes what it opened |
 | `client/_transport.py` | request IDs, headers, the retry policy and error mapping, shared by both clients |
-| `client/errors.py` | `ApiError`, `TransportError`, `StreamError`, `WaitTimeoutError` |
+| `client/errors.py` | `ClientError` (base), `ApiError`, `TransportError`, `StreamError`, `WaitTimeoutError` |
 | `client/models.py` | API-only models: `Page[T]`, `ResultPage`, `IngestionJob`, `Health`, `Readiness`, `ModelInfo`, `DeletedDocument` |
-| `evaluation/models.py` (new) | `EvalItem`, `EvalSet`, `EvalSetSummary`, `EvalSetCreated`, `MissingDocument`, `EvalRunParams`, `EvalSnapshot`, `EvalAggregates`, `EvalAnswerSummary`, `LatencySummary`, `EvalRun`, `EvalResult` (with `RankedDocument`, `EvalAnswerRecord`, `EvalCitation`, `EvalError`), `MetricChange`, `FieldChange`, `ComparedQuestion`, `ErroredQuestion`, `EvalComparison` |
+| `evaluation/models.py` (new) | `EvalItem`, `EvalSet`, `EvalSetSummary`, `EvalSetCreated`, `MissingDocument`, `RunParams` (moved from `live.py`), `EvalSnapshot`, `EvalAggregates`, `EvalAnswerSummary`, `LatencySummary`, `EvalRun`, `EvalResult` (with `RankedDocument`, `EvalAnswerRecord`, `EvalCitation`, `EvalError`), `MetricChange`, `FieldChange`, `ComparedQuestion`, `ErroredQuestion`, `EvalComparison` |
 | `api/schemas.py`, `api/evaluation.py` | use the evaluation models as response models; responses do not change |
 | `core/models.py` | `QueryEvent` moves here from `engine.py`, which re-exports it |
 
-`EvalItem` and `RunParams` already exist (`evaluation/sets.py`, `evaluation/live.py`); the new
-module imports or re-homes them rather than defining them twice, and the evaluator keeps
+`EvalItem` and `RunParams` already exist (`evaluation/sets.py`, `evaluation/live.py`); they move
+to the new module (their old modules import them back, so existing imports keep working), and the evaluator keeps
 producing plain dictionaries that the response models validate. A result is a model with
 optional fields (`error` set, or the retrieval fields set), because a discriminated union on
 the presence of a key is not expressible in OpenAPI without a tag the stored results lack.
