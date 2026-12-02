@@ -12,17 +12,15 @@ from fastapi.responses import Response
 
 from rag_engine.api.schemas import (
     ErrorResponse,
-    EvalComparison,
     EvalResultPage,
-    EvalRun,
     EvalRunPage,
-    EvalSetCreated,
     EvalSetDetail,
     EvalSetPage,
 )
 from rag_engine.api.security import Principal
 from rag_engine.core.errors import PayloadTooLargeError
-from rag_engine.evaluation.live import LiveEvaluator, RunParams
+from rag_engine.evaluation.live import LiveEvaluator
+from rag_engine.evaluation.models import EvalComparison, EvalRun, EvalSetCreated, RunParams
 from rag_engine.evaluation.sets import parse_eval_set
 
 _BASE = "/api/v1/collections/{name}"
@@ -48,6 +46,7 @@ def add_evaluation_routes(
     @app.post(
         f"{_BASE}/eval-sets",
         response_model=EvalSetCreated,
+        response_model_exclude_unset=True,
         status_code=201,
         tags=["evaluation"],
         responses={409: {"model": ErrorResponse}, 413: {"model": ErrorResponse}},
@@ -72,7 +71,12 @@ def add_evaluation_routes(
         # One store query per relevant key: also off the event loop.
         return await run_in_threadpool(evaluator.create_set, name, set_name, description, items)
 
-    @app.get(f"{_BASE}/eval-sets", response_model=EvalSetPage, tags=["evaluation"])
+    @app.get(
+        f"{_BASE}/eval-sets",
+        response_model=EvalSetPage,
+        response_model_exclude_unset=True,
+        tags=["evaluation"],
+    )
     def list_eval_sets(
         name: str, who: Caller, limit: Limit = 100, offset: Offset = 0
     ) -> dict[str, Any]:
@@ -80,7 +84,12 @@ def add_evaluation_routes(
         who.require(name)
         return _page(evaluator.list_sets(name, limit, offset), limit, offset)
 
-    @app.get(f"{_BASE}/eval-sets/{{set_id}}", response_model=EvalSetDetail, tags=["evaluation"])
+    @app.get(
+        f"{_BASE}/eval-sets/{{set_id}}",
+        response_model=EvalSetDetail,
+        response_model_exclude_unset=True,
+        tags=["evaluation"],
+    )
     def get_eval_set(name: str, set_id: str, who: Caller) -> dict[str, Any]:
         who.require(name)
         eval_set = evaluator.require_set(name, set_id)
@@ -102,6 +111,7 @@ def add_evaluation_routes(
     @app.post(
         f"{_BASE}/eval-sets/{{set_id}}/runs",
         response_model=EvalRun,
+        response_model_exclude_unset=True,
         status_code=202,
         tags=["evaluation"],
         responses={409: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
@@ -119,7 +129,12 @@ def add_evaluation_routes(
         background.add_task(evaluator.execute, run["id"])
         return run
 
-    @app.get(f"{_BASE}/eval-sets/{{set_id}}/runs", response_model=EvalRunPage, tags=["evaluation"])
+    @app.get(
+        f"{_BASE}/eval-sets/{{set_id}}/runs",
+        response_model=EvalRunPage,
+        response_model_exclude_unset=True,
+        tags=["evaluation"],
+    )
     def list_eval_runs(
         name: str, set_id: str, who: Caller, limit: Limit = 100, offset: Offset = 0
     ) -> dict[str, Any]:
@@ -127,7 +142,12 @@ def add_evaluation_routes(
         return _page(evaluator.list_runs(name, set_id, limit, offset), limit, offset)
 
     # Registered before /eval-runs/{run_id} so that "compare" is not read as a run ID.
-    @app.get(f"{_BASE}/eval-runs/compare", response_model=EvalComparison, tags=["evaluation"])
+    @app.get(
+        f"{_BASE}/eval-runs/compare",
+        response_model=EvalComparison,
+        response_model_exclude_unset=True,
+        tags=["evaluation"],
+    )
     def compare_eval_runs(
         name: str,
         who: Caller,
@@ -139,7 +159,12 @@ def add_evaluation_routes(
         who.require(name)
         return evaluator.compare(name, base, candidate, metric)
 
-    @app.get(f"{_BASE}/eval-runs/{{run_id}}", response_model=EvalRun, tags=["evaluation"])
+    @app.get(
+        f"{_BASE}/eval-runs/{{run_id}}",
+        response_model=EvalRun,
+        response_model_exclude_unset=True,
+        tags=["evaluation"],
+    )
     def get_eval_run(name: str, run_id: str, who: Caller) -> dict[str, Any]:
         who.require(name)
         return evaluator.require_run(name, run_id)
@@ -147,6 +172,7 @@ def add_evaluation_routes(
     @app.get(
         f"{_BASE}/eval-runs/{{run_id}}/results",
         response_model=EvalResultPage,
+        response_model_exclude_unset=True,
         tags=["evaluation"],
     )
     def list_eval_results(
@@ -180,6 +206,7 @@ def add_evaluation_routes(
     @app.post(
         f"{_BASE}/eval-runs/{{run_id}}/cancel",
         response_model=EvalRun,
+        response_model_exclude_unset=True,
         status_code=202,
         tags=["evaluation"],
         responses={409: {"model": ErrorResponse}},

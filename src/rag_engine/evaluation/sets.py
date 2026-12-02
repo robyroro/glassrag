@@ -15,9 +15,8 @@ from collections import Counter
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
-
 from rag_engine.core.errors import EvalSetRejectedError
+from rag_engine.evaluation.models import EvalItem
 
 MAX_ID_LENGTH = 128
 MAX_QUESTION_LENGTH = 4000
@@ -32,16 +31,6 @@ _RELEVANT_SHAPE = (
 _ID_SHAPE = f"id must be a non-empty string of at most {MAX_ID_LENGTH} characters"
 _GRADE_DIGITS = re.compile(r"[0-9]+")
 _GRADE_LOOKALIKE = re.compile(r"[+-]?\d+(\.\d*)?")
-
-
-class EvalItem(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    id: str
-    question: str
-    relevant: dict[str, int] = Field(default_factory=dict)
-    answers: list[str] = Field(default_factory=list)
-    answerable: bool = True
 
 
 class Problems:

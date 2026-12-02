@@ -12,8 +12,6 @@ import threading
 import uuid
 from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-
 from rag_engine import __version__
 from rag_engine.core.errors import (
     ConfigurationError,
@@ -25,8 +23,6 @@ from rag_engine.core.errors import (
 )
 from rag_engine.core.models import (
     GenerationOptions,
-    MetadataFilter,
-    RetrievalMode,
     RetrievalResult,
     utc_now,
 )
@@ -39,7 +35,8 @@ from rag_engine.evaluation.compare import (
     question_value,
 )
 from rag_engine.evaluation.metrics import retrieval_metrics
-from rag_engine.evaluation.sets import EvalItem, relevant_keys
+from rag_engine.evaluation.models import EvalItem, RunParams
+from rag_engine.evaluation.sets import relevant_keys
 
 if TYPE_CHECKING:
     from rag_engine.engine import RAGEngine
@@ -48,39 +45,6 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 ACTIVE = ("queued", "running")
 MAX_RETRIEVAL_DEPTH = 200  # RetrievalRequest.top_k is at most 200
-
-
-class RunParams(BaseModel):
-    """One run's configuration. ``None`` leaves an option to the server's settings."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    mode: RetrievalMode | None = None
-    rerank: bool | None = None
-    candidate_k: int | None = Field(default=None, ge=1, le=1000)
-    filters: MetadataFilter | None = None
-    k_values: list[int] = Field(default_factory=lambda: [1, 5, 10], min_length=1, max_length=6)
-    answers: bool = False
-    top_k: int | None = Field(default=None, ge=1, le=200)
-    budget_tokens: int | None = Field(default=None, ge=64, le=200_000)
-    temperature: float | None = Field(default=None, ge=0.0, le=2.0)
-    max_tokens: int | None = Field(default=None, ge=1, le=32768)
-
-    @field_validator("k_values")
-    @classmethod
-    def _distinct_k(cls, value: list[int]) -> list[int]:
-        if any(k < 1 or k > 100 for k in value) or len(set(value)) != len(value):
-            raise ValueError("k_values must be distinct integers from 1 to 100")
-        return sorted(value)
-
-    @model_validator(mode="after")
-    def _generation_options_need_answers(self) -> RunParams:
-        options = (self.top_k, self.budget_tokens, self.temperature, self.max_tokens)
-        if not self.answers and any(option is not None for option in options):
-            raise ValueError(
-                "top_k, budget_tokens, temperature and max_tokens apply only when answers is true"
-            )
-        return self
 
 
 def _sort_key(result: dict[str, Any], metric: str) -> tuple[int, float, int]:

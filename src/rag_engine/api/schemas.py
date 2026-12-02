@@ -6,7 +6,7 @@ requests, pagination and API-only resources.
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -17,6 +17,12 @@ from rag_engine.core.models import (
     IngestionItemResult,
     MetadataFilter,
     RetrievalMode,
+)
+from rag_engine.evaluation.models import (
+    EvalResult,
+    EvalRun,
+    EvalSet,
+    EvalSetSummary,
 )
 
 
@@ -112,44 +118,7 @@ class ModelInfo(BaseModel):
     generation: dict[str, Any] | None
 
 
-class EvalRun(BaseModel):
-    id: str
-    set_id: str
-    collection: str
-    status: Literal["queued", "running", "completed", "failed", "cancelled", "interrupted"]
-    params: dict[str, Any]
-    snapshot: dict[str, Any] | None
-    total: int
-    processed: int
-    errors: int
-    aggregates: dict[str, Any] | None
-    error: dict[str, Any] | None
-    created_at: str
-    started_at: str | None
-    finished_at: str | None
-
-
-class EvalSetSummary(BaseModel):
-    id: str
-    collection: str
-    name: str
-    description: str | None
-    item_count: int
-    created_at: str
-    latest_run: EvalRun | None = None
-
-
-class EvalSetDetail(EvalSetSummary):
-    items: list[dict[str, Any]]
-
-
-class MissingDocument(BaseModel):
-    source_key: str
-    item_ids: list[str]
-
-
-class EvalSetCreated(EvalSetSummary):
-    missing_documents: list[MissingDocument]
+EvalSetDetail = EvalSet  # the name the routes use
 
 
 class EvalSetPage(BaseModel):
@@ -167,22 +136,8 @@ class EvalRunPage(BaseModel):
 
 
 class EvalResultPage(BaseModel):
-    items: list[dict[str, Any]]
+    items: list[EvalResult]
     limit: int
     offset: int
     next_offset: int | None
     total: int
-
-
-class EvalComparison(BaseModel):
-    base: str
-    candidate: str
-    set_id: str
-    metric: str
-    metrics: list[dict[str, Any]]
-    snapshot_changes: list[dict[str, Any]]
-    parameter_changes: list[dict[str, Any]]
-    questions: dict[str, list[dict[str, Any]]]
-    unscored: int
-    skipped: int
-    partial: dict[str, bool]

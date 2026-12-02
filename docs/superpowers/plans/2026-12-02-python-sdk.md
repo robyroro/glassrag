@@ -161,7 +161,7 @@ def _json(value: Any) -> Any:
 
 def test_typed_responses_keep_exactly_what_the_evaluator_produced(tmp_path: Path) -> None:
     def respond(messages: Any) -> str:
-        if any("ETIMEDOUT" in m.content for m in messages):
+        if any("What does ETIMEDOUT mean?" in m.content for m in messages):
             raise GenerationError("fake", "timeout", "the model timed out")
         return "Reset [1]."
 
@@ -495,7 +495,7 @@ class EvalResultPage(BaseModel):
     total: int
 ```
 
-Place the import with the module's other imports (it is listed here for completeness). Keep `EvalComparison`, `EvalRun` and `EvalSetCreated` importable from `schemas.py`, since `api/evaluation.py` imports them from there.
+Place the import with the module's other imports; ruff removes the names `schemas.py` does not use itself. `api/evaluation.py` imports `EvalComparison`, `EvalRun` and `EvalSetCreated` from `rag_engine.evaluation.models` instead of `schemas.py`, and `live.py` imports `EvalItem` from `models.py` too (mypy rejects re-exported names).
 
 In `src/rag_engine/api/evaluation.py`:
 
