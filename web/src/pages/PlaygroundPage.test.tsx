@@ -25,6 +25,20 @@ async function ask(question = QUESTION) {
 }
 
 describe("PlaygroundPage", () => {
+  test("starts from a linked query without running it", async () => {
+    const { requests } = api();
+    renderApp(
+      "/playground?collection=handbook&question=What+does+ECONNRESET+mean%3F&kind=retrieval&mode=sparse&top_k=10&rerank=false&candidate_k=30",
+    );
+    expect(await screen.findByLabelText("Question")).toHaveValue("What does ECONNRESET mean?");
+    expect(screen.getByLabelText("Retrieval", { exact: true })).toBeChecked();
+    expect(screen.getByLabelText("Retrieval mode")).toHaveValue("sparse");
+    expect(screen.getByLabelText("Results")).toHaveValue(10);
+    expect(screen.getByLabelText("Rerank")).toHaveValue("off");
+    expect(screen.getByLabelText("Candidates per retriever")).toHaveValue(30);
+    expect(requests.filter((r) => r.method === "POST")).toEqual([]);
+  });
+
   test("asks for a collection first", async () => {
     api();
     renderApp("/playground");

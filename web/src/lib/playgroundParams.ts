@@ -94,3 +94,68 @@ export function parseFilters(text: string): { filters: MetadataFilter | null; er
   }
   return { filters: value as Record<string, FilterValue>, error: null };
 }
+
+const MODES: readonly RetrievalModeValue[] = ["hybrid", "dense", "sparse"];
+
+function boundedNumber(text: string | null, min: number, max: number, integer = true): number | null {
+  if (text === null || text.trim() === "") {
+    return null;
+  }
+  const value = Number(text);
+  if (!Number.isFinite(value) || value < min || value > max || (integer && !Number.isInteger(value))) {
+    return null;
+  }
+  return value;
+}
+
+/**
+ * Initial query bar values from a link, such as an evaluation result's "Open in Playground".
+ * Null when the link has no question. Invalid values fall back to the defaults; nothing runs.
+ */
+export function paramsFromSearch(search: URLSearchParams, collection: string): PlaygroundParams | null {
+  const question = search.get("question")?.trim();
+  if (!question) {
+    return null;
+  }
+  const kind: QueryKind = search.get("kind") === "retrieval" ? "retrieval" : "answer";
+  const mode = search.get("mode") as RetrievalModeValue | null;
+  const rerank = search.get("rerank");
+  return {
+    kind,
+    question,
+    collection,
+    mode: mode !== null && MODES.includes(mode) ? mode : "hybrid",
+    topK: boundedNumber(search.get("top_k"), 1, 200),
+    rerank: rerank === "true" ? true : rerank === "false" ? false : null,
+    candidateK: kind === "retrieval" ? boundedNumber(search.get("candidate_k"), 1, 1000) : null,
+    budgetTokens: kind === "answer" ? boundedNumber(search.get("budget_tokens"), 64, 200000) : null,
+    temperature: kind === "answer" ? boundedNumber(search.get("temperature"), 0, 2, false) : null,
+    filters: parseFilters(search.get("filters") ?? "").filters,
+  };
+}
+
+/** The `?…` part of a Playground link that opens with `p` in the query bar. */
+export function playgroundSearch(p: PlaygroundParams): string {
+  const search = new URLSearchParams({
+    collection: p.collection,
+    question: p.question,
+    kind: p.kind,
+    mode: p.mode,
+  });
+  const optional: Array<[string, number | boolean | null]> = [
+    ["top_k", p.topK],
+    ["rerank", p.rerank],
+    ["candidate_k", p.candidateK],
+    ["budget_tokens", p.budgetTokens],
+    ["temperature", p.temperature],
+  ];
+  for (const [key, value] of optional) {
+    if (value !== null) {
+      search.set(key, String(value));
+    }
+  }
+  if (p.filters) {
+    search.set("filters", JSON.stringify(p.filters));
+  }
+  return `?${search.toString()}`;
+}
