@@ -762,21 +762,19 @@ Create `src/rag_engine/client/models.py`:
 
 from __future__ import annotations
 
-from typing import Generic, Literal, TypeVar
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
 from rag_engine.core.models import IngestionItemResult
 from rag_engine.evaluation.models import EvalResult
 
-T = TypeVar("T")
-
 
 class _ApiModel(BaseModel):
     model_config = ConfigDict(frozen=True)
 
 
-class Page(_ApiModel, Generic[T]):
+class Page[T](_ApiModel):
     """One page of a list; ``next_offset`` is None on the last page."""
 
     items: list[T]
@@ -883,7 +881,7 @@ def should_retry_status(status: int) -> bool:
 
 def backoff(attempt: int) -> float:
     """0.5 s, 1 s, 2 s, ... capped at 8 s."""
-    return min(0.5 * 2**attempt, 8.0)
+    return min(0.5 * 2.0**attempt, 8.0)
 
 
 def retry_delay(attempt: int, response: httpx.Response | None) -> float:
@@ -899,7 +897,7 @@ def retry_delay(attempt: int, response: httpx.Response | None) -> float:
 
 
 def response_request_id(response: httpx.Response, sent: str) -> str:
-    return response.headers.get("X-Request-ID", sent)
+    return str(response.headers.get("X-Request-ID") or sent)
 
 
 def error_from_response(response: httpx.Response, sent_request_id: str) -> ApiError:
