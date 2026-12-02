@@ -33,7 +33,10 @@ in_api sh -c 'test "$(id -u)" != 0 && test -w /data && test -w /models' ||
   fail "the API must run as non-root with writable /data and /models"
 
 step "Qdrant does not report telemetry"
-docker compose logs qdrant | grep -q "Telemetry reporting disabled" ||
+# Output is captured before grep: `producer | grep -q` under pipefail fails at random, because
+# grep exits at the first match and the producer then dies of SIGPIPE.
+qdrant_logs=$(docker compose logs qdrant)
+grep -q "Telemetry reporting disabled" <<<"$qdrant_logs" ||
   fail "Qdrant telemetry is not disabled"
 
 step "health and readiness"
@@ -44,8 +47,10 @@ ready=$(curl -s "$API/health/ready")
 step "web console is served"
 BASE="${API%/api/v1}"
 expect_status 200 "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/ui/")" "web console"
-curl -s "$BASE/ui/" | grep -q '<div id="root">' || fail "/ui/ is not the built console page"
-curl -sI "$BASE/ui/" | grep -qi "content-security-policy" || fail "/ui/ has no CSP header"
+page=$(curl -s "$BASE/ui/")
+grep -q '<div id="root">' <<<"$page" || fail "/ui/ is not the built console page"
+headers=$(curl -sI "$BASE/ui/")
+grep -qi "content-security-policy" <<<"$headers" || fail "/ui/ has no CSP header"
 
 step "create collection $COLLECTION"
 trap 'curl -s -o /dev/null -X DELETE "$API/collections/$COLLECTION" || true' EXIT
