@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 import type { ApiError } from "../api/errors";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorNotice } from "../components/ErrorNotice";
 import { useCollectionParam } from "../hooks/useCollectionParam";
 import { addToHistory, clearHistory, readHistory } from "../lib/history";
-import { defaultParams, type PlaygroundParams } from "../lib/playgroundParams";
+import { defaultParams, paramsFromSearch, type PlaygroundParams } from "../lib/playgroundParams";
 import { AnswerPane } from "../playground/AnswerPane";
 import { EvidencePane } from "../playground/EvidencePane";
 import "../playground/playground.css";
@@ -32,6 +33,7 @@ function RunError({ error, onRetrieval }: { error: ApiError; onRetrieval: () => 
 
 export function PlaygroundPage() {
   const [collection] = useCollectionParam();
+  const [searchParams] = useSearchParams();
   const { state, run, stop, select } = usePlayground();
   const [history, setHistory] = useState(readHistory);
   const [draft, setDraft] = useState<{ params: PlaygroundParams; version: number } | null>(null);
@@ -77,7 +79,10 @@ export function PlaygroundPage() {
     start(params);
   }
 
-  const initial = draft && draft.params.collection === collection ? draft.params : defaultParams(collection);
+  // A link such as an evaluation result's "Open in Playground" fills the query bar; nothing runs.
+  const linked = paramsFromSearch(searchParams, collection);
+  const initial =
+    draft && draft.params.collection === collection ? draft.params : (linked ?? defaultParams(collection));
   const showError = state.error && (state.status === "error" || state.status === "incomplete");
 
   return (
@@ -89,7 +94,7 @@ export function PlaygroundPage() {
         </span>
       </div>
       <QueryBar
-        key={`${collection}-${draft?.version ?? 0}`}
+        key={`${collection}-${draft?.version ?? 0}-${linked?.question ?? ""}`}
         initial={initial}
         running={state.status === "running"}
         onRun={start}
