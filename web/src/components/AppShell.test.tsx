@@ -38,7 +38,7 @@ describe("AppShell", () => {
     mockFetch(() => jsonResponse(COLLECTIONS));
     const { router } = renderApp("/");
     const nav = screen.getByRole("navigation", { name: "Main" });
-    for (const name of ["Collections", "Playground", "Ingestion", "System"]) {
+    for (const name of ["Collections", "Playground", "Evaluation", "Ingestion", "System"]) {
       expect(within(nav).getByRole("link", { name })).toBeInTheDocument();
     }
     await waitFor(() => expect(router.state.location.pathname).toBe("/collections"));

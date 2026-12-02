@@ -3,6 +3,7 @@ import { AppShell } from "./components/AppShell";
 import { CollectionPage } from "./pages/CollectionPage";
 import { CollectionsPage } from "./pages/CollectionsPage";
 import { DocumentPage } from "./pages/DocumentPage";
+import { EvaluationSetsPage } from "./pages/EvaluationSetsPage";
 import { IngestionPage } from "./pages/IngestionPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { PlaygroundPage } from "./pages/PlaygroundPage";
@@ -18,6 +19,7 @@ export const routes: RouteObject[] = [
       { path: "collections/:name", element: <CollectionPage /> },
       { path: "collections/:name/documents/:id", element: <DocumentPage /> },
       { path: "playground", element: <PlaygroundPage /> },
+      { path: "evaluation", element: <EvaluationSetsPage /> },
       { path: "ingestion", element: <IngestionPage /> },
       { path: "system", element: <SystemPage /> },
       { path: "*", element: <NotFoundPage /> },
