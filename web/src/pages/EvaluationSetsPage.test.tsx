@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import type { EvalSetSummary } from "../api/types";
 import { expectNoAxeViolations } from "../test/axe";
 import { evalRun, SET_SUMMARY } from "../test/evalFixtures";
-import { jsonResponse, mockApi } from "../test/fetch";
+import { jsonResponse, mockApi, type RecordedRequest } from "../test/fetch";
 import { HANDBOOK, page } from "../test/fixtures";
 import { renderApp } from "../test/render";
 
@@ -21,6 +21,39 @@ function api(lists: EvalSetSummary[][] = [[SET_SUMMARY]], remove = () => new Res
     ],
     ["DELETE", /^\/collections\/handbook\/eval-sets\/set-1$/, remove],
   ]);
+}
+
+const CREATED = {
+  ...SET_SUMMARY,
+  latest_run: null,
+  missing_documents: [{ source_key: "gone.md", item_ids: ["timeout"] }],
+};
+
+function uploadApi(answer: (request: RecordedRequest) => Response) {
+  const uploads: FormData[] = [];
+  const handle = mockApi([
+    ["GET", /^\/collections\?/, () => jsonResponse(page([HANDBOOK], null, 500))],
+    ["GET", /^\/collections\/handbook\/eval-sets\?/, () => jsonResponse(page([], null, 500))],
+    [
+      "POST",
+      /^\/collections\/handbook\/eval-sets$/,
+      (request) => {
+        uploads.push(request.body as FormData);
+        return answer(request);
+      },
+    ],
+  ]);
+  return { ...handle, uploads };
+}
+
+async function fillUpload(name = "smoke") {
+  await userEvent.type(await screen.findByLabelText("Name"), name);
+  await userEvent.type(screen.getByLabelText("Description (optional)"), "Three questions");
+  await userEvent.upload(
+    screen.getByLabelText("File"),
+    new File(['{"question": "x"}\n'], "smoke.jsonl", { type: "application/jsonl" }),
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Upload set" }));
 }
 
 describe("EvaluationSetsPage", () => {
@@ -101,5 +134,81 @@ describe("EvaluationSetsPage", () => {
     const { container } = renderApp(PATH);
     await screen.findByRole("table", { name: "Evaluation sets" });
     await expectNoAxeViolations(container);
+  });
+
+  test("uploads a set and lists documents missing from the collection", async () => {
+    const { uploads } = uploadApi(() => jsonResponse(CREATED, 201));
+    renderApp(PATH);
+    await fillUpload();
+    const status = await screen.findByRole("status", { name: "" });
+    expect(status).toHaveTextContent("Uploaded smoke with 3 questions.");
+    expect(status).toHaveTextContent("1 judged document is not in the collection.");
+    expect(within(status).getByRole("list", { name: "Documents missing from the collection" })).toHaveTextContent(
+      "gone.md, cited by timeout",
+    );
+    expect(within(status).getByRole("link", { name: "smoke" })).toHaveAttribute(
+      "href",
+      "/evaluation/sets/set-1?collection=handbook",
+    );
+    expect(uploads[0]?.get("name")).toBe("smoke");
+    expect(uploads[0]?.get("description")).toBe("Three questions");
+    expect((uploads[0]?.get("file") as File).name).toBe("smoke.jsonl");
+    expect(screen.getByLabelText("Name")).toHaveValue("");
+  });
+
+  test("lists every problem in a rejected file with its line", async () => {
+    uploadApi(() =>
+      jsonResponse(
+        {
+          error: {
+            code: "eval_set_rejected",
+            message: "the evaluation set has 2 problems",
+            request_id: "r1",
+            details: [
+              { line: 3, message: "question must not be blank" },
+              { line: null, message: "the set has no answerable questions" },
+            ],
+          },
+        },
+        422,
+      ),
+    );
+    renderApp(PATH);
+    await fillUpload();
+    const list = await screen.findByRole("list", { name: "Problems in the file" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("Line 3: question must not be blank");
+    expect(items[1]).toHaveTextContent("File: the set has no answerable questions");
+  });
+
+  test("a name already in use shows the server's message", async () => {
+    uploadApi(() =>
+      jsonResponse(
+        {
+          error: {
+            code: "conflict",
+            message: "An evaluation set named 'smoke' already exists.",
+            request_id: "r2",
+          },
+        },
+        409,
+      ),
+    );
+    renderApp(PATH);
+    await fillUpload();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "An evaluation set named 'smoke' already exists.",
+    );
+  });
+
+  test("asks for a name and a file before uploading", async () => {
+    const { uploads } = uploadApi(() => jsonResponse(CREATED, 201));
+    renderApp(PATH);
+    await userEvent.click(await screen.findByRole("button", { name: "Upload set" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a name for the set.");
+    await userEvent.type(screen.getByLabelText("Name"), "smoke");
+    await userEvent.click(screen.getByRole("button", { name: "Upload set" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Choose a JSONL or CSV file.");
+    expect(uploads).toEqual([]);
   });
 });

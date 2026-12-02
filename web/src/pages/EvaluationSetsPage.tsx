@@ -10,6 +10,7 @@ import { StatusBadge } from "../components/StatusBadge";
 import "../evaluation/evaluation.css";
 import { NeedCollection } from "../evaluation/NeedCollection";
 import { SetExamples } from "../evaluation/SetExamples";
+import { UploadSetForm } from "../evaluation/UploadSetForm";
 import { useCollectionParam } from "../hooks/useCollectionParam";
 import {
   evalLink,
@@ -138,6 +139,7 @@ export function EvaluationSetsPage() {
           in <span className="mono">{collection}</span>
         </span>
       </div>
+      <UploadSetForm collection={collection} />
       <SetList collection={collection} />
     </>
   );
