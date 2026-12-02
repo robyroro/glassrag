@@ -7,6 +7,7 @@ import {
   AGGREGATES,
   ANSWER_AGGREGATES,
   ANSWER_PARAMS,
+  ANSWER_RESULT,
   evalRun,
   RESULTS,
   resultPage,
@@ -120,6 +121,93 @@ describe("EvalRunPage", () => {
     api();
     const { container } = renderApp(PATH);
     await screen.findByRole("table", { name: "Retrieval metrics by cut-off" });
+    await expectNoAxeViolations(container);
+  });
+
+  test("lists questions weakest first, with failed questions last", async () => {
+    const { requests } = api();
+    renderApp(PATH);
+    const table = await screen.findByRole("table", { name: "Per-question results" });
+    const rows = within(table).getAllByRole("row");
+    expect(rows[1]).toHaveTextContent("What does ETIMEDOUT mean?");
+    expect(rows[1]).toHaveTextContent("0.387");
+    expect(rows[1]).toHaveTextContent("0.500");
+    expect(rows[2]).toHaveTextContent("What does ECONNRESET mean?");
+    expect(rows[3]).toHaveTextContent("Failed");
+    expect(rows[3]).toHaveTextContent("retrieval_error");
+    expect(screen.getByText("Weakest first by nDCG@10; failed questions last.")).toBeInTheDocument();
+    const url = requests.find((r) => r.url.includes("/results?"))?.url ?? "";
+    expect(url).toContain("sort=ndcg%4010");
+    expect(url).toContain("limit=50");
+  });
+
+  test("a question's details show its documents and open the Playground", async () => {
+    api();
+    renderApp(PATH);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Details for What does ETIMEDOUT mean?" }),
+    );
+    const ranked = within(screen.getByRole("list", { name: "Ranked documents" })).getAllByRole("listitem");
+    expect(ranked[0]).toHaveTextContent("Errors");
+    expect(ranked[0]).not.toHaveTextContent("Relevant");
+    expect(ranked[1]).toHaveTextContent("Timeouts");
+    expect(ranked[1]).toHaveTextContent("Relevant");
+    expect(screen.getByText(/Missing from the collection, still counted as relevant: gone\.md/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open in Playground" })).toHaveAttribute(
+      "href",
+      "/playground?collection=handbook&question=What+does+ETIMEDOUT+mean%3F&kind=retrieval&mode=hybrid&top_k=10",
+    );
+  });
+
+  test("filters to failed questions", async () => {
+    const { requests } = api();
+    renderApp(PATH);
+    await userEvent.click(await screen.findByLabelText("Only failed questions (1)"));
+    await screen.findByRole("table", { name: "Per-question results" });
+    expect(requests.some((r) => r.url.includes("filter=errors"))).toBe(true);
+  });
+
+  test("answer runs show each answer with its citations", async () => {
+    api(
+      [evalRun({ params: ANSWER_PARAMS, errors: 0, aggregates: { ...AGGREGATES, errors: 0, answers: ANSWER_AGGREGATES } })],
+      resultPage([ANSWER_RESULT]),
+    );
+    renderApp(PATH);
+    const table = await screen.findByRole("table", { name: "Per-question results" });
+    expect(within(table).getAllByRole("row")[1]).toHaveTextContent("Answered");
+    await userEvent.click(within(table).getByRole("button", { name: "Details for What does ECONNRESET mean?" }));
+    expect(screen.getByText("The peer reset the connection [1].")).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Citations" })).getByRole("listitem")).toHaveTextContent(
+      "[1] errors.md · support 0.90",
+    );
+    expect(screen.getByText("Reference answers: the peer reset the connection")).toBeInTheDocument();
+  });
+
+  test("results wait for the run to end", async () => {
+    const { requests } = api([evalRun({ status: "running", processed: 1, aggregates: null }), evalRun()]);
+    renderApp(PATH);
+    expect(await screen.findByText("Per-question results appear when the run ends.")).toBeInTheDocument();
+    expect(requests.some((r) => r.url.includes("/results?"))).toBe(false);
+    expect(
+      await screen.findByRole("table", { name: "Per-question results" }, { timeout: 4000 }),
+    ).toBeInTheDocument();
+  });
+
+  test("pages through many results", async () => {
+    const { requests } = api([evalRun()], resultPage(RESULTS, 120, 50));
+    renderApp(PATH);
+    expect(await screen.findByText("Showing 1–3 of 120")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await screen.findByText("Showing 51–53 of 120");
+    expect(requests.some((r) => r.url.includes("offset=50"))).toBe(true);
+  });
+
+  test("has no accessibility violations with a question expanded", async () => {
+    api();
+    const { container } = renderApp(PATH);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Details for What does ETIMEDOUT mean?" }),
+    );
     await expectNoAxeViolations(container);
   });
 });

@@ -4291,12 +4291,12 @@ function ResultRow({
           <button
             type="button"
             className="ghost"
+            aria-label={`Details for ${question}`}
             aria-expanded={open}
             aria-controls={open ? detailId : undefined}
             onClick={() => setOpen((value) => !value)}
           >
-            {open ? "Hide" : "Details"}
-            <span className="visually-hidden"> for {question}</span>
+            Details
           </button>
         </td>
       </tr>
