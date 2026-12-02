@@ -331,3 +331,8 @@ export function playgroundParamsFor(
     filters: params.filters,
   };
 }
+
+/** Runs that ended without covering the set as asked can be started again with their parameters. */
+export function canRunAgain(status: EvalRunStatus): boolean {
+  return status === "failed" || status === "cancelled" || status === "interrupted";
+}
