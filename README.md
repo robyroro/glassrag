@@ -165,7 +165,8 @@ authentication model are in [docs/api/rest.md](docs/api/rest.md).
 `rag-engine serve` also serves a web console at <http://127.0.0.1:8000/ui/> when it is built into
 the package (release wheels and the Docker image include it). It manages collections and documents,
 uploads files, and has a playground that streams answers, links each citation to the highlighted
-passage and shows the retrieval trace. It uses the same API keys as the REST API.
+passage and shows the retrieval trace. Its evaluation screens store question sets on a collection,
+run them, show metrics per question and compare two runs. It uses the same API keys as the REST API.
 
 The server refuses to listen on a non-loopback address unless API keys are configured or that is
 explicitly overridden.

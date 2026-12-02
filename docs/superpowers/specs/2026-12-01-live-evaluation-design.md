@@ -1,7 +1,7 @@
 # Live evaluation design (v0.2.0)
 
-Date: 2026-12-01. Status: approved design; backend implemented (plan 1, branch
-`evaluation-backend`); console not implemented (plan 2).
+Date: 2026-12-01. Status: approved design; backend implemented (plan 1); console implemented
+(plan 2, branch `evaluation-console`).
 
 ## Purpose
 
