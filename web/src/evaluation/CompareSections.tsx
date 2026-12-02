@@ -1,5 +1,6 @@
 import type { ComparedQuestion, ErroredQuestion, EvalComparison, EvalError } from "../api/types";
 import {
+  compareMetricNames,
   direction,
   DIRECTION_TEXT,
   fieldLabel,
@@ -56,7 +57,9 @@ function MetricChanges({ c }: { c: EvalComparison }) {
             </tr>
           </thead>
           <tbody>
-            {c.metrics.map((m) => {
+            {[...c.metrics]
+              .sort((a, b) => compareMetricNames(a.name, b.name))
+              .map((m) => {
               const latency = isLatencyMetric(m.name);
               const dir = direction(m.difference, m.higher_is_better, latency);
               const show = (value: number) => (latency ? formatMs(value) : formatScore(value));

@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import type { EvalRun, EvalRunParams } from "../api/types";
 import {
   canRunAgain,
+  compareMetricNames,
   compareOrder,
   direction,
   evalLink,
@@ -153,6 +154,30 @@ describe("metrics", () => {
     expect(formatDelta(-0.1934)).toBe("−0.193");
     expect(formatDelta(0)).toBe("0.000");
     expect(formatDelta(-2.1, true)).toBe("−2.1 ms");
+    expect(formatDelta(-0.04, true)).toBe("−0.04 ms"); // sub-millisecond changes keep a digit
+  });
+
+  test("metrics sort by name in display order, then by k, answers and latency last", () => {
+    const names = [
+      "retrieval_latency_p50_ms",
+      "hit_rate@5",
+      "contains_answer",
+      "ndcg@10",
+      "hit_rate@10",
+      "ndcg@5",
+      "token_f1",
+      "recall@1",
+    ];
+    expect([...names].sort(compareMetricNames)).toEqual([
+      "ndcg@5",
+      "ndcg@10",
+      "recall@1",
+      "hit_rate@5",
+      "hit_rate@10",
+      "contains_answer",
+      "token_f1",
+      "retrieval_latency_p50_ms",
+    ]);
   });
 
   test("shared question metrics", () => {

@@ -105,6 +105,26 @@ export function metricLabel(name: string): string {
   return OTHER_LABELS[name] ?? name;
 }
 
+function metricRank(name: string): [number, number, number] {
+  const match = /^([a-z_]+)@(\d+)$/.exec(name);
+  const retrieval = RETRIEVAL_METRICS.indexOf(match?.[1] as (typeof RETRIEVAL_METRICS)[number]);
+  if (match && retrieval >= 0) {
+    return [0, retrieval, Number(match[2])];
+  }
+  const answer = ANSWER_METRICS.indexOf(name as (typeof ANSWER_METRICS)[number]);
+  return answer >= 0 ? [1, answer, 0] : [2, 0, 0];
+}
+
+/**
+ * Display order for metric names: retrieval metrics as in the tables, each by k, then answer
+ * metrics, then latency and anything else. The server sorts names alphabetically, which puts
+ * `@10` before `@5`.
+ */
+export function compareMetricNames(a: string, b: string): number {
+  const [x, y] = [metricRank(a), metricRank(b)];
+  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || a.localeCompare(b);
+}
+
 export function isLatencyMetric(name: string): boolean {
   return name.endsWith("_ms");
 }
@@ -135,7 +155,11 @@ export const DIRECTION_TEXT: Record<Direction, string> = {
 export function formatDelta(difference: number, latency = false): string {
   const sign = difference > 0 ? "+" : difference < 0 ? "−" : "";
   const size = Math.abs(difference);
-  return `${sign}${latency ? formatMs(size) : size.toFixed(3)}`;
+  if (!latency) {
+    return `${sign}${size.toFixed(3)}`;
+  }
+  // formatMs keeps one decimal, which would show a sub-millisecond change as "0.0 ms".
+  return `${sign}${size < 1 ? `${size.toFixed(2)} ms` : formatMs(size)}`;
 }
 
 export function maxK(params: EvalRunParams): number {
