@@ -160,14 +160,21 @@ def add_evaluation_routes(
     ) -> dict[str, Any]:
         """Per-question results; ``sort`` by a metric puts the weakest first and errors last."""
         who.require(name)
-        results = evaluator.results(name, run_id, sort=sort, errors_only=filter_ == "errors")
+        items, total = evaluator.results_page(
+            name,
+            run_id,
+            limit=limit,
+            offset=offset,
+            sort=sort,
+            errors_only=filter_ == "errors",
+        )
         end = offset + limit
         return {
-            "items": results[offset:end],
+            "items": items,
             "limit": limit,
             "offset": offset,
-            "next_offset": end if end < len(results) else None,
-            "total": len(results),
+            "next_offset": end if end < total else None,
+            "total": total,
         }
 
     @app.post(
