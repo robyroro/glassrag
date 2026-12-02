@@ -8,6 +8,7 @@ than mutating shared state.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Literal
@@ -388,3 +389,11 @@ class Answer(_Frozen):
     retrieval: RetrievalResult
     context: AssembledContext
     generation: GenerationResult | None = None
+
+
+@dataclass(frozen=True)
+class QueryEvent:
+    """A streaming event: ``retrieval``, ``context``, ``delta``, or the final ``answer``."""
+
+    type: Literal["retrieval", "context", "delta", "answer"]
+    data: Any

@@ -19,11 +19,12 @@ if TYPE_CHECKING:
         Citation,
         Document,
         DocumentChunk,
+        QueryEvent,
         RetrievalMode,
         RetrievalRequest,
         RetrievalResult,
     )
-    from rag_engine.engine import IngestionSource, QueryEvent, RAGEngine
+    from rag_engine.engine import IngestionSource, RAGEngine
 
 __version__ = "0.1.0"
 
@@ -40,7 +41,7 @@ _EXPORTS = {
     "RetrievalRequest": "rag_engine.core.models",
     "RetrievalResult": "rag_engine.core.models",
     "IngestionSource": "rag_engine.engine",
-    "QueryEvent": "rag_engine.engine",
+    "QueryEvent": "rag_engine.core.models",
     "RAGEngine": "rag_engine.engine",
 }
 
