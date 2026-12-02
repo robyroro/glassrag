@@ -1,0 +1,129 @@
+/* Evaluation screens. Tokens only; a change always carries a sign and a word, not colour alone. */
+
+.muted {
+  color: var(--text-muted);
+}
+
+.notice-warning {
+  border-color: var(--warning);
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 28rem);
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.form-grid .form-wide {
+  grid-column: 1 / -1;
+}
+
+.form-grid textarea {
+  min-height: 48px;
+  font-family: var(--font-mono);
+}
+
+.form-grid fieldset {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 12rem);
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  padding: var(--space-3);
+}
+
+.form-grid legend {
+  color: var(--text-secondary);
+}
+
+.check-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.set-examples pre {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  padding: var(--space-3);
+  overflow-x: auto;
+  font-size: var(--text-xs);
+}
+
+.problem-list,
+.missing-list {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-6);
+}
+
+.run-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.run-progress progress {
+  width: 8rem;
+}
+
+.table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+}
+
+.metric-table {
+  width: auto;
+  min-width: 24rem;
+}
+
+.result-detail {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+}
+
+.result-detail h3 {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-md);
+}
+
+.ranked-list {
+  margin: 0;
+  padding-left: var(--space-6);
+}
+
+.ranked-list li {
+  margin-bottom: var(--space-1);
+}
+
+.answer-text {
+  max-width: 70ch;
+  line-height: 1.6;
+}
+
+.delta-better {
+  color: var(--success);
+}
+
+.delta-worse {
+  color: var(--danger);
+}
+
+.delta-unchanged {
+  color: var(--text-secondary);
+}
+
+.collapsible summary {
+  cursor: pointer;
+  margin: var(--space-3) 0;
+}

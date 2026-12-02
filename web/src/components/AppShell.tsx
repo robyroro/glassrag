@@ -10,6 +10,7 @@ import { ThemeToggle } from "./ThemeToggle";
 const NAV = [
   { to: "/collections", label: "Collections" },
   { to: "/playground", label: "Playground" },
+  { to: "/evaluation", label: "Evaluation" },
   { to: "/ingestion", label: "Ingestion" },
   { to: "/system", label: "System" },
 ];
