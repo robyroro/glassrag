@@ -3178,7 +3178,7 @@ headers=None, http_client=None)`
 - `timeout` applies to each request; `stream_timeout` is the longest wait between two events of
   a streamed answer (no limit by default, since a slow model can pause).
 - `http_client` takes an `httpx.Client` you configured (proxies, certificates, a test
-  transport). Its own base URL applies and the client does not close it.
+  transport). Its own base URL and timeout apply, and the client does not close it.
 
 Close the client with `close()` or use it as a context manager.
 

@@ -128,7 +128,7 @@ compares the two clients' namespaces, method names and parameters.
 Options left as `None` are not sent, so the server's configuration applies. `api_key` defaults
 to the `RAG_ENGINE_API_KEY` environment variable and is sent as `Authorization: Bearer`. An
 injected `http_client` (any `httpx.Client` or `httpx.AsyncClient`, including FastAPI's
-`TestClient`) is used as is and never closed by the SDK; otherwise the client owns its
+`TestClient`) is used as is, with its own base URL and timeout, and never closed by the SDK; otherwise the client owns its
 connection pool and closes it in `close()` / `aclose()` or on leaving `with` / `async with`.
 
 ### Parsing
