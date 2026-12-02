@@ -648,7 +648,7 @@ describe("metrics", () => {
     expect(direction(-2, false)).toBe("better");
     expect(direction(0.0004, true)).toBe("unchanged");
     expect(direction(0, false)).toBe("unchanged");
-    expect(direction(0.0004, false, true)).toBe("better");
+    expect(direction(0.0004, false, true)).toBe("worse");
   });
 
   test("changes carry a sign", () => {

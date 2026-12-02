@@ -232,3 +232,235 @@ export interface Answer {
   context: AssembledContext;
   generation: GenerationResult | null;
 }
+
+export type EvalRunStatus =
+  | "queued"
+  | "running"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "interrupted";
+
+export interface EvalRunParams {
+  mode: RetrievalModeValue | null;
+  rerank: boolean | null;
+  candidate_k: number | null;
+  filters: MetadataFilter | null;
+  k_values: number[];
+  answers: boolean;
+  top_k: number | null;
+  budget_tokens: number | null;
+  temperature: number | null;
+  max_tokens: number | null;
+}
+
+export interface EvalSnapshot {
+  collection_revision: number;
+  documents: number;
+  chunks: number;
+  embedding: { provider: string; model: string };
+  reranker: string | null;
+  generation: { provider: string; model: string } | null;
+  rag_engine: string;
+}
+
+export interface LatencySummary {
+  mean_ms?: number;
+  p50_ms?: number;
+  p95_ms?: number;
+  max_ms?: number;
+}
+
+export interface EvalAnswerSummary {
+  answers: number;
+  answerable: number;
+  unanswerable: number;
+  scored_answers: number;
+  exact_match: number | null;
+  token_f1: number | null;
+  contains_answer: number | null;
+  contains_answer_when_answered: number | null;
+  citation_validity: number | null;
+  mean_citation_lexical_support: number | null;
+  low_support_citation_rate: number | null;
+  unsupported_rate: number | null;
+  false_abstention_rate: number | null;
+  correct_abstention_rate: number | null;
+  mean_context_tokens: number | null;
+  prompt_tokens: number;
+  completion_tokens: number;
+  generation_latency: LatencySummary;
+}
+
+export interface EvalAggregates {
+  questions: number;
+  judged: number;
+  errors: number;
+  partial: boolean;
+  retrieval: Record<string, number>;
+  latency: Record<string, LatencySummary>;
+  answers?: EvalAnswerSummary;
+}
+
+export interface EvalError {
+  code: string;
+  message: string;
+}
+
+export interface EvalRun {
+  id: string;
+  set_id: string;
+  collection: string;
+  status: EvalRunStatus;
+  params: EvalRunParams;
+  snapshot: EvalSnapshot | null;
+  total: number;
+  processed: number;
+  errors: number;
+  aggregates: EvalAggregates | null;
+  error: EvalError | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export type EvalRunPage = Page<EvalRun>;
+
+export interface EvalItem {
+  id: string;
+  question: string;
+  relevant: Record<string, number>;
+  answers: string[];
+  answerable: boolean;
+}
+
+export interface EvalSetSummary {
+  id: string;
+  collection: string;
+  name: string;
+  description: string | null;
+  item_count: number;
+  created_at: string;
+  latest_run: EvalRun | null;
+}
+
+export type EvalSetPage = Page<EvalSetSummary>;
+
+export interface EvalSetDetail extends EvalSetSummary {
+  items: EvalItem[];
+}
+
+export interface MissingDocument {
+  source_key: string;
+  item_ids: string[];
+}
+
+export interface EvalSetCreated extends EvalSetSummary {
+  missing_documents: MissingDocument[];
+}
+
+export interface RankedDocument {
+  source_key: string;
+  document_id: string;
+  title: string;
+  score: number;
+  score_kind: string;
+}
+
+export interface EvalCitation {
+  marker: number;
+  source_key: string | null;
+  chunk_id: string;
+  lexical_support: number | null;
+}
+
+export interface EvalAnswerRecord {
+  status: AnswerStatus;
+  text: string;
+  answerable: boolean;
+  valid_citations: number;
+  invalid_citations: number;
+  context_tokens: number;
+  citation_lexical_support: number[];
+  prompt_tokens: number;
+  completion_tokens: number;
+  generation_latency_ms: number | null;
+  exact_match?: number;
+  token_f1?: number;
+  contains_answer?: number;
+  citations: EvalCitation[];
+}
+
+export interface EvalResultOk {
+  position: number;
+  item_id: string;
+  ranked_documents: RankedDocument[];
+  metrics: Record<string, number> | null;
+  first_relevant_rank: number | null;
+  retrieval_latency_ms: number;
+  stage_latency_ms: Record<string, number>;
+  missing_documents: string[];
+  answer?: EvalAnswerRecord;
+}
+
+export interface EvalResultError {
+  position: number;
+  item_id: string;
+  error: EvalError;
+}
+
+export type EvalResult = EvalResultOk | EvalResultError;
+
+export interface EvalResultPage extends Page<EvalResult> {
+  total: number;
+}
+
+export interface MetricChange {
+  name: string;
+  base: number;
+  candidate: number;
+  difference: number;
+  higher_is_better: boolean;
+}
+
+export interface FieldChange {
+  field: string;
+  base: unknown;
+  candidate: unknown;
+}
+
+export interface ComparedQuestion {
+  position: number;
+  item_id: string;
+  question: string;
+  base: number;
+  candidate: number;
+  difference: number;
+}
+
+export interface ErroredQuestion {
+  position: number;
+  item_id: string;
+  question: string;
+  base_error: EvalError | null;
+  candidate_error: EvalError | null;
+}
+
+export interface EvalComparison {
+  base: string;
+  candidate: string;
+  set_id: string;
+  metric: string;
+  metrics: MetricChange[];
+  snapshot_changes: FieldChange[];
+  parameter_changes: FieldChange[];
+  questions: {
+    regressed: ComparedQuestion[];
+    improved: ComparedQuestion[];
+    unchanged: ComparedQuestion[];
+    errors: ErroredQuestion[];
+  };
+  unscored: number;
+  skipped: number;
+  partial: { base: boolean; candidate: boolean };
+}
