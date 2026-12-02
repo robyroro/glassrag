@@ -4,6 +4,7 @@ import { ErrorNotice } from "../components/ErrorNotice";
 import { Skeleton } from "../components/Skeleton";
 import "../evaluation/evaluation.css";
 import { NeedCollection } from "../evaluation/NeedCollection";
+import { ResultsSection } from "../evaluation/ResultsSection";
 import { RunMetrics, RunSetup, RunStatus } from "../evaluation/RunSummary";
 import { useCollectionParam } from "../hooks/useCollectionParam";
 import { evalLink } from "../lib/evaluation";
@@ -53,6 +54,7 @@ function RunView({ collection, runId }: { collection: string; runId: string }) {
       <RunStatus collection={collection} run={data} />
       {data.aggregates && <RunMetrics run={data} aggregates={data.aggregates} />}
       <RunSetup run={data} />
+      <ResultsSection collection={collection} run={data} items={set.data?.items ?? []} />
     </>
   );
 }
