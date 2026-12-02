@@ -32,6 +32,10 @@ All notable changes to this project are documented here. The format follows
   questions, ranked documents, answers and citations), open a question in the Playground with the
   run's parameters, and compare two runs (metric changes stated with a sign and a word, snapshot and
   parameter changes, regressed, improved, unchanged and failed questions).
+- Python client `rag_engine.client`: `Client` and `AsyncClient` for every API endpoint, with
+  streamed answers as `QueryEvent`s, uploads from paths or bytes, waiting for ingestion jobs and
+  evaluation runs, iteration over every page, typed errors with request IDs, and retries of
+  reads on connection errors, 429 and 502–504. Results use the engine's own models.
 
 ### Changed
 
@@ -42,6 +46,10 @@ All notable changes to this project are documented here. The format follows
 - Ingestion, streaming queries, document reads and deletes, and the embedding compatibility
   check confirm that a collection exists without counting its documents and chunks. At 99,000
   chunks a lookup took 4.05 ms with counts and 0.006 ms without.
+- Evaluation responses are described by typed models in the OpenAPI schema (runs, aggregates,
+  per-question results, comparisons); the JSON is unchanged. `QueryEvent` moved to
+  `rag_engine.core.models` (still importable from `rag_engine` and `rag_engine.engine`).
+- The minimum pydantic version is 2.12.
 
 ## [0.1.0] - 2026-12-01
 
