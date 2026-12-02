@@ -6,7 +6,7 @@ requests, pagination and API-only resources.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -116,7 +116,7 @@ class EvalRun(BaseModel):
     id: str
     set_id: str
     collection: str
-    status: str
+    status: Literal["queued", "running", "completed", "failed", "cancelled", "interrupted"]
     params: dict[str, Any]
     snapshot: dict[str, Any] | None
     total: int

@@ -327,3 +327,22 @@ def test_evaluation_routes_respect_collection_scope(tmp_path: Path, route: str) 
             )
             assert elsewhere.status_code == 404, elsewhere.text
             assert elsewhere.json()["error"]["code"] == "not_found"
+
+
+def test_result_pages_report_the_total_and_sets_their_latest_run(tmp_path: Path) -> None:
+    with serve(tmp_path) as (client, _):
+        set_id = seed(client)
+        run = start(client, set_id)
+        url = f"{BASE}/eval-runs/{run['id']}/results"
+        first = client.get(f"{url}?limit=1").json()
+        assert [r["item_id"] for r in first["items"]] == ["reset"]
+        assert first["total"] == 2 and first["next_offset"] == 1
+        last = client.get(f"{url}?limit=1&offset=1").json()
+        assert [r["item_id"] for r in last["items"]] == ["timeout"]
+        assert last["next_offset"] is None
+        by_metric = client.get(f"{url}?limit=1&sort=ndcg@1").json()
+        assert by_metric["total"] == 2 and by_metric["next_offset"] == 1
+        failed = client.get(f"{url}?filter=errors").json()
+        assert failed["items"] == [] and failed["total"] == 0
+        sets = client.get(f"{BASE}/eval-sets").json()["items"]
+        assert sets[0]["latest_run"]["id"] == run["id"]

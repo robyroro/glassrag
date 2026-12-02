@@ -243,3 +243,27 @@ def test_upgrade_from_schema_v2_keeps_data(tmp_path: Path) -> None:
         assert store.get_eval_set("docs", "s1") is not None
     finally:
         store.close()
+
+
+def test_latest_run_of_each_set_in_one_query(store: SQLiteStore) -> None:
+    for n in range(2):
+        store.create_eval_set(eval_set(f"s{n}", f"set{n}"))
+    for run_id in ("r0", "r1"):  # equal timestamps: the later insert is the newer run
+        store.create_eval_run(run(run_id, "s0"))
+        store.finish_eval_run(run_id, "completed", {}, None, NOW)
+    latest = store.latest_eval_runs(["s0", "s1"])
+    assert list(latest) == ["s0"] and latest["s0"]["id"] == "r1"
+    assert latest["s0"]["status"] == "completed" and "newest" not in latest["s0"]
+    assert store.latest_eval_runs([]) == {}
+
+
+def test_results_are_paged_in_set_order(store: SQLiteStore) -> None:
+    store.create_eval_set(eval_set())
+    store.create_eval_run(run())
+    store.start_eval_run("r1", {}, NOW)
+    for position in range(3):
+        store.add_eval_result("r1", position, f"q{position}", {"position": position}, errors=0)
+    assert [r["position"] for r in store.list_eval_results("r1", 2, 1)] == [1, 2]
+    assert [r["position"] for r in store.list_eval_results("r1", None, 1)] == [1, 2]
+    assert [r["position"] for r in store.list_eval_results("r1")] == [0, 1, 2]
+    assert store.count_eval_results("r1") == 3 and store.count_eval_results("none") == 0

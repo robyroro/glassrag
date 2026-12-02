@@ -142,9 +142,9 @@ class LiveEvaluator:
     def list_sets(self, collection: str, limit: int, offset: int) -> list[dict[str, Any]]:
         self.engine.require_collection(collection)
         sets = self._store.list_eval_sets(collection, limit, offset)
+        latest = self._store.latest_eval_runs([eval_set["id"] for eval_set in sets])
         for eval_set in sets:
-            latest = self._store.list_eval_runs(eval_set["id"], 1, 0)
-            eval_set["latest_run"] = latest[0] if latest else None
+            eval_set["latest_run"] = latest.get(eval_set["id"])
         return sets
 
     def delete_set(self, collection: str, set_id: str) -> None:
@@ -225,6 +225,28 @@ class LiveEvaluator:
         if sort != "position":
             results.sort(key=lambda r: _sort_key(r, sort))
         return results
+
+    def results_page(
+        self,
+        collection: str,
+        run_id: str,
+        *,
+        limit: int,
+        offset: int,
+        sort: str = "position",
+        errors_only: bool = False,
+    ) -> tuple[list[dict[str, Any]], int]:
+        """One page of results and the number of results that match.
+
+        Position order without a filter is paged in SQL; sorting by a metric or keeping only
+        errors needs every result, so those go through :meth:`results`.
+        """
+        if sort == "position" and not errors_only:
+            self.require_run(collection, run_id)
+            page = self._store.list_eval_results(run_id, limit, offset)
+            return page, self._store.count_eval_results(run_id)
+        results = self.results(collection, run_id, sort=sort, errors_only=errors_only)
+        return results[offset : offset + limit], len(results)
 
     def compare(
         self, collection: str, base_id: str, candidate_id: str, metric: str | None

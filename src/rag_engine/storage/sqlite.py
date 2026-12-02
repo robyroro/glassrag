@@ -711,6 +711,19 @@ class SQLiteStore:
         )
         return [self._eval_run(row) for row in rows]
 
+    def latest_eval_runs(self, set_ids: Sequence[str]) -> dict[str, dict[str, Any]]:
+        """The newest run of each set that has one, keyed by set ID, in one query."""
+        if not set_ids:
+            return {}
+        marks = ", ".join("?" for _ in set_ids)
+        sql = (
+            "SELECT * FROM (SELECT eval_runs.*, ROW_NUMBER() OVER ("  # noqa: S608 - placeholders
+            "PARTITION BY set_id ORDER BY created_at DESC, rowid DESC) AS newest "
+            f"FROM eval_runs WHERE set_id IN ({marks})) WHERE newest = 1"
+        )
+        rows = self._query(sql, tuple(set_ids))
+        return {row["set_id"]: self._eval_run(row) for row in rows}
+
     def start_eval_run(self, run_id: str, snapshot: Mapping[str, Any], started_at: str) -> bool:
         """Mark a queued run running; False if it is gone or no longer queued."""
         with self._transaction() as conn:
@@ -768,11 +781,19 @@ class SQLiteStore:
             ).rowcount
         return updated > 0
 
-    def list_eval_results(self, run_id: str) -> list[dict[str, Any]]:
+    def list_eval_results(
+        self, run_id: str, limit: int | None = None, offset: int = 0
+    ) -> list[dict[str, Any]]:
+        """Results in set order; ``limit=None`` returns every result from ``offset`` on."""
         rows = self._query(
-            "SELECT result FROM eval_results WHERE run_id = ? ORDER BY position", (run_id,)
+            "SELECT result FROM eval_results WHERE run_id = ? ORDER BY position LIMIT ? OFFSET ?",
+            (run_id, -1 if limit is None else limit, offset),
         )
         return [json.loads(row[0]) for row in rows]
+
+    def count_eval_results(self, run_id: str) -> int:
+        rows = self._query("SELECT COUNT(*) FROM eval_results WHERE run_id = ?", (run_id,))
+        return int(rows[0][0])
 
     def unfinished_eval_runs(self) -> list[str]:
         rows = self._query(
