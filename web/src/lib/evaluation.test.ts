@@ -2,6 +2,7 @@
 import { describe, expect, test } from "vitest";
 import type { EvalRun, EvalRunParams } from "../api/types";
 import {
+  canRunAgain,
   compareOrder,
   direction,
   evalLink,
@@ -90,6 +91,13 @@ describe("statuses", () => {
       "Interrupted after 0 of 3 questions",
     );
     expect(runStatusText(run({ status: "queued", processed: 0 }))).toBe("Queued");
+  });
+
+  test("runs that ended early can run again", () => {
+    expect(canRunAgain("interrupted")).toBe(true);
+    expect(canRunAgain("failed")).toBe(true);
+    expect(canRunAgain("completed")).toBe(false);
+    expect(canRunAgain("running")).toBe(false);
   });
 
   test("plural", () => {
