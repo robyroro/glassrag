@@ -1,7 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isFinal } from "../lib/ingestion";
 import { apiJson } from "./client";
+import type { MetadataPatch } from "../lib/metadataValues";
 import type {
+  BulkDeleteReport,
   ChunkList,
   CollectionInfo,
   CollectionPage,
@@ -9,6 +11,7 @@ import type {
   DocumentInfo,
   DocumentPage,
   IngestionJob,
+  MetadataUpdateReport,
   MetricsSnapshot,
   ModelInfo,
   Readiness,
@@ -20,7 +23,8 @@ export const DOCUMENTS_PAGE_SIZE = 50;
 export const keys = {
   collections: ["collections"] as const,
   collection: (name: string) => ["collections", name] as const,
-  documents: (name: string, offset: number) => ["collections", name, "documents", offset] as const,
+  documents: (name: string, offset: number, q = "") =>
+    ["collections", name, "documents", offset, q] as const,
   document: (name: string, id: string) => ["collections", name, "document", id] as const,
   chunks: (name: string, id: string) => ["collections", name, "document", id, "chunks"] as const,
   job: (id: string) => ["ingestion", id] as const,
@@ -43,12 +47,13 @@ export function useCollection(name: string) {
   });
 }
 
-export function useDocuments(name: string, offset: number) {
+export function useDocuments(name: string, offset: number, q = "") {
+  const search = q ? `&q=${enc(q)}` : "";
   return useQuery({
-    queryKey: keys.documents(name, offset),
+    queryKey: keys.documents(name, offset, q),
     queryFn: () =>
       apiJson<DocumentPage>(
-        `/collections/${enc(name)}/documents?limit=${DOCUMENTS_PAGE_SIZE}&offset=${offset}`,
+        `/collections/${enc(name)}/documents?limit=${DOCUMENTS_PAGE_SIZE}&offset=${offset}${search}`,
       ),
     placeholderData: keepPreviousData,
   });
@@ -108,6 +113,57 @@ export function useDeleteDocument(name: string) {
         queryKey: keys.collection(name),
         predicate: (query) => !gone.every((part, i) => query.queryKey[i] === part),
       });
+    },
+  });
+}
+
+function jsonBody(method: string, body: unknown): RequestInit {
+  return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}
+
+/** Set and remove metadata keys of one document; refreshes the collection's queries. */
+export function usePatchDocument(name: string, id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: MetadataPatch) =>
+      apiJson<DocumentInfo>(
+        `/collections/${enc(name)}/documents/${enc(id)}`,
+        jsonBody("PATCH", patch),
+      ),
+    onSuccess: (document) => {
+      client.setQueryData(keys.document(name, id), document);
+      return client.invalidateQueries({ queryKey: keys.collection(name) });
+    },
+  });
+}
+
+/** Apply one metadata patch to several documents. */
+export function usePatchDocuments(name: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ ids, patch }: { ids: string[]; patch: MetadataPatch }) =>
+      apiJson<MetadataUpdateReport>(
+        `/collections/${enc(name)}/documents`,
+        jsonBody("PATCH", { document_ids: ids, ...patch }),
+      ),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.collection(name) }),
+  });
+}
+
+/** Delete several documents; their own cached queries are dropped. */
+export function useDeleteDocuments(name: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) =>
+      apiJson<BulkDeleteReport>(
+        `/collections/${enc(name)}/documents/delete`,
+        jsonBody("POST", { document_ids: ids }),
+      ),
+    onSuccess: (report) => {
+      for (const { document_id } of report.deleted) {
+        client.removeQueries({ queryKey: keys.document(name, document_id) });
+      }
+      return client.invalidateQueries({ queryKey: keys.collection(name) });
     },
   });
 }
