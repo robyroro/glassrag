@@ -48,7 +48,19 @@ for item in job.items:
 
 for document in rag.documents.iter("handbook"):
     chunks = rag.documents.chunks("handbook", document.id)
+
+# Search, retag and delete without re-indexing.
+guides = [d.id for d in rag.documents.iter("handbook", query="guide")]
+report = rag.documents.update_metadata_many(
+    "handbook", guides, set={"team": "docs"}, remove=["draft"]
+)
+print(len(report.updated), report.missing)
+rag.documents.update_metadata("handbook", guides[0], set={"reviewed": True})
+rag.documents.delete_many("handbook", guides[1:])
 ```
+
+Metadata patches and bulk deletes take at most 500 IDs; IDs not in the collection come back in
+`missing`.
 
 Files are given as paths, `(name, bytes)`, `(name, file)` or open binary files with a name.
 Bare `bytes` are refused because the server picks the parser from the file name.
