@@ -147,7 +147,7 @@ rag-engine doctor [--json]              diagnose configuration, storage, models,
 rag-engine config validate | show       validate or print the effective configuration
 rag-engine collections create|list|delete|verify
 rag-engine ingest PATH... -C NAME       ingest files or directories (recursive)
-rag-engine documents list|delete -C NAME
+rag-engine documents list [-q TEXT] | tag ID... --set k=v --remove k | delete ID... -C NAME
 rag-engine retrieve QUERY -C NAME [--mode dense|sparse|hybrid] [--filter k=v] [--trace] [--json]
 rag-engine query QUESTION -C NAME [--stream] [--json]
 rag-engine serve [--host 127.0.0.1 --port 8000]
@@ -163,8 +163,8 @@ under `/api/v1`: `health`, `collections`, `collections/{name}/documents`,
 authentication model are in [docs/api/rest.md](docs/api/rest.md).
 
 `rag-engine serve` also serves a web console at <http://127.0.0.1:8000/ui/> when it is built into
-the package (release wheels and the Docker image include it). It manages collections and documents,
-uploads files, and has a playground that streams answers, links each citation to the highlighted
+the package (release wheels and the Docker image include it). It manages collections and documents
+(search, metadata edits and bulk deletes), uploads files, and has a playground that streams answers, links each citation to the highlighted
 passage and shows the retrieval trace. Its evaluation screens store question sets on a collection,
 run them, show metrics per question and compare two runs. It uses the same API keys as the REST API.
 
@@ -273,8 +273,8 @@ string-matching metrics are a coarse signal; see
   7.6k chunks and 17.6 s at 99k chunks, with a peak of about 3.7 GB at 99k chunks while the
   snapshot is read. A write by another process triggers the same rebuild. Writes made through
   the engine do not.
-- **No web interface yet**, and PostgreSQL metadata storage and OpenTelemetry export are not
-  implemented (both are planned).
+- **PostgreSQL metadata storage and OpenTelemetry export are not implemented** (both are
+  planned).
 
 ## Contributing and security
 
