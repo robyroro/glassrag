@@ -12,15 +12,32 @@ Datasets use the BEIR layout: `corpus.jsonl`, `queries.jsonl` and `qrels/<split>
 
 ## Public datasets (not included)
 
-Public datasets such as those in BEIR can be evaluated by placing them in this directory, for
-example `benchmarks/datasets/scifact/`. They are git-ignored and not redistributed. Licenses
-differ per dataset (some are non-commercial); check the license of each dataset before
-downloading, using or publishing results derived from it.
+Public datasets are not redistributed. The six datasets of the benchmark suite are listed in the
+catalog (`src/rag_engine/evaluation/catalog.py`) and installed here with:
 
-### SciFact (used in `configurations/scifact-retrieval.toml`)
+```bash
+rag-engine benchmark datasets fetch              # all six, or name some: scifact miracl-yo
+rag-engine benchmark datasets verify
+```
 
-SciFact (Wadden et al., 2020) in the BEIR format is distributed by the BEIR project as
-`scifact.zip`. Extract `corpus.jsonl`, `queries.jsonl` and `qrels/` into
-`benchmarks/datasets/scifact/`. The archive used for the committed report had SHA-256
-`536e14446a0ba56ed1398ab1055f39fe852686ecad24a6306c80c490fa8e0165`. SciFact is licensed
-CC BY-NC 2.0 (non-commercial).
+Downloads go to `.downloads/` and are checked against the catalog's size and SHA-256; each
+converted dataset is checked against its fingerprint and gets a `dataset.json` with its provenance.
+Everything here except the smoke set is git-ignored.
+
+| Name | Source | License (summary; check the source) | Cite |
+|---|---|---|---|
+| `scifact` | BEIR `scifact.zip` | CC BY-NC 2.0 (non-commercial) | Wadden et al., EMNLP 2020 |
+| `nfcorpus` | BEIR `nfcorpus.zip` | CC BY-SA 4.0 as redistributed by BEIR | Boteva et al., ECIR 2016 |
+| `arguana` | BEIR `arguana.zip` | CC BY-SA 4.0 as redistributed by BEIR | Wachsmuth et al., ACL 2018 |
+| `scidocs` | BEIR `scidocs.zip` | CC BY 4.0 | Cohan et al., ACL 2020 |
+| `miracl-sw` | Hugging Face `miracl/miracl` and `miracl/miracl-corpus` (pinned commits), dev split | Apache-2.0 (topics, judgments); Wikipedia passages CC BY-SA 3.0 | Zhang et al., TACL 2023 |
+| `miracl-yo` | as above | as above | as above |
+
+BEIR archives: Thakur et al., NeurIPS Datasets and Benchmarks 2021. The SciFact archive is the
+same file (SHA-256 `536e14446a0ba56ed1398ab1055f39fe852686ecad24a6306c80c490fa8e0165`) that the
+2026-11-29 report used. MIRACL is converted to the BEIR layout: `docid` becomes `_id`, the topics
+become `queries.jsonl` and the TREC qrels become `qrels/dev.tsv` (grade-0 judgments are kept and
+count as not relevant). The MIRACL test judgments are not public, so the dev split is evaluated.
+
+Other datasets in the BEIR layout can be placed here by hand, for example from the BEIR project;
+licenses differ per dataset (some are non-commercial).

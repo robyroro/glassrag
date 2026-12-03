@@ -230,10 +230,59 @@ the runs; run-to-run variance on this machine is that large, so no conclusion is
 
 `get_collection` counting on every call was already fixed (existence checks skip the counts).
 
+## 2026-12-03 — Benchmark suite `retrieval-v1` (`20261203T183644Z_retrieval-v1`)
+
+Suite: `benchmarks/suites/retrieval-v1.toml`, commit 51dc877 (clean tree). Six datasets, full
+corpora and query sets, every dataset matching its catalog fingerprint. Document-level ranking
+from the top 30 chunk hits; default chunking. English sets use bge-small-en-v1.5 and the
+MiniLM-L6 reranker; MIRACL uses potion-multilingual-128M and no reranker.
+
+nDCG@10:
+
+| Dataset | Queries | bm25 | dense | hybrid | hybrid-rerank |
+|---|---:|---:|---:|---:|---:|
+| SciFact | 300 | 0.665 | 0.719 | 0.713 | 0.705 |
+| NFCorpus | 323 | 0.299 | 0.344 | 0.359 | 0.368 |
+| ArguAna | 1,406 | 0.417 | 0.599 | 0.548 | 0.427 |
+| SCIDOCS | 1,000 | 0.147 | 0.198 | 0.190 | 0.177 |
+| MIRACL sw | 482 | 0.422 | 0.201 | 0.368 | - |
+| MIRACL yo | 119 | 0.505 | 0.286 | 0.422 | - |
+| Macro average | | 0.409 | 0.391 | 0.433 | 0.419 (4 sets) |
+
+Against BM25 (paired bootstrap interval of the per-query difference, Holm-adjusted randomization
+p over all 16 comparisons):
+
+- English: all 12 comparisons favour the dense-based variant; 11 are significant. The exception is
+  hybrid-rerank on ArguAna (+0.010, [-0.010, +0.029], p = 0.32). ArguAna asks for the best
+  counter-argument to a given argument; a cross-encoder trained on MS MARCO question relevance
+  ranks the reranked hybrid list almost back to BM25 quality. The reranker helps only on NFCorpus
+  (+0.009 over hybrid), and costs about 1-2 s per query on this CPU.
+- Dense beats hybrid on SciFact, ArguAna and SCIDOCS, hybrid wins on NFCorpus; the differences
+  between them are small next to their gap over BM25.
+- Swahili and Yoruba: BM25 is far ahead of dense (-0.221 and -0.219) and of hybrid (-0.054,
+  -0.083). The static multilingual embeddings are the weak part; RRF fusion with a much weaker
+  ranker costs BM25 quality. Yoruba's 119 queries give wide intervals ([-0.147, -0.020] for
+  hybrid), but every comparison is significant.
+
+Reproducibility: the SciFact and NFCorpus results of an earlier, aborted run of the same suite
+(commit e290b80) are identical query by query to this run for all four variants
+(`benchmark compare`, "Identical: yes"). That run stopped on ArguAna, where six queries exceeded the
+engine's 4,000-character query limit; the runner now truncates them and records the count.
+
+Notes:
+
+- One MIRACL document per language (Swahili 47926#0, Yoruba 18041#0) is a Windows executable in the
+  corpus; ingestion rejected it as binary content, so 131,923 and 49,042 documents were indexed.
+  Neither appears in the dev-split relevance judgments.
+- Latencies are not comparable with earlier entries: the suite ran at Idle priority while test
+  suites ran on the same machine. Indexing SCIDOCS (25,657 documents, 31,445 chunks) took 2,777 s.
+
 ## Next experiments
 
 1. Persist the BM25 arrays across restarts if start-up rebuilds matter for large collections.
 2. Compare chunking strategies on a corpus with long, structured documents.
-3. Evaluate a second generation model to separate model effects from prompt effects.
-4. Replace or complement lexical support with an NLI-style entailment check and measure its
+3. Replace potion-multilingual-128M with a stronger multilingual embedding model (for example
+   multilingual-e5) and rerun the MIRACL benchmarks.
+4. Evaluate a second generation model to separate model effects from prompt effects.
+5. Replace or complement lexical support with an NLI-style entailment check and measure its
    precision on mis-citations.
