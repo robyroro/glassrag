@@ -38,7 +38,7 @@ from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 
 from rag_engine.config import Settings
 from rag_engine.core.errors import ConfigurationError, InvalidInputError
-from rag_engine.core.models import IngestionStatus
+from rag_engine.core.models import MAX_QUERY_CHARS, IngestionStatus
 from rag_engine.engine import IngestionSource, RAGEngine
 from rag_engine.evaluation.answers import answer_record, summarize_answers
 from rag_engine.evaluation.catalog import catalog_check
@@ -312,6 +312,10 @@ class BenchmarkRunner:
         )
         if not dataset.queries:
             raise InvalidInputError("the dataset has no evaluable queries")
+        # The engine rejects longer queries; a few datasets (ArguAna) have some.
+        dataset, truncated = dataset.truncate_queries(MAX_QUERY_CHARS)
+        if truncated:
+            self.log(f"truncated {truncated} queries to {MAX_QUERY_CHARS} characters")
         catalog = catalog_check(dataset.path, dataset.split, dataset.fingerprint)
         if catalog is not None and not catalog["matches"]:
             self.log(
@@ -387,6 +391,8 @@ class BenchmarkRunner:
                 "max_queries": self.config.max_queries,
                 "seed": self.config.seed,
                 "ignore_identical_ids": self.config.ignore_identical_ids,
+                "truncated_queries": truncated,
+                "max_query_chars": MAX_QUERY_CHARS,
                 "catalog": catalog,
             },
             "k_values": list(self.config.k_values),
@@ -399,6 +405,8 @@ class BenchmarkRunner:
                 "ndcg@k": "DCG (gain 2^grade-1, log2(rank+1) discount) / ideal DCG",
                 "hit_rate@k": "1 if any relevant document is in the top k, else 0",
                 "ranking_unit": "documents; each chunk hit maps to its document, first hit wins",
+                "truncated_queries": "queries longer than max_query_chars (the engine's limit) "
+                "are cut at the last space before it, identically for every variant",
                 "ignore_identical_ids": "when true, a document whose ID equals the query ID is "
                 "removed from the ranking before scoring (as in the BEIR toolkit)",
                 "answer_metrics": "EM, token F1, containment (SQuAD normalization)",
@@ -584,7 +592,13 @@ def render_summary(manifest: dict[str, Any], results: dict[str, Any]) -> str:
         "",
         f"- Dataset: `{manifest['dataset']['name']}` ({manifest['dataset']['split']}), "
         f"{manifest['dataset']['documents']} documents, "
-        f"{manifest['dataset']['queries_evaluated']} queries",
+        f"{manifest['dataset']['queries_evaluated']} queries"
+        + (
+            f" ({manifest['dataset']['truncated_queries']} truncated to "
+            f"{manifest['dataset']['max_query_chars']} characters)"
+            if manifest["dataset"].get("truncated_queries")
+            else ""
+        ),
         f"- Started: {manifest['started_at']}",
         f"- Hardware: {manifest['hardware']['platform']}, "
         f"{manifest['hardware']['logical_cpus']} logical CPUs",
