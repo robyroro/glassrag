@@ -41,14 +41,98 @@ settings share one index, so comparing retrieval modes or rerankers does not re-
 Environment variables and `rag-engine.toml` are ignored, so the config file fully determines a run
 (except model downloads and the generation server).
 
+Two more keys:
+
+- `extends = "_base.toml"` loads another config first and merges this one over it (relative paths
+  are resolved against the file that names them; lists such as `variants` replace the parent's).
+  The suite's per-dataset configs use it to share one set of variants.
+- `ignore_identical_ids = true` drops a retrieved document whose ID equals the query ID before
+  scoring, as the BEIR toolkit does. ArguAna needs it: most of its queries are also corpus
+  documents, and finding the argument itself is not a hit.
+
+## Benchmark suite
+
+`benchmarks/suites/retrieval-v1.toml` runs six public datasets as one unit:
+
+| Benchmark | Task | Language | Documents | Queries (split) |
+|---|---|---|---:|---:|
+| `scifact` | scientific claim → evidence abstracts | English | 5,183 | 300 (test) |
+| `nfcorpus` | health question → medical papers (graded) | English | 3,633 | 323 (test) |
+| `arguana` | argument → counter-argument | English | 8,674 | 1,406 (test) |
+| `scidocs` | paper title → cited papers | English | 25,657 | 1,000 (test) |
+| `miracl-sw` | native-speaker question → Wikipedia passages | Swahili | 131,924 | 482 (dev) |
+| `miracl-yo` | native-speaker question → Wikipedia passages | Yoruba | 49,043 | 119 (dev) |
+
+```bash
+uv run rag-engine benchmark datasets list               # catalog, install and verification state
+uv run rag-engine benchmark datasets fetch              # all six (about 160 MB), or name some
+uv run rag-engine benchmark suite run benchmarks/suites/retrieval-v1.toml
+uv run rag-engine benchmark suite run benchmarks/suites/retrieval-v1.toml --max-queries 20
+```
+
+`--max-queries` samples queries (seeded); the corpora are still indexed in full, so even a quick
+run indexes about 220k documents. A full run takes a few hours on a laptop CPU.
+
+The English datasets use `BAAI/bge-small-en-v1.5` and the variants `bm25`, `dense`, `hybrid` and
+`hybrid-rerank` (`Xenova/ms-marco-MiniLM-L-6-v2`, depth 30). The MIRACL datasets use
+`minishlab/potion-multilingual-128M`, a static multilingual embedding that is weak but fast enough
+to embed 132k passages on a CPU, and no reranker (the bundled one is English-only). Variant names
+are shared so that the suite can average them; the summary lists the model behind each.
+
+### Datasets and verification
+
+The dataset catalog (`rag_engine.evaluation.catalog`) pins every download: HTTPS URL (Hugging
+Face URLs at a fixed commit), byte size and SHA-256, plus the fingerprint of the converted dataset,
+the SHA-256 over `corpus.jsonl`, `queries.jsonl` and `qrels/<split>.tsv` that every report records.
+`fetch` downloads into `benchmarks/datasets/.downloads/`, refuses a file whose size or hash
+differs, converts it (BEIR archives are copied member by member, MIRACL is rewritten into the BEIR
+layout deterministically) and checks the fingerprint, then writes `dataset.json` with the
+provenance. A directory unpacked by hand is adopted if it matches and refused otherwise
+(`--force` moves it aside; nothing is deleted). `verify` recomputes the fingerprints.
+
+`suite run` checks every dataset before indexing anything: a missing dataset names the fetch
+command, and a dataset that differs from the catalog stops the run unless `--allow-modified` is
+given. Each report's manifest records whether its dataset matched the catalog, and the git commit
+and dirty state of the checkout.
+
+### Suite reports
+
+A suite writes `benchmarks/reports/<UTC timestamp>_<suite>/` with one ordinary report directory
+per benchmark plus:
+
+- `suite.json`: the suite, git state, times, the primary metric per benchmark and variant, the
+  macro average, every comparison with the baseline, datasets, fingerprints and models;
+- `summary.md`: the same as tables.
+
+The comparisons pair each variant with the baseline (`bm25`) query by query on the primary metric
+(nDCG@10): the mean difference, a 95% paired bootstrap interval (10,000 resamples) and a
+two-sided paired randomization p-value (10,000 sign flips), Holm-adjusted over all comparisons of
+the suite. All resampling is seeded, so a rerun gives the same intervals and p-values.
+
+## Comparing reports
+
+```bash
+uv run rag-engine benchmark compare BASE_REPORT NEW_REPORT                # common variants
+uv run rag-engine benchmark compare REPORT REPORT --base-variant bm25 --new-variant hybrid
+uv run rag-engine benchmark compare BASE NEW --metric recall@10 --json
+```
+
+For every variant both reports have (or for the named pair), the table gives both means, the
+difference with its interval and p-value, and whether the per-query scores are identical. It warns
+when the dataset fingerprints differ or when the two sides judged different queries. Use it to
+check that a rerun reproduces a committed report and to measure an experiment against the suite's
+baseline. p-values from `compare` are not adjusted; when testing several variants, adjust them or
+use a suite.
+
 ## Datasets
 
 Datasets use the BEIR layout (`corpus.jsonl`, `queries.jsonl`, `qrels/<split>.tsv`). Optional
 query fields `answers` (list of reference strings) and `answerable` (boolean) enable answer-level
 metrics and abstention evaluation. Queries with `answerable: false` need no relevance judgments.
 
-Public datasets are not redistributed in this repository. Download them yourself and check their
-licenses; see `benchmarks/datasets/README.md`.
+Public datasets are not redistributed in this repository. The suite's datasets are fetched and
+verified with `rag-engine benchmark datasets fetch`; others can be placed by hand. Check each
+dataset's license; see `benchmarks/datasets/README.md`.
 
 ## Metrics
 
@@ -92,10 +176,11 @@ working set on Windows only), context tokens and provider-reported token usage.
 
 Each run writes `benchmarks/reports/<UTC timestamp>_<name>/`:
 
-- `manifest.json`: hardware, Python and package versions, embedding/reranker model IDs with the
-  cached Hugging Face snapshot revision, generation provider and model, resolved settings per
-  variant, dataset path, split and SHA-256 fingerprint, sample size and seed, start and end times,
-  metric definitions. Local paths are rewritten to relative or `~`/`<tmp>` forms.
+- `manifest.json`: hardware, Python and package versions, the git commit and whether the checkout
+  had uncommitted changes, embedding/reranker model IDs with the cached Hugging Face snapshot
+  revision, generation provider and model, resolved settings per variant, dataset path, split,
+  SHA-256 fingerprint and catalog match, `ignore_identical_ids`, sample size and seed, start and
+  end times, metric definitions. Local paths are rewritten to relative or `~`/`<tmp>` forms.
 - `results.json`: aggregates per variant.
 - `per_query.jsonl`: ranked documents, metrics, stage latencies, and answers when generated.
 - `summary.md`: a table generated from `results.json`.
@@ -103,6 +188,11 @@ Each run writes `benchmarks/reports/<UTC timestamp>_<name>/`:
 ## Interpreting results
 
 - Report sample sizes. Small sets (like the bundled smoke corpus) cannot separate methods.
+- Read differences together with their intervals. A difference whose interval includes zero, or
+  whose Holm-adjusted p-value is above 0.05, is not evidence that one variant is better. MIRACL
+  Yoruba has only 119 queries, so its intervals are wide.
+- Retrieval metrics of a rerun on the same machine, data and model files are identical (checked
+  with `benchmark compare` on 2026-12-03); latency is not.
 - Latency depends on hardware, thread settings, other load and whether a model was loaded or
   downloaded during the run; compare variants from the same run.
 - Model revisions for Ollama models are not recorded yet; record `ollama show <model>` output

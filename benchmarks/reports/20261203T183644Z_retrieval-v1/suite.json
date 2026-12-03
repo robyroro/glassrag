@@ -1,0 +1,421 @@
+{
+  "suite": "retrieval-v1",
+  "description": "Retrieval baselines on BEIR SciFact, NFCorpus, ArguAna, SCIDOCS and MIRACL Swahili and Yoruba.",
+  "config_file": "./benchmarks/suites/retrieval-v1.toml",
+  "started_at": "2026-12-03T18:36:44.898844+00:00",
+  "finished_at": "2026-12-03T21:41:25.042035+00:00",
+  "git": {
+    "commit": "51dc8774bdf03caa928a0df132db2e07b7e785a0",
+    "dirty": false
+  },
+  "metric": "ndcg@10",
+  "baseline": "bm25",
+  "max_queries": null,
+  "allow_modified": false,
+  "benchmarks": [
+    {
+      "name": "scifact",
+      "config_file": "./benchmarks/configurations/suite/scifact.toml",
+      "report": "20261203T183644Z_scifact"
+    },
+    {
+      "name": "nfcorpus",
+      "config_file": "./benchmarks/configurations/suite/nfcorpus.toml",
+      "report": "20261203T185719Z_nfcorpus"
+    },
+    {
+      "name": "arguana",
+      "config_file": "./benchmarks/configurations/suite/arguana.toml",
+      "report": "20261203T191403Z_arguana"
+    },
+    {
+      "name": "scidocs",
+      "config_file": "./benchmarks/configurations/suite/scidocs.toml",
+      "report": "20261203T201433Z_scidocs"
+    },
+    {
+      "name": "miracl-sw",
+      "config_file": "./benchmarks/configurations/suite/miracl-sw.toml",
+      "report": "20261203T212241Z_miracl-sw"
+    },
+    {
+      "name": "miracl-yo",
+      "config_file": "./benchmarks/configurations/suite/miracl-yo.toml",
+      "report": "20261203T213742Z_miracl-yo"
+    }
+  ],
+  "variants": [
+    "bm25",
+    "dense",
+    "hybrid",
+    "hybrid-rerank"
+  ],
+  "datasets": {
+    "scifact": {
+      "dataset": "scifact",
+      "split": "test",
+      "documents": 5183,
+      "queries": 300,
+      "fingerprint_sha256": "3a716c7a1d9c379f902db616a0a9bc722a8eec2b3de4fed611844da69104eaf3",
+      "catalog": {
+        "name": "scifact",
+        "expected_fingerprint": "3a716c7a1d9c379f902db616a0a9bc722a8eec2b3de4fed611844da69104eaf3",
+        "expected_split": "test",
+        "matches": true
+      },
+      "models": {
+        "bm25": "BAAI/bge-small-en-v1.5",
+        "dense": "BAAI/bge-small-en-v1.5",
+        "hybrid": "BAAI/bge-small-en-v1.5",
+        "hybrid-rerank": "BAAI/bge-small-en-v1.5, rerank Xenova/ms-marco-MiniLM-L-6-v2"
+      },
+      "report": "20261203T183644Z_scifact"
+    },
+    "nfcorpus": {
+      "dataset": "nfcorpus",
+      "split": "test",
+      "documents": 3633,
+      "queries": 323,
+      "fingerprint_sha256": "f2ba9ab93e19cf3caa31709bbb117b741926292cd3523e7a3a991c28bed7bd07",
+      "catalog": {
+        "name": "nfcorpus",
+        "expected_fingerprint": "f2ba9ab93e19cf3caa31709bbb117b741926292cd3523e7a3a991c28bed7bd07",
+        "expected_split": "test",
+        "matches": true
+      },
+      "models": {
+        "bm25": "BAAI/bge-small-en-v1.5",
+        "dense": "BAAI/bge-small-en-v1.5",
+        "hybrid": "BAAI/bge-small-en-v1.5",
+        "hybrid-rerank": "BAAI/bge-small-en-v1.5, rerank Xenova/ms-marco-MiniLM-L-6-v2"
+      },
+      "report": "20261203T185719Z_nfcorpus"
+    },
+    "arguana": {
+      "dataset": "arguana",
+      "split": "test",
+      "documents": 8674,
+      "queries": 1406,
+      "fingerprint_sha256": "ba630382560b7b7e10d4f3e85dcf3e23a991795a29a11cb2ae48af4e22cbbdb7",
+      "catalog": {
+        "name": "arguana",
+        "expected_fingerprint": "ba630382560b7b7e10d4f3e85dcf3e23a991795a29a11cb2ae48af4e22cbbdb7",
+        "expected_split": "test",
+        "matches": true
+      },
+      "models": {
+        "bm25": "BAAI/bge-small-en-v1.5",
+        "dense": "BAAI/bge-small-en-v1.5",
+        "hybrid": "BAAI/bge-small-en-v1.5",
+        "hybrid-rerank": "BAAI/bge-small-en-v1.5, rerank Xenova/ms-marco-MiniLM-L-6-v2"
+      },
+      "report": "20261203T191403Z_arguana"
+    },
+    "scidocs": {
+      "dataset": "scidocs",
+      "split": "test",
+      "documents": 25657,
+      "queries": 1000,
+      "fingerprint_sha256": "529e80371c81aca69af4ab9d63bbdbcb18e2f0b283cf65f7d41723259db23999",
+      "catalog": {
+        "name": "scidocs",
+        "expected_fingerprint": "529e80371c81aca69af4ab9d63bbdbcb18e2f0b283cf65f7d41723259db23999",
+        "expected_split": "test",
+        "matches": true
+      },
+      "models": {
+        "bm25": "BAAI/bge-small-en-v1.5",
+        "dense": "BAAI/bge-small-en-v1.5",
+        "hybrid": "BAAI/bge-small-en-v1.5",
+        "hybrid-rerank": "BAAI/bge-small-en-v1.5, rerank Xenova/ms-marco-MiniLM-L-6-v2"
+      },
+      "report": "20261203T201433Z_scidocs"
+    },
+    "miracl-sw": {
+      "dataset": "miracl-sw",
+      "split": "dev",
+      "documents": 131924,
+      "queries": 482,
+      "fingerprint_sha256": "e7419730b9d4ce96cfe2f00bce7e97171a25a3082a252d941a58f60c0e22a9e4",
+      "catalog": {
+        "name": "miracl-sw",
+        "expected_fingerprint": "e7419730b9d4ce96cfe2f00bce7e97171a25a3082a252d941a58f60c0e22a9e4",
+        "expected_split": "dev",
+        "matches": true
+      },
+      "models": {
+        "bm25": "minishlab/potion-multilingual-128M",
+        "dense": "minishlab/potion-multilingual-128M",
+        "hybrid": "minishlab/potion-multilingual-128M"
+      },
+      "report": "20261203T212241Z_miracl-sw"
+    },
+    "miracl-yo": {
+      "dataset": "miracl-yo",
+      "split": "dev",
+      "documents": 49043,
+      "queries": 119,
+      "fingerprint_sha256": "8e9441e70d9bcfc8dfffaa071a9b1a0b94089cb98b246f407d09dbda12149639",
+      "catalog": {
+        "name": "miracl-yo",
+        "expected_fingerprint": "8e9441e70d9bcfc8dfffaa071a9b1a0b94089cb98b246f407d09dbda12149639",
+        "expected_split": "dev",
+        "matches": true
+      },
+      "models": {
+        "bm25": "minishlab/potion-multilingual-128M",
+        "dense": "minishlab/potion-multilingual-128M",
+        "hybrid": "minishlab/potion-multilingual-128M"
+      },
+      "report": "20261203T213742Z_miracl-yo"
+    }
+  },
+  "results": {
+    "scifact": {
+      "bm25": 0.6655,
+      "dense": 0.7186,
+      "hybrid": 0.7125,
+      "hybrid-rerank": 0.7047
+    },
+    "nfcorpus": {
+      "bm25": 0.2991,
+      "dense": 0.3439,
+      "hybrid": 0.3588,
+      "hybrid-rerank": 0.3678
+    },
+    "arguana": {
+      "bm25": 0.4175,
+      "dense": 0.599,
+      "hybrid": 0.5476,
+      "hybrid-rerank": 0.4272
+    },
+    "scidocs": {
+      "bm25": 0.1471,
+      "dense": 0.1983,
+      "hybrid": 0.1896,
+      "hybrid-rerank": 0.1768
+    },
+    "miracl-sw": {
+      "bm25": 0.422,
+      "dense": 0.2006,
+      "hybrid": 0.3681
+    },
+    "miracl-yo": {
+      "bm25": 0.5052,
+      "dense": 0.2861,
+      "hybrid": 0.422
+    }
+  },
+  "macro_average": {
+    "bm25": {
+      "mean": 0.4094,
+      "datasets": 6
+    },
+    "dense": {
+      "mean": 0.3911,
+      "datasets": 6
+    },
+    "hybrid": {
+      "mean": 0.4331,
+      "datasets": 6
+    },
+    "hybrid-rerank": {
+      "mean": 0.4191,
+      "datasets": 4
+    }
+  },
+  "comparisons": [
+    {
+      "benchmark": "scifact",
+      "variant": "dense",
+      "n": 300,
+      "mean_a": 0.665458,
+      "mean_b": 0.718585,
+      "difference": 0.053127,
+      "ci_low": 0.01379,
+      "ci_high": 0.092749,
+      "p_value": 0.008899,
+      "p_holm": 0.035596
+    },
+    {
+      "benchmark": "scifact",
+      "variant": "hybrid",
+      "n": 300,
+      "mean_a": 0.665458,
+      "mean_b": 0.712481,
+      "difference": 0.047023,
+      "ci_low": 0.023243,
+      "ci_high": 0.071765,
+      "p_value": 0.0002,
+      "p_holm": 0.0016
+    },
+    {
+      "benchmark": "scifact",
+      "variant": "hybrid-rerank",
+      "n": 300,
+      "mean_a": 0.665458,
+      "mean_b": 0.704728,
+      "difference": 0.03927,
+      "ci_low": 0.005835,
+      "ci_high": 0.073385,
+      "p_value": 0.024298,
+      "p_holm": 0.048596
+    },
+    {
+      "benchmark": "nfcorpus",
+      "variant": "dense",
+      "n": 323,
+      "mean_a": 0.299122,
+      "mean_b": 0.343861,
+      "difference": 0.04474,
+      "ci_low": 0.022314,
+      "ci_high": 0.067105,
+      "p_value": 0.0001,
+      "p_holm": 0.0016
+    },
+    {
+      "benchmark": "nfcorpus",
+      "variant": "hybrid",
+      "n": 323,
+      "mean_a": 0.299122,
+      "mean_b": 0.358791,
+      "difference": 0.05967,
+      "ci_low": 0.044538,
+      "ci_high": 0.075407,
+      "p_value": 0.0001,
+      "p_holm": 0.0016
+    },
+    {
+      "benchmark": "nfcorpus",
+      "variant": "hybrid-rerank",
+      "n": 323,
+      "mean_a": 0.299122,
+      "mean_b": 0.367846,
+      "difference": 0.068724,
+      "ci_low": 0.053798,
+      "ci_high": 0.084176,
+      "p_value": 0.0001,
+      "p_holm": 0.0016
+    },
+    {
+      "benchmark": "arguana",
+      "variant": "dense",
+      "n": 1406,
+      "mean_a": 0.417527,
+      "mean_b": 0.599025,
+      "difference": 0.181498,
+      "ci_low": 0.162493,
+      "ci_high": 0.200845,
+      "p_value": 0.0001,
+      "p_holm": 0.0016
+    },
+    {
+      "benchmark": "arguana",
+      "variant": "hybrid",
+      "n": 1406,
+      "mean_a": 0.417527,
+      "mean_b": 0.547624,
+      "difference": 0.130097,
+      "ci_low": 0.118461,
+      "ci_high": 0.141694,
+      "p_value": 0.0001,
+      "p_holm": 0.0016
+    },
+    {
+      "benchmark": "arguana",
+      "variant": "hybrid-rerank",
+      "n": 1406,
+      "mean_a": 0.417527,
+      "mean_b": 0.42718,
+      "difference": 0.009653,
+      "ci_low": -0.01006,
+      "ci_high": 0.028798,
+      "p_value": 0.320868,
+      "p_holm": 0.320868
+    },
+    {
+      "benchmark": "scidocs",
+      "variant": "dense",
+      "n": 1000,
+      "mean_a": 0.147074,
+      "mean_b": 0.198251,
+      "difference": 0.051177,
+      "ci_low": 0.040903,
+      "ci_high": 0.061311,
+      "p_value": 0.0001,
+      "p_holm": 0.0016
+    },
+    {
+      "benchmark": "scidocs",
+      "variant": "hybrid",
+      "n": 1000,
+      "mean_a": 0.147074,
+      "mean_b": 0.189629,
+      "difference": 0.042555,
+      "ci_low": 0.036232,
+      "ci_high": 0.048803,
+      "p_value": 0.0001,
+      "p_holm": 0.0016
+    },
+    {
+      "benchmark": "scidocs",
+      "variant": "hybrid-rerank",
+      "n": 1000,
+      "mean_a": 0.147074,
+      "mean_b": 0.176841,
+      "difference": 0.029766,
+      "ci_low": 0.022331,
+      "ci_high": 0.03716,
+      "p_value": 0.0001,
+      "p_holm": 0.0016
+    },
+    {
+      "benchmark": "miracl-sw",
+      "variant": "dense",
+      "n": 482,
+      "mean_a": 0.422025,
+      "mean_b": 0.200622,
+      "difference": -0.221403,
+      "ci_low": -0.254486,
+      "ci_high": -0.189245,
+      "p_value": 0.0001,
+      "p_holm": 0.0016
+    },
+    {
+      "benchmark": "miracl-sw",
+      "variant": "hybrid",
+      "n": 482,
+      "mean_a": 0.422025,
+      "mean_b": 0.368088,
+      "difference": -0.053936,
+      "ci_low": -0.077702,
+      "ci_high": -0.030194,
+      "p_value": 0.0001,
+      "p_holm": 0.0016
+    },
+    {
+      "benchmark": "miracl-yo",
+      "variant": "dense",
+      "n": 119,
+      "mean_a": 0.505161,
+      "mean_b": 0.286142,
+      "difference": -0.219019,
+      "ci_low": -0.30858,
+      "ci_high": -0.129114,
+      "p_value": 0.0001,
+      "p_holm": 0.0016
+    },
+    {
+      "benchmark": "miracl-yo",
+      "variant": "hybrid",
+      "n": 119,
+      "mean_a": 0.505161,
+      "mean_b": 0.422035,
+      "difference": -0.083126,
+      "ci_low": -0.147388,
+      "ci_high": -0.020305,
+      "p_value": 0.011899,
+      "p_holm": 0.035697
+    }
+  ]
+}
