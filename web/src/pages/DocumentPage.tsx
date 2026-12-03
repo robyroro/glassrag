@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useChunks, useDeleteDocument, useDocument } from "../api/queries";
 import type { DocumentChunk } from "../api/types";
 import { ErrorNotice } from "../components/ErrorNotice";
+import { MetadataSection } from "../components/MetadataSection";
 import { Skeleton } from "../components/Skeleton";
 import { formatBytes, formatCount, formatDateTime, formatPages } from "../lib/format";
 
@@ -49,7 +50,6 @@ export function DocumentPage() {
     ["Created", formatDateTime(doc.created_at)],
     ["Updated", formatDateTime(doc.updated_at)],
     ["Fingerprint", doc.fingerprint],
-    ...Object.entries(doc.metadata).map(([key, value]): [string, string] => [key, String(value)]),
   ];
 
   return (
@@ -97,6 +97,7 @@ export function DocumentPage() {
           ))}
         </tbody>
       </table>
+      <MetadataSection collection={name} documentId={id} metadata={doc.metadata} />
       <section aria-labelledby="chunks-title">
         <h2 id="chunks-title">Chunks</h2>
         {chunks.isPending ? (

@@ -80,6 +80,16 @@ export interface DeletedDocument {
   chunks_removed: number;
 }
 
+export interface BulkDeleteReport {
+  deleted: DeletedDocument[];
+  missing: string[];
+}
+
+export interface MetadataUpdateReport {
+  updated: DocumentInfo[];
+  missing: string[];
+}
+
 export type IngestionItemStatus = "indexed" | "updated" | "unchanged" | "duplicate" | "failed";
 
 export interface IngestionItemResult {

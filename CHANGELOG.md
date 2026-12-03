@@ -36,10 +36,21 @@ All notable changes to this project are documented here. The format follows
   streamed answers as `QueryEvent`s, uploads from paths or bytes, waiting for ingestion jobs and
   evaluation runs, iteration over every page, typed errors with request IDs, and retries of
   reads on connection errors, 429 and 502–504. Results use the engine's own models.
+- Document management: set and remove metadata keys on one document or up to 500 at once
+  without re-indexing (filters see the change at once), delete up to 500 documents in one
+  request, and search the document list by title or source key. Available in the engine
+  (`update_document_metadata`, `update_documents_metadata`, `delete_documents`,
+  `list_documents(query=)`), the API (`PATCH .../documents/{id}`, `PATCH .../documents`,
+  `POST .../documents/delete`, `?q=`), the CLI (`documents tag`, `documents delete ID...`,
+  `documents list --query`), the Python client and the web console (a search box, row selection
+  with bulk metadata edits and deletes, and a metadata editor on the document page).
 - `sentence_transformers` embedding and reranking providers for PyTorch-only models such as
   BGE-M3 (optional extra `sentence-transformers`, settings `device` and `trust_remote_code`).
 
 ### Changed
+
+- The `VectorStore` protocol has a new method, `set_payload`, which third-party vector stores
+  must implement.
 
 - The evaluation set list fetches each set's latest run in one query, and results in set order are
   paged in SQL instead of being loaded in full for every page.

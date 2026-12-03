@@ -1,6 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vitest";
+import type { DocumentInfo, MetadataValue } from "../api/types";
 import { expectNoAxeViolations } from "../test/axe";
 import { jsonResponse, mockApi } from "../test/fetch";
 import { ERRORS_CHUNKS, ERRORS_DOC, HANDBOOK, page } from "../test/fixtures";
@@ -8,17 +9,42 @@ import { renderApp } from "../test/render";
 
 const PATH = "/collections/handbook/documents/doc-errors?collection=handbook";
 
-function api() {
+function api(patchStatus = 200) {
   const deleted: string[] = [];
+  const patches: unknown[] = [];
+  let current: DocumentInfo = ERRORS_DOC;
   const { requests } = mockApi([
     ["GET", /^\/collections\?/, () => jsonResponse(page([HANDBOOK], null, 500))],
     ["GET", /^\/collections\/handbook$/, () => jsonResponse(HANDBOOK)],
     ["GET", /^\/collections\/handbook\/documents\?/, () => jsonResponse(page([]))],
-    ["GET", /^\/collections\/handbook\/documents\/doc-errors$/, () => jsonResponse(ERRORS_DOC)],
+    ["GET", /^\/collections\/handbook\/documents\/doc-errors$/, () => jsonResponse(current)],
     [
       "GET",
       /^\/collections\/handbook\/documents\/doc-errors\/chunks$/,
       () => jsonResponse({ items: ERRORS_CHUNKS }),
+    ],
+    [
+      "PATCH",
+      /^\/collections\/handbook\/documents\/doc-errors$/,
+      (request) => {
+        const body = JSON.parse(String(request.body)) as {
+          set: Record<string, MetadataValue>;
+          remove: string[];
+        };
+        patches.push(body);
+        if (patchStatus !== 200) {
+          return jsonResponse(
+            { error: { code: "invalid_input", message: "bad patch", request_id: "r1" } },
+            patchStatus,
+          );
+        }
+        const metadata = { ...current.metadata, ...body.set };
+        for (const key of body.remove) {
+          delete metadata[key];
+        }
+        current = { ...current, metadata };
+        return jsonResponse(current);
+      },
     ],
     [
       "DELETE",
@@ -29,7 +55,7 @@ function api() {
       },
     ],
   ]);
-  return { deleted, requests };
+  return { deleted, patches, requests };
 }
 
 describe("DocumentPage", () => {
@@ -41,8 +67,72 @@ describe("DocumentPage", () => {
     expect(meta).toHaveTextContent("errors.md");
     expect(meta).toHaveTextContent("text/markdown");
     expect(meta).toHaveTextContent("1.5 KB");
-    expect(meta).toHaveTextContent("team");
-    expect(meta).toHaveTextContent("net");
+    const metadata = screen.getByRole("table", { name: "Metadata" });
+    expect(within(metadata).getByRole("row", { name: "team net" })).toBeInTheDocument();
+  });
+
+  test("edits metadata and sends only the changes", async () => {
+    const { patches } = api();
+    renderApp(PATH);
+    await userEvent.click(await screen.findByRole("button", { name: "Edit metadata" }));
+    const value = screen.getByRole("textbox", { name: "Value of team" });
+    await userEvent.clear(value);
+    await userEvent.type(value, "security");
+    await userEvent.click(screen.getByRole("button", { name: "Add field" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Key of field 2" }), "level");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Type of level" }), "number");
+    await userEvent.type(screen.getByRole("textbox", { name: "Value of level" }), "2");
+    await userEvent.click(screen.getByRole("button", { name: "Save metadata" }));
+    const metadata = await screen.findByRole("table", { name: "Metadata" });
+    expect(within(metadata).getByRole("row", { name: "team security" })).toBeInTheDocument();
+    expect(within(metadata).getByRole("row", { name: "level 2" })).toBeInTheDocument();
+    expect(patches).toEqual([{ set: { team: "security", level: 2 }, remove: [] }]);
+  });
+
+  test("removing a field sends it in remove", async () => {
+    const { patches } = api();
+    renderApp(PATH);
+    await userEvent.click(await screen.findByRole("button", { name: "Edit metadata" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove team" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save metadata" }));
+    expect(await screen.findByText("No metadata.")).toBeInTheDocument();
+    expect(patches).toEqual([{ set: {}, remove: ["team"] }]);
+  });
+
+  test("shows field errors and saves nothing", async () => {
+    const { patches } = api();
+    renderApp(PATH);
+    await userEvent.click(await screen.findByRole("button", { name: "Edit metadata" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add field" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Key of field 2" }), "document_id");
+    await userEvent.click(screen.getByRole("button", { name: "Save metadata" }));
+    expect(screen.getByText('"document_id" is reserved.')).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Key of document_id" })).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Remove document_id" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save metadata" }));
+    expect(screen.getByText("Nothing changed.")).toBeInTheDocument();
+    expect(patches).toEqual([]);
+  });
+
+  test("keeps the form open when saving fails", async () => {
+    api(400);
+    renderApp(PATH);
+    await userEvent.click(await screen.findByRole("button", { name: "Edit metadata" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove team" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save metadata" }));
+    expect(await screen.findByText("bad patch")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save metadata" })).toBeEnabled();
+  });
+
+  test("the metadata editor has no accessibility violations", async () => {
+    api();
+    const { container } = renderApp(PATH);
+    await userEvent.click(await screen.findByRole("button", { name: "Edit metadata" }));
+    await screen.findByRole("list", { name: "Chunks" });
+    await expectNoAxeViolations(container);
   });
 
   test("lists chunks with their provenance as plain text", async () => {

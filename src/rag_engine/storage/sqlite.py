@@ -32,6 +32,7 @@ from rag_engine.core.models import (
     DistanceMetric,
     Document,
     DocumentChunk,
+    Metadata,
     MetadataFilter,
     utc_now,
     validate_metadata_keys,
@@ -344,12 +345,101 @@ class SQLiteStore:
         )
         return self._document(rows[0]) if rows else None
 
-    def list_documents(self, collection: str, limit: int = 100, offset: int = 0) -> list[Document]:
-        rows = self._query(
-            "SELECT * FROM documents WHERE collection = ? ORDER BY source_key LIMIT ? OFFSET ?",
-            (collection, limit, offset),
-        )
+    def list_documents(
+        self, collection: str, limit: int = 100, offset: int = 0, query: str | None = None
+    ) -> list[Document]:
+        """List documents by source key; ``query`` keeps those whose title or source key
+        contains it, ignoring ASCII case."""
+        if query:
+            pattern = "%" + _escape_like(query) + "%"
+            rows = self._query(
+                "SELECT * FROM documents WHERE collection = ? "
+                "AND (title LIKE ? ESCAPE '\\' OR source_key LIKE ? ESCAPE '\\') "
+                "ORDER BY source_key LIMIT ? OFFSET ?",
+                (collection, pattern, pattern, limit, offset),
+            )
+        else:
+            rows = self._query(
+                "SELECT * FROM documents WHERE collection = ? ORDER BY source_key LIMIT ? OFFSET ?",
+                (collection, limit, offset),
+            )
         return [self._document(row) for row in rows]
+
+    def documents_by_ids(self, collection: str, document_ids: Sequence[str]) -> dict[str, Document]:
+        """Fetch documents by ID; IDs not in this collection are omitted."""
+        found: dict[str, Document] = {}
+        unique = list(dict.fromkeys(document_ids))
+        for i in range(0, len(unique), _SQLITE_MAX_PARAMS):
+            batch = unique[i : i + _SQLITE_MAX_PARAMS]
+            placeholders = ",".join("?" * len(batch))
+            rows = self._query(
+                f"SELECT * FROM documents "  # noqa: S608 - placeholders only
+                f"WHERE collection = ? AND id IN ({placeholders})",
+                (collection, *batch),
+            )
+            for row in rows:
+                found[row["id"]] = self._document(row)
+        return found
+
+    def chunk_ids_by_document(
+        self, collection: str, document_ids: Sequence[str]
+    ) -> dict[str, list[str]]:
+        """Chunk IDs in reading order for each given document that exists in this collection."""
+        with self._lock:
+            return {
+                document_id: _document_chunk_ids(self._conn, collection, document_id)
+                for document_id in dict.fromkeys(document_ids)
+            }
+
+    def update_documents_metadata(
+        self, collection: str, updates: Mapping[str, Metadata], updated_at: datetime
+    ) -> list[str]:
+        """Replace the metadata of documents and their chunks in one transaction.
+
+        Postings and chunk lengths do not change, so the collection revision is not bumped.
+        Returns the IDs that were found; documents not in this collection are skipped.
+        """
+        for metadata in updates.values():
+            validate_metadata_keys(metadata)
+        found: list[str] = []
+        with self._transaction() as conn:
+            for document_id, metadata in updates.items():
+                encoded = json.dumps(metadata)
+                changed = conn.execute(
+                    "UPDATE documents SET metadata = ?, updated_at = ? "
+                    "WHERE collection = ? AND id = ?",
+                    (encoded, updated_at.isoformat(), collection, document_id),
+                ).rowcount
+                if not changed:
+                    continue
+                found.append(document_id)
+                conn.execute(
+                    "UPDATE chunks INDEXED BY chunks_document "
+                    "SET user_metadata = ?, metadata = json_set(metadata, '$.user', json(?)) "
+                    "WHERE document_id = ? AND collection = ?",
+                    (encoded, encoded, document_id, collection),
+                )
+        return found
+
+    def delete_documents(
+        self, collection: str, document_ids: Sequence[str]
+    ) -> dict[str, list[str]]:
+        """Delete documents in one transaction; return each deleted document's chunk IDs.
+
+        IDs not in this collection are skipped. The revision is bumped once if any was deleted.
+        """
+        deleted: dict[str, list[str]] = {}
+        with self._transaction() as conn:
+            for document_id in dict.fromkeys(document_ids):
+                chunk_ids = _document_chunk_ids(conn, collection, document_id)
+                if conn.execute(
+                    "DELETE FROM documents WHERE collection = ? AND id = ?",
+                    (collection, document_id),
+                ).rowcount:
+                    deleted[document_id] = chunk_ids
+            if deleted:
+                _bump_revision(conn, collection)
+        return deleted
 
     def count_documents(self, collection: str) -> int:
         return int(
@@ -841,6 +931,10 @@ class SQLiteStore:
 def _eval_set_columns(with_items: bool) -> str:
     columns = "id, collection, name, description, item_count, created_at"
     return f"{columns}, items" if with_items else columns
+
+
+def _escape_like(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def _filter_sql(filters: MetadataFilter | None) -> tuple[str, list[Any]]:

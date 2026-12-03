@@ -30,7 +30,7 @@ app = typer.Typer(
     add_completion=False,
 )
 collections_app = typer.Typer(help="Manage collections.", no_args_is_help=True)
-documents_app = typer.Typer(help="Inspect and delete documents.", no_args_is_help=True)
+documents_app = typer.Typer(help="Inspect, tag and delete documents.", no_args_is_help=True)
 config_app = typer.Typer(help="Inspect and validate configuration.", no_args_is_help=True)
 benchmark_app = typer.Typer(help="Run reproducible evaluations.", no_args_is_help=True)
 app.add_typer(collections_app, name="collections")
@@ -263,13 +263,17 @@ def documents_list(
     config: ConfigOption = None,
     limit: int = 100,
     offset: int = 0,
+    query: Annotated[
+        str | None,
+        typer.Option("--query", "-q", help="Only documents whose title or source contains this."),
+    ] = None,
     json_output: JsonOption = False,
 ) -> None:
     """List documents in a collection."""
 
     def body() -> None:
         with _engine(config) as engine:
-            docs = engine.list_documents(collection, limit, offset)
+            docs = engine.list_documents(collection, limit, offset, query)
         if json_output:
             _print_json([d.model_dump(mode="json") for d in docs])
             return
@@ -281,14 +285,70 @@ def documents_list(
 
 @documents_app.command("delete")
 def documents_delete(
-    document_id: str, collection: CollectionOption, config: ConfigOption = None
+    document_ids: Annotated[list[str], typer.Argument(help="One or more document IDs.")],
+    collection: CollectionOption,
+    config: ConfigOption = None,
 ) -> None:
-    """Delete a document and its indexed chunks."""
+    """Delete documents and their indexed chunks."""
 
     def body() -> None:
         with _engine(config) as engine:
-            removed = engine.delete_document(collection, document_id)
-        typer.echo(f"deleted document {document_id} ({removed} chunks)")
+            report = engine.delete_documents(collection, document_ids)
+        for item in report.deleted:
+            typer.echo(f"deleted document {item.document_id} ({item.chunks_removed} chunks)")
+        for missing in report.missing:
+            _err(f"not found: {missing}")
+        if report.missing:
+            raise typer.Exit(1)
+
+    _run(body)
+
+
+def _parse_assignments(values: list[str] | None) -> dict[str, Any]:
+    """``key=value`` pairs; values are read as JSON when they parse, otherwise as text."""
+    parsed: dict[str, Any] = {}
+    for value in values or []:
+        key, sep, raw = value.partition("=")
+        if not sep:
+            raise typer.BadParameter(f"expected key=value, got {value!r}")
+        try:
+            parsed[key] = json.loads(raw)
+        except ValueError:
+            parsed[key] = raw
+    return parsed
+
+
+@documents_app.command("tag")
+def documents_tag(
+    document_ids: Annotated[list[str], typer.Argument(help="One or more document IDs.")],
+    collection: CollectionOption,
+    set_values: Annotated[
+        list[str] | None,
+        typer.Option("--set", help="key=value to set (JSON values, else text). Repeatable."),
+    ] = None,
+    remove: Annotated[
+        list[str] | None, typer.Option("--remove", help="Metadata key to remove. Repeatable.")
+    ] = None,
+    config: ConfigOption = None,
+    json_output: JsonOption = False,
+) -> None:
+    """Set or remove metadata keys on documents without re-indexing them."""
+
+    def body() -> None:
+        values = _parse_assignments(set_values)
+        with _engine(config) as engine:
+            report = engine.update_documents_metadata(
+                collection, document_ids, set=values, remove=remove or []
+            )
+        if json_output:
+            _print_json(report.model_dump(mode="json"))
+        else:
+            for document in report.updated:
+                typer.echo(f"{document.id}	{json.dumps(document.metadata, sort_keys=True)}")
+        for missing in report.missing:
+            _err(f"not found: {missing}")
+        if report.missing:
+            raise typer.Exit(1)
 
     _run(body)
 
@@ -337,18 +397,7 @@ def ingest(
 
 
 def _parse_filters(values: list[str] | None) -> dict[str, Any] | None:
-    if not values:
-        return None
-    filters: dict[str, Any] = {}
-    for value in values:
-        key, sep, raw = value.partition("=")
-        if not sep:
-            raise typer.BadParameter(f"filters must look like key=value, got {value!r}")
-        try:
-            filters[key] = json.loads(raw)
-        except ValueError:
-            filters[key] = raw
-    return filters
+    return _parse_assignments(values) or None
 
 
 @app.command()
