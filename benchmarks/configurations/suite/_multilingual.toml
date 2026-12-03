@@ -1,0 +1,34 @@
+# Shared settings for the multilingual (MIRACL) datasets of the retrieval-v1 suite.
+#
+# minishlab/potion-multilingual-128M is a static (lookup-table) embedding distilled from a
+# multilingual transformer: weaker than a transformer encoder, but it embeds a 132k-passage
+# corpus in seconds on a CPU. The bundled reranker is English-only, so there is no rerank variant.
+# BM25 uses the default language-neutral tokenizer (no stemming, no stopwords).
+
+k_values = [1, 5, 10]
+seed = 13
+split = "dev"
+
+[base.embedding]
+provider = "fastembed"
+model = "minishlab/potion-multilingual-128M"
+
+[base.chunking]
+strategy = "recursive"
+max_tokens = 256
+overlap_tokens = 32
+
+[base.retrieval]
+candidate_k = 50
+
+[[variants]]
+name = "bm25"
+retrieval = { mode = "sparse" }
+
+[[variants]]
+name = "dense"
+retrieval = { mode = "dense" }
+
+[[variants]]
+name = "hybrid"
+retrieval = { mode = "hybrid" }

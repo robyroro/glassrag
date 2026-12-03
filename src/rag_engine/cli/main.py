@@ -33,6 +33,12 @@ collections_app = typer.Typer(help="Manage collections.", no_args_is_help=True)
 documents_app = typer.Typer(help="Inspect, tag and delete documents.", no_args_is_help=True)
 config_app = typer.Typer(help="Inspect and validate configuration.", no_args_is_help=True)
 benchmark_app = typer.Typer(help="Run reproducible evaluations.", no_args_is_help=True)
+datasets_app = typer.Typer(
+    help="Download and verify the public benchmark datasets.", no_args_is_help=True
+)
+suite_app = typer.Typer(help="Run several benchmarks as one suite.", no_args_is_help=True)
+benchmark_app.add_typer(datasets_app, name="datasets")
+benchmark_app.add_typer(suite_app, name="suite")
 app.add_typer(collections_app, name="collections")
 app.add_typer(documents_app, name="documents")
 app.add_typer(config_app, name="config")
@@ -575,15 +581,189 @@ def benchmark_run(
     from rag_engine.evaluation.runner import BenchmarkRunner, load_benchmark_config
 
     def body() -> None:
-        configure_logging(
-            load_settings().logging.model_copy(update={"level": "WARNING"}), stream=sys.stderr
-        )
+        _quiet_logging()
         cfg = load_benchmark_config(config_file)
         if max_queries is not None:
             cfg = replace(cfg, max_queries=max_queries)
         report = BenchmarkRunner(cfg, output_root=output, log=_err).run()
         typer.echo((report / "summary.md").read_text(encoding="utf-8"))
         _err(f"report written to {report}")
+
+    _run(body)
+
+
+DatasetsRootOption = Annotated[
+    Path, typer.Option("--root", help="Directory that holds the datasets.")
+]
+_DEFAULT_DATASETS_ROOT = Path("benchmarks/datasets")
+
+
+def _quiet_logging() -> None:
+    configure_logging(
+        load_settings().logging.model_copy(update={"level": "WARNING"}), stream=sys.stderr
+    )
+
+
+def _catalog_specs(names: list[str]) -> list[Any]:
+    from rag_engine.core.errors import InvalidInputError
+    from rag_engine.evaluation.catalog import CATALOG
+
+    unknown = [n for n in names if n not in CATALOG]
+    if unknown:
+        raise InvalidInputError(
+            f"unknown dataset(s): {', '.join(unknown)}; known: {', '.join(CATALOG)}"
+        )
+    return [CATALOG[n] for n in names] if names else list(CATALOG.values())
+
+
+@datasets_app.command("list")
+def datasets_list(
+    root: DatasetsRootOption = _DEFAULT_DATASETS_ROOT, as_json: JsonOption = False
+) -> None:
+    """List the catalogued datasets and whether each is installed and verified."""
+    from rag_engine.evaluation.catalog import CATALOG
+    from rag_engine.evaluation.fetch import dataset_status
+
+    def body() -> None:
+        rows = []
+        for spec in CATALOG.values():
+            status = dataset_status(spec, root)
+            rows.append(
+                {
+                    "name": spec.name,
+                    "title": spec.title,
+                    "language": spec.language,
+                    "split": spec.split,
+                    "documents": spec.documents,
+                    "queries": spec.queries,
+                    "download_mb": round(sum(f.size for f in spec.files) / 1024**2, 1),
+                    "license": spec.license,
+                    "installed": status.installed,
+                    "verified": status.matches,
+                }
+            )
+        if as_json:
+            _print_json(rows)
+            return
+        typer.echo(
+            f"{'name':<11} {'lang':<4} {'split':<5} {'docs':>8} {'queries':>7} "
+            f"{'MB':>6}  status      license"
+        )
+        for r in rows:
+            state = "verified" if r["verified"] else ("modified" if r["installed"] else "missing")
+            typer.echo(
+                f"{r['name']:<11} {r['language']:<4} {r['split']:<5} {r['documents']:>8,} "
+                f"{r['queries']:>7,} {r['download_mb']:>6}  {state:<10}  {r['license']}"
+            )
+
+    _run(body)
+
+
+@datasets_app.command("fetch")
+def datasets_fetch(
+    names: Annotated[
+        list[str] | None, typer.Argument(help="Datasets to fetch (default: all).")
+    ] = None,
+    root: DatasetsRootOption = _DEFAULT_DATASETS_ROOT,
+    force: Annotated[
+        bool, typer.Option(help="Move a modified copy aside and fetch a fresh one.")
+    ] = False,
+) -> None:
+    """Download, verify (SHA-256) and convert datasets into the BEIR layout."""
+    from rag_engine.evaluation.fetch import fetch_dataset
+
+    def body() -> None:
+        for spec in _catalog_specs(names or []):
+            _err(f"{spec.name}: {spec.title}. License: {spec.license}. Cite: {spec.citation}")
+            fetch_dataset(spec, root, force=force, log=_err)
+
+    _run(body)
+
+
+@datasets_app.command("verify")
+def datasets_verify(
+    names: Annotated[
+        list[str] | None, typer.Argument(help="Datasets to check (default: all installed).")
+    ] = None,
+    root: DatasetsRootOption = _DEFAULT_DATASETS_ROOT,
+) -> None:
+    """Recompute dataset fingerprints and compare them with the catalog."""
+    from rag_engine.evaluation.fetch import dataset_status
+
+    def body() -> None:
+        failed = False
+        for spec in _catalog_specs(names or []):
+            status = dataset_status(spec, root)
+            if not status.installed:
+                if names:
+                    typer.echo(f"{spec.name}: missing ({status.path})")
+                    failed = True
+                continue
+            verdict = "ok" if status.matches else "MODIFIED"
+            typer.echo(f"{spec.name}: {verdict} ({status.fingerprint})")
+            failed = failed or not status.matches
+        if failed:
+            raise typer.Exit(1)
+
+    _run(body)
+
+
+@suite_app.command("run")
+def suite_run(
+    suite_file: Annotated[Path, typer.Argument(help="Suite TOML file.")],
+    output: Annotated[Path, typer.Option(help="Directory for reports.")] = Path(
+        "benchmarks/reports"
+    ),
+    max_queries: Annotated[
+        int | None, typer.Option(help="Sample this many queries per dataset (a quick check).")
+    ] = None,
+    allow_modified: Annotated[
+        bool, typer.Option(help="Run even if a dataset differs from its catalog entry.")
+    ] = False,
+) -> None:
+    """Run every benchmark of a suite and write a combined summary."""
+    from rag_engine.evaluation.suite import SuiteRunner, load_suite
+
+    def body() -> None:
+        _quiet_logging()
+        suite = load_suite(suite_file)
+        report = SuiteRunner(
+            suite,
+            output_root=output,
+            max_queries=max_queries,
+            allow_modified=allow_modified,
+            log=_err,
+        ).run()
+        typer.echo((report / "summary.md").read_text(encoding="utf-8"))
+        _err(f"suite report written to {report}")
+
+    _run(body)
+
+
+@benchmark_app.command("compare")
+def benchmark_compare(
+    base: Annotated[Path, typer.Argument(help="Base report directory.")],
+    new: Annotated[Path, typer.Argument(help="New report directory (may equal the base).")],
+    metric: Annotated[str, typer.Option(help="Per-query metric to compare.")] = "ndcg@10",
+    base_variant: Annotated[str | None, typer.Option(help="Variant of the base report.")] = None,
+    new_variant: Annotated[str | None, typer.Option(help="Variant of the new report.")] = None,
+    as_json: JsonOption = False,
+) -> None:
+    """Compare two benchmark reports query by query, with intervals and p-values."""
+    from rag_engine.evaluation.reports import compare_reports, load_report, render_comparison
+
+    def body() -> None:
+        result = compare_reports(
+            load_report(base),
+            load_report(new),
+            metric=metric,
+            base_variant=base_variant,
+            new_variant=new_variant,
+        )
+        if as_json:
+            _print_json(result)
+        else:
+            typer.echo(render_comparison(result))
 
     _run(body)
 

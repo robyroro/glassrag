@@ -1,0 +1,4 @@
+# MIRACL v1.0 (yo), dev split, full corpus. Fetch with: rag-engine benchmark datasets fetch miracl-yo
+extends = "_multilingual.toml"
+name = "miracl-yo"
+dataset = "../../datasets/miracl-yo"

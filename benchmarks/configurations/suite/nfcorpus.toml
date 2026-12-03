@@ -1,0 +1,4 @@
+# BEIR nfcorpus, test split. Fetch with: rag-engine benchmark datasets fetch nfcorpus
+extends = "_english.toml"
+name = "nfcorpus"
+dataset = "../../datasets/nfcorpus"

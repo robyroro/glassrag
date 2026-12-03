@@ -1,0 +1,19 @@
+# Reproducible retrieval suite: four English BEIR datasets and two MIRACL languages.
+#
+#   rag-engine benchmark datasets fetch            # all six, about 160 MB, checksums verified
+#   rag-engine benchmark suite run benchmarks/suites/retrieval-v1.toml
+#
+# Add --max-queries 20 to sample fewer queries (the corpora are still indexed in full).
+
+name = "retrieval-v1"
+description = "Retrieval baselines on BEIR SciFact, NFCorpus, ArguAna, SCIDOCS and MIRACL Swahili and Yoruba."
+baseline = "bm25"
+metric = "ndcg@10"
+benchmarks = [
+    "../configurations/suite/scifact.toml",
+    "../configurations/suite/nfcorpus.toml",
+    "../configurations/suite/arguana.toml",
+    "../configurations/suite/scidocs.toml",
+    "../configurations/suite/miracl-sw.toml",
+    "../configurations/suite/miracl-yo.toml",
+]

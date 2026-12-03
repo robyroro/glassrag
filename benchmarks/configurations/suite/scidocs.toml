@@ -1,0 +1,4 @@
+# BEIR scidocs, test split. Fetch with: rag-engine benchmark datasets fetch scidocs
+extends = "_english.toml"
+name = "scidocs"
+dataset = "../../datasets/scidocs"
