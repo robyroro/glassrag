@@ -176,6 +176,27 @@ class ContextSettings(_Section):
     compression_rank_weight: float = Field(default=0.3, ge=0, le=1)
 
 
+class GroundingSettings(_Section):
+    entailment: Literal["none", "onnx"] = Field(
+        default="none",
+        description="onnx: check each citation with a local NLI cross-encoder (ONNX Runtime).",
+    )
+    model: str = "cross-encoder/nli-deberta-v3-xsmall"
+    onnx_file: str = "onnx/model.onnx"
+    revision: str | None = None
+    cache_dir: Path | None = None
+    premise: Literal["sentences", "passage"] = "sentences"
+    window_sentences: int = Field(default=2, ge=1, le=10)
+    threshold: float = Field(default=0.5, gt=0, lt=1)
+    enforce: bool = Field(
+        default=False,
+        description="Mark an answer unsupported when none of its citations is entailed.",
+    )
+    max_length: int = Field(default=512, ge=32, le=4096)
+    batch_size: int = Field(default=16, ge=1)
+    threads: int | None = Field(default=None, ge=1)
+
+
 class GenerationSettings(_Section):
     provider: Literal[
         "none", "ollama", "openai", "anthropic", "gemini", "openai_compatible", "vllm", "llamacpp"
@@ -345,6 +366,7 @@ class Settings(BaseSettings):
     retrieval: RetrievalSettings = Field(default_factory=RetrievalSettings)
     reranking: RerankingSettings = Field(default_factory=RerankingSettings)
     context: ContextSettings = Field(default_factory=ContextSettings)
+    grounding: GroundingSettings = Field(default_factory=GroundingSettings)
     generation: GenerationSettings = Field(default_factory=GenerationSettings)
     ingestion: IngestionSettings = Field(default_factory=IngestionSettings)
     api: ApiSettings = Field(default_factory=ApiSettings)

@@ -20,6 +20,7 @@ ANSWER_METRICS = (
     "citation_validity",
     "mean_citation_lexical_support",
     "low_support_citation_rate",
+    "entailed_citation_rate",
     "unsupported_rate",
     "false_abstention_rate",
     "correct_abstention_rate",

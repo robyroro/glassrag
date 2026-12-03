@@ -64,6 +64,13 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 | `ordering` | `rank` | `rank` or `document` (group by document, reading order) |
 | `compression` | `none` | `extractive`: keep the query-relevant sentences of more chunks instead of whole chunks; see [Context compression](#context-compression) |
 | `compression_scorer`, `compression_rank_weight` | `lexical`, 0.3 | Sentence relevance: `lexical` (BM25 over the candidate sentences) or `dense` (the embedding model); weight of the chunk's retrieval rank in a sentence's score |
+| **grounding** | | Citation checking; see [Citation checking](#citation-checking) |
+| `entailment` | `none` | `onnx`: check each citation with a local natural language inference model |
+| `model`, `onnx_file`, `revision` | `cross-encoder/nli-deberta-v3-xsmall`, `onnx/model.onnx`, latest | Hugging Face repository of an NLI cross-encoder with an ONNX export and `config.json` labels |
+| `premise`, `window_sentences` | `sentences`, 2 | Score windows of consecutive sentences of the cited text and keep the best (`sentences`), or the whole text as one premise (`passage`) |
+| `threshold` | 0.5 | Entailment probability at which a citation counts as entailed |
+| `enforce` | `false` | Mark an answer `unsupported` when none of its citations is entailed |
+| `max_length`, `batch_size`, `threads`, `cache_dir` | 512, 16, auto, `<data_dir>/models` | Inference options |
 | **generation** | | |
 | `provider` | `none` | `none`, `ollama`, `vllm`, `llamacpp`, `openai`, `anthropic`, `gemini`, `openai_compatible` |
 | `model` | — | Required when a provider is set |
@@ -166,6 +173,29 @@ Citations still point to the chunk, and each context item lists the character ra
 chunk it contains (`spans`). Measurements are in the
 [experiment log](../research/experiment-log.md); the benchmark runner measures it on your data
 with `context_budgets` (see [Evaluation](evaluation.md)).
+
+## Citation checking
+
+Every answer's citation markers are checked against the context: markers that point to no
+source are reported as invalid, and each valid citation gets `lexical_support`, the share of the
+citing sentence's content words found in the source. That is cheap but cannot tell a source that
+supports a sentence from one that uses the same words to say the opposite.
+
+With `grounding.entailment = "onnx"` each citation is also read by a natural language inference
+(NLI) cross-encoder, run locally with ONNX Runtime (no PyTorch): the cited text is the premise and
+each sentence citing it the hypothesis. The citation gets `entailment` (the lowest probability,
+over its citing sentences, that the source entails the sentence), `contradiction` (the highest
+probability that it contradicts one) and `entailed` (`entailment >= threshold`). The model files
+are downloaded from the Hugging Face Hub on the first answer (about 290 MB for the default
+model); pin `revision` for reproducible results. The web console shows the entailment of the
+selected citation and flags citations that are not entailed or look contradicted.
+
+NLI models are trained mostly on one-sentence premises, so by default the cited text is split
+into windows of `window_sentences` sentences and the best window counts. With `enforce = true`
+an answer none of whose citations is entailed gets the status `unsupported`; otherwise the scores
+are reported and the status is unchanged. How well the checks separate supported from unsupported
+citations, and the threshold, are measured in the
+[experiment log](../research/experiment-log.md) (`scripts/entailment_benchmark.py`).
 
 ## Changing models
 

@@ -29,6 +29,19 @@ function EvidenceBody({ evidence }: { evidence: Evidence }) {
           )}
         </p>
       )}
+      {evidence.entailment !== null && (
+        <p>
+          Entailment {evidence.entailment.toFixed(2)}
+          {evidence.entailed === false && (
+            <span className="support-low"> Not entailed: the passage may not state this.</span>
+          )}
+          {evidence.contradiction !== null &&
+            evidence.contradiction >= 0.5 &&
+            evidence.contradiction > evidence.entailment && (
+              <span className="support-low"> The passage may contradict the statement.</span>
+            )}
+        </p>
+      )}
       <div className="evidence-body">
         <div className="gutter" aria-hidden="true">
           {span && (

@@ -74,8 +74,15 @@ from rag_engine.core.protocols import (
     VectorStore,
 )
 from rag_engine.core.tokens import build_token_counter
-from rag_engine.factory import build_embedder, build_generator, build_reranker, build_vector_store
+from rag_engine.factory import (
+    build_embedder,
+    build_entailment,
+    build_generator,
+    build_reranker,
+    build_vector_store,
+)
 from rag_engine.grounding.citations import check_grounding
+from rag_engine.grounding.entailment import EntailmentScorer
 from rag_engine.grounding.prompts import build_messages
 from rag_engine.ingestion.detect import SUPPORTED_EXTENSIONS, DocumentFormat, detect_format
 from rag_engine.ingestion.parsers import parse
@@ -186,8 +193,12 @@ class RAGEngine:
         generator: GenerationProvider | None = None,
         token_counter: TokenCounter | None = None,
         telemetry: Telemetry | None = None,
+        entailment: EntailmentScorer | None = None,
     ) -> None:
         self.settings = settings
+        self._entailment_override = entailment
+        self.entailment: EntailmentScorer | None = entailment
+        self._grounding: object = None
         self.telemetry: Telemetry = telemetry or NOOP
         self.store = store
         self.vectors = vectors
@@ -237,6 +248,10 @@ class RAGEngine:
         self.assembler = ContextAssembler(
             self.token_counter, settings.context, embedder=self.embedder
         )
+        if self._entailment_override is None and settings.grounding != self._grounding:
+            # Built lazily: the model loads on the first answer that needs it.
+            self.entailment = build_entailment(settings)
+        self._grounding = settings.grounding
 
     def reconfigure(
         self,
@@ -947,7 +962,15 @@ class RAGEngine:
         context: AssembledContext,
         generation: GenerationResult,
     ) -> Answer:
-        check = check_grounding(generation.text, context, question)
+        grounding = self.settings.grounding
+        check = check_grounding(
+            generation.text,
+            context,
+            question,
+            entailment=self.entailment,
+            threshold=grounding.threshold,
+            enforce=grounding.enforce,
+        )
         return Answer(
             query=question,
             collection=retrieval.collection,

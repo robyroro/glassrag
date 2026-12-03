@@ -9,11 +9,15 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from rag_engine.chunking.strategies import sentence_spans
 from rag_engine.core.models import AnswerStatus, AssembledContext, Citation, ContextItem
 from rag_engine.grounding.prompts import ABSTAIN_TOKEN
 from rag_engine.retrieval.lexical import ENGLISH_STOPWORDS, LexicalTokenizer
+
+if TYPE_CHECKING:
+    from rag_engine.grounding.entailment import EntailmentScorer
 
 _MARKER_GROUP_RE = re.compile(r"\[(\s*\d{1,4}(?:\s*[,;]\s*\d{1,4})*\s*)\]")
 _tokenizer = LexicalTokenizer(split_identifiers=False)
@@ -111,7 +115,21 @@ def lexical_support(claim: str, evidence: str) -> float | None:
     return round(len(terms & set(_tokenizer.tokenize(evidence))) / len(terms), 4)
 
 
-def check_grounding(answer: str, context: AssembledContext, query: str) -> GroundingCheck:
+def check_grounding(
+    answer: str,
+    context: AssembledContext,
+    query: str,
+    *,
+    entailment: EntailmentScorer | None = None,
+    threshold: float = 0.5,
+    enforce: bool = False,
+) -> GroundingCheck:
+    """Validate the answer's citation markers against the context and score their support.
+
+    With an ``entailment`` scorer each citation also gets the probability that its source entails
+    the sentences citing it; with ``enforce``, an answer none of whose citations is entailed is
+    marked unsupported.
+    """
     if is_abstention(answer):
         return GroundingCheck(
             AnswerStatus.ABSTAINED, (), (), "the model reported insufficient evidence"
@@ -122,7 +140,11 @@ def check_grounding(answer: str, context: AssembledContext, query: str) -> Groun
     citations: list[Citation] = []
     invalid: list[int] = []
     claims = _claims_by_marker(answer)
-    for marker in extract_markers(answer):
+    markers = extract_markers(answer)
+    entailment_scores = (
+        _entailment_by_marker(entailment, context, claims, markers) if entailment else {}
+    )
+    for marker in markers:
         item = context.by_marker(marker)
         if item is None:
             invalid.append(marker)
@@ -134,6 +156,7 @@ def check_grounding(answer: str, context: AssembledContext, query: str) -> Groun
             for s in (lexical_support(c, evidence) for c in claims.get(marker, []))
             if s is not None
         ]
+        entailed, contradicted = entailment_scores.get(marker, (None, None))
         citations.append(
             Citation(
                 marker=marker,
@@ -147,7 +170,38 @@ def check_grounding(answer: str, context: AssembledContext, query: str) -> Groun
                 retrieval_score=item.retrieval_score,
                 score_kind=item.score_kind,
                 lexical_support=min(scores) if scores else None,
+                entailment=entailed,
+                contradiction=contradicted,
+                entailed=None if entailed is None else entailed >= threshold,
             )
         )
     status = AnswerStatus.ANSWERED if citations else AnswerStatus.UNSUPPORTED
-    return GroundingCheck(status, tuple(citations), tuple(invalid), None)
+    reason = None
+    if enforce and entailment is not None and citations and not any(c.entailed for c in citations):
+        status = AnswerStatus.UNSUPPORTED
+        reason = "no citation is entailed by its source"
+    return GroundingCheck(status, tuple(citations), tuple(invalid), reason)
+
+
+def _entailment_by_marker(
+    scorer: EntailmentScorer,
+    context: AssembledContext,
+    claims: dict[int, list[str]],
+    markers: list[int],
+) -> dict[int, tuple[float, float]]:
+    """Per marker: the lowest entailment and highest contradiction over the citing sentences."""
+    pairs: list[tuple[str, str]] = []
+    owners: list[int] = []
+    for marker in markers:
+        item = context.by_marker(marker)
+        if item is None:
+            continue
+        premise = f"{item.chunk.metadata.document_title}\n{item.text}"
+        for claim in dict.fromkeys(c for c in claims.get(marker, []) if c.strip()):
+            pairs.append((premise, claim))
+            owners.append(marker)
+    result: dict[int, tuple[float, float]] = {}
+    for marker, score in zip(owners, scorer.score(pairs), strict=True):
+        low, high = result.get(marker, (1.0, 0.0))
+        result[marker] = (min(low, score.entailment), max(high, score.contradiction))
+    return result
