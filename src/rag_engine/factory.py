@@ -41,6 +41,18 @@ def build_embedder(settings: Settings) -> EmbeddingProvider:
     cfg = settings.embedding
     if cfg.provider == "hashing":
         return HashingEmbedder(dimension=cfg.dimension or 512)
+    if cfg.provider == "sentence_transformers":
+        from rag_engine.embeddings.sentence_transformers import SentenceTransformersEmbedder
+
+        return SentenceTransformersEmbedder(
+            cfg.model,
+            cache_dir=settings.model_cache_dir,
+            device=cfg.device,
+            batch_size=cfg.batch_size,
+            query_prefix=cfg.query_prefix,
+            passage_prefix=cfg.passage_prefix,
+            trust_remote_code=cfg.trust_remote_code,
+        )
     return FastEmbedProvider(
         cfg.model,
         cache_dir=settings.model_cache_dir,
@@ -69,6 +81,16 @@ def build_reranker(settings: Settings) -> Reranker | None:
     cfg = settings.reranking
     if cfg.provider == "none":
         return None
+    if cfg.provider == "sentence_transformers":
+        from rag_engine.embeddings.sentence_transformers import SentenceTransformersReranker
+
+        return SentenceTransformersReranker(
+            cfg.model,
+            cache_dir=cfg.cache_dir or settings.model_cache_dir,
+            device=cfg.device,
+            batch_size=cfg.batch_size,
+            trust_remote_code=cfg.trust_remote_code,
+        )
     return FastEmbedReranker(
         cfg.model,
         cache_dir=cfg.cache_dir or settings.model_cache_dir,

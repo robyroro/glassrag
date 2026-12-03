@@ -48,6 +48,8 @@ All notable changes to this project are documented here. The format follows
   URLs, optional keys, streamed token usage for vLLM, and health checks that name the served
   models or report a model still loading) and `gemini` (the Gemini API with system instructions,
   JSON output, streaming, token usage and safety blocks reported as errors).
+- `sentence_transformers` embedding and reranking providers for PyTorch-only models such as
+  BGE-M3 (optional extra `sentence-transformers`, settings `device` and `trust_remote_code`).
 
 ### Changed
 
