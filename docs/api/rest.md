@@ -59,10 +59,13 @@ From Python, use the client in `rag_engine.client` ([guide](../guides/python-sdk
 | POST | `/collections` | Create a collection `{"name": "..."}` |
 | GET | `/collections/{name}` | Collection details and counts |
 | DELETE | `/collections/{name}` | Delete a collection and all indexed data |
-| GET | `/collections/{name}/documents` | List documents |
+| GET | `/collections/{name}/documents` | List documents; `q` keeps titles or source keys containing it |
 | GET | `/collections/{name}/documents/{id}` | Document details |
 | GET | `/collections/{name}/documents/{id}/chunks` | Chunks with provenance |
+| PATCH | `/collections/{name}/documents/{id}` | Set and remove metadata keys without re-indexing |
+| PATCH | `/collections/{name}/documents` | The same patch on up to 500 documents |
 | DELETE | `/collections/{name}/documents/{id}` | Delete a document and its chunks |
+| POST | `/collections/{name}/documents/delete` | Delete up to 500 documents |
 | POST | `/ingestion` | Upload documents (multipart); `?wait=true` to ingest synchronously |
 | GET | `/ingestion/{job_id}` | Ingestion progress and per-file results |
 | POST | `/retrieval` | Ranked evidence with a per-stage trace |
@@ -85,6 +88,24 @@ the console then calls the endpoints above with the key the user enters.
 
 Evaluation sets and runs are described in [the evaluation guide](../guides/evaluation.md#evaluating-a-live-collection).
 `rag-engine benchmark run` remains the tool for comparing methods on public datasets.
+
+### Document metadata and bulk operations
+
+- **Patch.** `{"set": {"team": "security", "reviewed": true}, "remove": ["draft"]}` sets and
+  removes keys; other keys stay. `null` is a value that can be set. A key in both lists, a patch
+  that changes nothing, an invalid key or the reserved key `document_id` is 400 `invalid_input`.
+  Any key may change, including the parser's `extracted_*` keys.
+- **Effect.** Lexical, dense and hybrid filters see the new values at once. Nothing is re-parsed
+  or re-embedded, `version` stays, `updated_at` changes. Uploading the same content again keeps
+  the edited metadata (it is skipped as unchanged); uploading changed content replaces it with the
+  upload's metadata.
+- **Bulk.** `PATCH .../documents` takes `document_ids` plus `set` and `remove` and returns
+  `{"updated": [Document], "missing": [id]}`. `POST .../documents/delete` takes `document_ids` and
+  returns `{"deleted": [{"document_id", "chunks_removed"}], "missing": [id]}`. IDs that are not in
+  the collection are listed in `missing` rather than failing the request, so repeating it is safe.
+  A single-document patch on a missing document is 404 `document_not_found`.
+- **Search.** `GET .../documents?q=guide` matches titles and source keys by substring, ignoring
+  ASCII case; results stay ordered by source key.
 
 ### Evaluation sets and runs
 
