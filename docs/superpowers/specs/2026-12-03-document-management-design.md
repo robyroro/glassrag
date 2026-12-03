@@ -92,7 +92,8 @@ CHANGELOG.
 | `POST /collections/{c}/documents/delete` | `BulkDelete {document_ids}` | `BulkDeleteReport` |
 
 Bulk delete is a POST to a sub-path because a DELETE with a body is poorly supported by proxies
-and clients. Validation errors are 422 `invalid_input`, as elsewhere. Scoped API keys apply as
+and clients. Body schema errors are 422 `invalid_request` and patch rule errors (overlap, empty
+patch, reserved or invalid key) are 400 `invalid_input`, as elsewhere in the API. Scoped API keys apply as
 for every collection route.
 
 ### CLI
@@ -126,7 +127,7 @@ for every collection route.
 - Unknown collection: 404; scoped key without access: 403 (as today).
 - Single-document patch on a missing document: 404 `document_not_found`.
 - Bulk with every ID missing: 200 with everything in `missing`.
-- Vector store failure: 503 `vector_store_error` (existing mapping), SQLite unchanged.
+- Vector store failure: 502 `vector_store_error` (existing mapping), SQLite unchanged.
 
 ## Testing
 
