@@ -26,7 +26,7 @@ import tempfile
 import time
 import tomllib
 from collections import defaultdict
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -38,7 +38,7 @@ from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 
 from rag_engine.config import Settings
 from rag_engine.core.errors import ConfigurationError, InvalidInputError
-from rag_engine.core.models import IngestionStatus
+from rag_engine.core.models import IngestionStatus, RetrievedChunk
 from rag_engine.engine import IngestionSource, RAGEngine
 from rag_engine.evaluation.answers import answer_record, summarize_answers
 from rag_engine.evaluation.catalog import catalog_check
@@ -48,6 +48,7 @@ from rag_engine.evaluation.evidence import (
     SelectedChunk,
     evidence_metrics,
     locate_evidence,
+    span_scores,
 )
 from rag_engine.evaluation.metrics import latency_summary, retrieval_metrics
 from rag_engine.factory import build_generator, build_reranker
@@ -98,7 +99,12 @@ class BenchmarkConfig:
     scopes: tuple[str, ...] = ("corpus",)
     evidence_budgets: tuple[int, ...] = ()
     evidence_returned: bool = False
+    context_budgets: tuple[int, ...] = ()
     source: Path | None = None
+
+    @property
+    def needs_evidence(self) -> bool:
+        return bool(self.evidence_budgets or self.evidence_returned or self.context_budgets)
 
     def result_name(self, variant: str, scope: str) -> str:
         """Variant name in results: suffixed with ``@scope`` unless only the corpus scope runs."""
@@ -170,6 +176,14 @@ def load_benchmark_config(path: str | Path) -> BenchmarkConfig:
             "evidence_returned measures the hits a variant returns (its top_k and adaptive depth);"
             " evidence_budgets fill a budget from the candidates: choose one"
         )
+    context_budgets = tuple(sorted({int(b) for b in raw.get("context_budgets", ())}))
+    if any(b <= 0 for b in context_budgets):
+        raise ConfigurationError("context_budgets must be positive token counts")
+    if context_budgets and budgets:
+        raise ConfigurationError(
+            "context_budgets assemble the context from the hits a variant returns;"
+            " evidence_budgets fill a budget from the candidates: choose one"
+        )
     return BenchmarkConfig(
         name=str(raw.get("name", path.stem)),
         dataset=dataset,
@@ -185,6 +199,7 @@ def load_benchmark_config(path: str | Path) -> BenchmarkConfig:
         scopes=scopes,
         evidence_budgets=budgets,
         evidence_returned=evidence_returned,
+        context_budgets=context_budgets,
         source=path.resolve(),
     )
 
@@ -438,9 +453,10 @@ class BenchmarkRunner:
                 "passages": sum(e.passages for e in evidence.values()),
                 "unlocated_passages": sum(e.unlocated for e in evidence.values()),
             }
-            if self.config.evidence_budgets or self.config.evidence_returned
+            if self.config.needs_evidence
             else None,
             "evidence_returned": self.config.evidence_returned,
+            "context_budgets": list(self.config.context_budgets),
             "metric_definitions": {
                 "recall@k": "relevant documents in top k / all relevant documents",
                 "precision@k": "relevant documents in top k / k",
@@ -457,6 +473,9 @@ class BenchmarkRunner:
                 "evidence_hit@B": "1 if some evidence passage is at least half covered within B",
                 "returned_*": "with evidence_returned: the hits the variant returns (top_k, "
                 "adaptive depth): their number, tokens, evidence recall and hit with no budget",
+                "context_*@B": "the context the assembler builds from the returned hits within B "
+                "tokens (filters, document cap, compression): evidence recall and hit over the "
+                "text it contains, its tokens and its chunks",
                 "answer_metrics": "EM, token F1, containment (SQuAD normalization)",
                 "abstentions": "an abstention on an answerable query scores 0 on answer metrics",
                 "judging": "all metrics are deterministic; no model-judged metrics are computed",
@@ -509,7 +528,7 @@ class BenchmarkRunner:
         self, dataset: EvalDataset, settings: Settings
     ) -> dict[str, LocatedEvidence]:
         """Evidence spans per query, in the extracted text that chunk offsets refer to."""
-        if not self.config.evidence_budgets and not self.config.evidence_returned:
+        if not self.config.needs_evidence:
             return {}
         wanted = {doc for q in dataset.queries if q.evidence for doc in dataset.qrels.get(q.id, {})}
         texts: dict[str, str] = {}
@@ -562,7 +581,7 @@ class BenchmarkRunner:
         top_k: int | None = min(max_k * 3, engine.settings.retrieval.candidate_k)
         if budgets:
             top_k = engine.settings.retrieval.candidate_k
-        if self.config.evidence_returned:
+        if self.config.evidence_returned or self.config.context_budgets:
             top_k = None  # the variant's own top_k and adaptive depth decide
 
         for query in dataset.queries:
@@ -608,7 +627,7 @@ class BenchmarkRunner:
                 for name, value in scores.items():
                     sums[name] += value
                 located = evidence.get(query.id)
-                if (budgets or self.config.evidence_returned) and located is not None:
+                if self.config.needs_evidence and located is not None:
                     chunks = [
                         SelectedChunk(
                             document=doc_map.get(hit.chunk.metadata.document_id, ""),
@@ -628,6 +647,10 @@ class BenchmarkRunner:
                         }
                     else:
                         passage_scores = evidence_metrics(chunks, located, budgets)
+                    for budget in self.config.context_budgets:
+                        passage_scores |= self._context_scores(
+                            engine, retrieval.hits, query.text, budget, doc_map, located
+                        )
                     for name, value in passage_scores.items():
                         evidence_sums[name] += value
                     scores = {**scores, **passage_scores}
@@ -655,7 +678,7 @@ class BenchmarkRunner:
         summary: dict[str, Any] = {
             "queries": len(rows),
             "judged_queries": judged,
-            "evidence_queries": evaluated if budgets or self.config.evidence_returned else None,
+            "evidence_queries": evaluated if self.config.needs_evidence else None,
             "retrieval": retrieval_summary,
             "latency": {
                 name: latency_summary(values) for name, values in sorted(latencies.items())
@@ -665,6 +688,33 @@ class BenchmarkRunner:
         if generate:
             summary["generation"] = self._summarize_answers(answer_records, engine)
         return summary, rows
+
+    @staticmethod
+    def _context_scores(
+        engine: RAGEngine,
+        hits: Sequence[RetrievedChunk],
+        query: str,
+        budget: int,
+        doc_map: dict[str, str],
+        located: LocatedEvidence,
+    ) -> dict[str, float]:
+        """Evidence in the context ``query`` would assemble from ``hits`` within ``budget``."""
+        context = engine.assembler.assemble(hits, budget_tokens=budget, query=query)
+        spans: dict[str, list[tuple[int, int]]] = {}
+        for item in context.items:
+            location = item.chunk.metadata.location
+            document = doc_map.get(item.chunk.metadata.document_id, "")
+            spans.setdefault(document, []).extend(
+                (location.char_start + start, location.char_start + end)
+                for start, end in item.spans
+            )
+        recall, hit = span_scores(spans, located)
+        return {
+            f"context_evidence_recall@{budget}": recall,
+            f"context_evidence_hit@{budget}": hit,
+            f"context_tokens@{budget}": float(context.token_count),
+            f"context_chunks@{budget}": float(len(context.items)),
+        }
 
     def _summarize_answers(
         self, records: list[dict[str, Any]], engine: RAGEngine
@@ -796,6 +846,36 @@ def render_summary(manifest: dict[str, Any], results: dict[str, Any]) -> str:
             "",
             "Means over the queries with evidence: hits and tokens returned, and the fraction of "
             "evidence characters inside them (best annotator), with no budget.",
+        ]
+    context_budgets = manifest.get("context_budgets") or []
+    if context_budgets:
+        b = context_budgets
+        lines += [
+            "",
+            "## Evidence in the assembled context",
+            "",
+            "| Variant | "
+            + " | ".join(f"Recall@{x}" for x in b)
+            + " | "
+            + " | ".join(f"Hit@{x}" for x in b)
+            + " | "
+            + " | ".join(f"Chunks@{x}" for x in b)
+            + " |",
+            "|---|" + "---:|" * (3 * len(b)),
+        ]
+        for name, result in results.items():
+            r = result["retrieval"]
+            if f"context_evidence_recall@{b[0]}" not in r:
+                continue
+            cells = [f"{r[f'context_evidence_recall@{x}']:.3f}" for x in b]
+            cells += [f"{r[f'context_evidence_hit@{x}']:.3f}" for x in b]
+            cells += [f"{r[f'context_chunks@{x}']:.1f}" for x in b]
+            lines.append(f"| {name} | " + " | ".join(cells) + " |")
+        lines += [
+            "",
+            "Recall@B: fraction of the evidence characters inside the context the assembler "
+            "builds within B tokens (best annotator); Hit@B: some passage at least half covered; "
+            "Chunks@B: context items (whole, truncated or compressed chunks).",
         ]
     generation = {n: r["generation"] for n, r in results.items() if "generation" in r}
     if generation:

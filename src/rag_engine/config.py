@@ -168,6 +168,12 @@ class ContextSettings(_Section):
     dedup_jaccard: float = Field(default=0.85, gt=0, le=1)
     min_truncated_tokens: int = Field(default=48, ge=0)
     ordering: Literal["rank", "document"] = "rank"
+    compression: Literal["none", "extractive"] = Field(
+        default="none",
+        description="extractive: keep the query-relevant sentences of more chunks in the budget.",
+    )
+    compression_scorer: Literal["lexical", "dense"] = "lexical"
+    compression_rank_weight: float = Field(default=0.3, ge=0, le=1)
 
 
 class GenerationSettings(_Section):
