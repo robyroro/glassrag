@@ -40,13 +40,13 @@ class Report:
     def scores(self, variant: str, metric: str) -> dict[str, float]:
         if variant not in self.per_query:
             raise InvalidInputError(f"report {self.path.name} has no variant '{variant}'")
-        scores = {}
-        for query_id, metrics in self.per_query[variant].items():
-            if metric not in metrics:
-                raise InvalidInputError(
-                    f"report {self.path.name} has no per-query metric '{metric}'"
-                )
-            scores[query_id] = metrics[metric]
+        scores = {
+            query_id: metrics[metric]
+            for query_id, metrics in self.per_query[variant].items()
+            if metric in metrics
+        }
+        if not scores:
+            raise InvalidInputError(f"report {self.path.name} has no per-query metric '{metric}'")
         return scores
 
 

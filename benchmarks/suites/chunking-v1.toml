@@ -1,0 +1,11 @@
+# Chunking experiment on Qasper, run as a suite so that every variant is compared with the
+# engine's default (recursive 256-token chunks, hybrid retrieval) within the question's paper.
+#
+#   rag-engine benchmark datasets fetch qasper
+#   rag-engine benchmark suite run benchmarks/suites/chunking-v1.toml
+
+name = "chunking-v1"
+description = "Chunking strategies on Qasper: evidence recall within a 1,024-token budget."
+baseline = "recursive-256-hybrid@document"
+metric = "evidence_recall@1024"
+benchmarks = ["../configurations/chunking/qasper.toml"]

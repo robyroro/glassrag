@@ -1,0 +1,158 @@
+# Chunking strategies on long structured documents: Qasper (416 NLP papers, 1,310 questions
+# with annotated evidence paragraphs). Fetch with: rag-engine benchmark datasets fetch qasper
+#
+# Each chunking is one index, searched with BM25, dense and hybrid retrieval, both within the
+# question's paper (scope 'document', the 'chat with this document' case) and across all
+# papers (scope 'corpus'). The passage-level metric evidence_recall@B fills a budget of B
+# tokens with the retrieved chunks in rank order and measures how much of the annotated
+# evidence they contain, so that strategies with different chunk sizes read the same amount.
+
+name = "qasper-chunking"
+dataset = "../../datasets/qasper"
+split = "test"
+k_values = [1, 5, 10]
+seed = 13
+scopes = ["document", "corpus"]
+evidence_budgets = [256, 512, 1024, 2048]
+
+[base.embedding]
+provider = "fastembed"
+model = "BAAI/bge-small-en-v1.5"
+
+[base.retrieval]
+candidate_k = 50
+
+[[variants]]
+name = "fixed-128-bm25"
+chunking = { strategy = "fixed", max_tokens = 128, overlap_tokens = 16 }
+retrieval = { mode = "sparse" }
+
+[[variants]]
+name = "fixed-128-dense"
+chunking = { strategy = "fixed", max_tokens = 128, overlap_tokens = 16 }
+retrieval = { mode = "dense" }
+
+[[variants]]
+name = "fixed-128-hybrid"
+chunking = { strategy = "fixed", max_tokens = 128, overlap_tokens = 16 }
+retrieval = { mode = "hybrid" }
+
+[[variants]]
+name = "fixed-256-bm25"
+chunking = { strategy = "fixed", max_tokens = 256, overlap_tokens = 32 }
+retrieval = { mode = "sparse" }
+
+[[variants]]
+name = "fixed-256-dense"
+chunking = { strategy = "fixed", max_tokens = 256, overlap_tokens = 32 }
+retrieval = { mode = "dense" }
+
+[[variants]]
+name = "fixed-256-hybrid"
+chunking = { strategy = "fixed", max_tokens = 256, overlap_tokens = 32 }
+retrieval = { mode = "hybrid" }
+
+[[variants]]
+name = "fixed-512-bm25"
+chunking = { strategy = "fixed", max_tokens = 512, overlap_tokens = 64 }
+retrieval = { mode = "sparse" }
+
+[[variants]]
+name = "fixed-512-dense"
+chunking = { strategy = "fixed", max_tokens = 512, overlap_tokens = 64 }
+retrieval = { mode = "dense" }
+
+[[variants]]
+name = "fixed-512-hybrid"
+chunking = { strategy = "fixed", max_tokens = 512, overlap_tokens = 64 }
+retrieval = { mode = "hybrid" }
+
+[[variants]]
+name = "recursive-256-bm25"
+chunking = { strategy = "recursive", max_tokens = 256, overlap_tokens = 32 }
+retrieval = { mode = "sparse" }
+
+[[variants]]
+name = "recursive-256-dense"
+chunking = { strategy = "recursive", max_tokens = 256, overlap_tokens = 32 }
+retrieval = { mode = "dense" }
+
+[[variants]]
+name = "recursive-256-hybrid"
+chunking = { strategy = "recursive", max_tokens = 256, overlap_tokens = 32 }
+retrieval = { mode = "hybrid" }
+
+[[variants]]
+name = "recursive-256-noheaders-bm25"
+chunking = { strategy = "recursive", max_tokens = 256, overlap_tokens = 32, contextual_headers = false }
+retrieval = { mode = "sparse" }
+
+[[variants]]
+name = "recursive-256-noheaders-dense"
+chunking = { strategy = "recursive", max_tokens = 256, overlap_tokens = 32, contextual_headers = false }
+retrieval = { mode = "dense" }
+
+[[variants]]
+name = "recursive-256-noheaders-hybrid"
+chunking = { strategy = "recursive", max_tokens = 256, overlap_tokens = 32, contextual_headers = false }
+retrieval = { mode = "hybrid" }
+
+[[variants]]
+name = "sentence-256-bm25"
+chunking = { strategy = "sentence", max_tokens = 256, overlap_tokens = 32 }
+retrieval = { mode = "sparse" }
+
+[[variants]]
+name = "sentence-256-dense"
+chunking = { strategy = "sentence", max_tokens = 256, overlap_tokens = 32 }
+retrieval = { mode = "dense" }
+
+[[variants]]
+name = "sentence-256-hybrid"
+chunking = { strategy = "sentence", max_tokens = 256, overlap_tokens = 32 }
+retrieval = { mode = "hybrid" }
+
+[[variants]]
+name = "paragraph-256-bm25"
+chunking = { strategy = "paragraph", max_tokens = 256, overlap_tokens = 32 }
+retrieval = { mode = "sparse" }
+
+[[variants]]
+name = "paragraph-256-dense"
+chunking = { strategy = "paragraph", max_tokens = 256, overlap_tokens = 32 }
+retrieval = { mode = "dense" }
+
+[[variants]]
+name = "paragraph-256-hybrid"
+chunking = { strategy = "paragraph", max_tokens = 256, overlap_tokens = 32 }
+retrieval = { mode = "hybrid" }
+
+[[variants]]
+name = "structure-256-bm25"
+chunking = { strategy = "structure", max_tokens = 256, overlap_tokens = 32 }
+retrieval = { mode = "sparse" }
+
+[[variants]]
+name = "structure-256-dense"
+chunking = { strategy = "structure", max_tokens = 256, overlap_tokens = 32 }
+retrieval = { mode = "dense" }
+
+[[variants]]
+name = "structure-256-hybrid"
+chunking = { strategy = "structure", max_tokens = 256, overlap_tokens = 32 }
+retrieval = { mode = "hybrid" }
+
+[[variants]]
+name = "structure-512-bm25"
+chunking = { strategy = "structure", max_tokens = 512, overlap_tokens = 64 }
+retrieval = { mode = "sparse" }
+
+[[variants]]
+name = "structure-512-dense"
+chunking = { strategy = "structure", max_tokens = 512, overlap_tokens = 64 }
+retrieval = { mode = "dense" }
+
+[[variants]]
+name = "structure-512-hybrid"
+chunking = { strategy = "structure", max_tokens = 512, overlap_tokens = 64 }
+retrieval = { mode = "hybrid" }

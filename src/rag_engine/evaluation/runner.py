@@ -43,11 +43,22 @@ from rag_engine.engine import IngestionSource, RAGEngine
 from rag_engine.evaluation.answers import answer_record, summarize_answers
 from rag_engine.evaluation.catalog import catalog_check
 from rag_engine.evaluation.datasets import EvalDataset, load_beir
+from rag_engine.evaluation.evidence import (
+    LocatedEvidence,
+    SelectedChunk,
+    evidence_metrics,
+    locate_evidence,
+)
 from rag_engine.evaluation.metrics import latency_summary, retrieval_metrics
 from rag_engine.factory import build_generator, build_reranker
+from rag_engine.ingestion.detect import detect_format
+from rag_engine.ingestion.parsers import parse
 
 COLLECTION = "bench"
 _INDEX_KEYS = ("embedding", "chunking")
+# Metadata key that records each benchmark document's corpus ID, for the "document" scope.
+DOC_KEY = "bench_doc"
+SCOPES = frozenset({"corpus", "document"})
 
 
 class _IsolatedSettings(Settings):
@@ -84,7 +95,13 @@ class BenchmarkConfig:
     generation_variants: tuple[str, ...] = ()
     pricing: dict[str, dict[str, float]] = field(default_factory=dict)
     ignore_identical_ids: bool = False
+    scopes: tuple[str, ...] = ("corpus",)
+    evidence_budgets: tuple[int, ...] = ()
     source: Path | None = None
+
+    def result_name(self, variant: str, scope: str) -> str:
+        """Variant name in results: suffixed with ``@scope`` unless only the corpus scope runs."""
+        return variant if self.scopes == ("corpus",) else f"{variant}@{scope}"
 
 
 def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
@@ -140,6 +157,12 @@ def load_benchmark_config(path: str | Path) -> BenchmarkConfig:
     if len({v.name for v in variants}) != len(variants):
         raise ConfigurationError("variant names must be unique")
     generation = raw.get("generation", {})
+    scopes = tuple(str(s) for s in raw.get("scopes", ("corpus",)))
+    if not scopes or set(scopes) - SCOPES or len(set(scopes)) != len(scopes):
+        raise ConfigurationError(f"scopes must be distinct values of {sorted(SCOPES)}")
+    budgets = tuple(sorted({int(b) for b in raw.get("evidence_budgets", ())}))
+    if any(b <= 0 for b in budgets):
+        raise ConfigurationError("evidence_budgets must be positive token counts")
     return BenchmarkConfig(
         name=str(raw.get("name", path.stem)),
         dataset=dataset,
@@ -152,6 +175,8 @@ def load_benchmark_config(path: str | Path) -> BenchmarkConfig:
         generation_variants=tuple(generation.get("variants", ())),
         pricing=dict(generation.get("pricing", {})),
         ignore_identical_ids=bool(raw.get("ignore_identical_ids", False)),
+        scopes=scopes,
+        evidence_budgets=budgets,
         source=path.resolve(),
     )
 
@@ -340,6 +365,7 @@ class BenchmarkRunner:
             results: dict[str, Any] = {}
             per_query: list[dict[str, Any]] = []
             models: dict[str, Any] = {}
+            evidence = self._locate_evidence(dataset, next(iter(resolved.values())))
             for index_number, variants in enumerate(groups.values()):
                 data_dir = Path(tmp) / f"index-{index_number}"
                 settings = self._settings(variants[0], data_dir)
@@ -356,13 +382,18 @@ class BenchmarkRunner:
                             reranker=build_reranker(variant_settings),
                             generator=build_generator(variant_settings.generation),
                         )
-                        self.log(f"variant {variant.name}: running {len(dataset.queries)} queries")
-                        summary, rows = self._evaluate(engine, dataset, doc_map, variant)
-                        summary["indexing"] = indexing
-                        summary["index_group"] = index_number
-                        results[variant.name] = summary
-                        per_query.extend(rows)
-                        models[variant.name] = self._model_info(variant_settings, engine)
+                        for scope in self.config.scopes:
+                            name = self.config.result_name(variant.name, scope)
+                            self.log(f"variant {name}: running {len(dataset.queries)} queries")
+                            summary, rows = self._evaluate(
+                                engine, dataset, doc_map, variant, scope=scope, evidence=evidence
+                            )
+                            summary["indexing"] = indexing
+                            summary["index_group"] = index_number
+                            summary["scope"] = scope
+                            results[name] = summary
+                            per_query.extend(rows)
+                            models[name] = self._model_info(variant_settings, engine)
             finished_at = datetime.now(UTC)
 
         report_dir = (
@@ -392,6 +423,15 @@ class BenchmarkRunner:
             "k_values": list(self.config.k_values),
             "models": models,
             "variants": {name: s.model_dump(mode="json") for name, s in resolved.items()},
+            "scopes": list(self.config.scopes),
+            "evidence_budgets": list(self.config.evidence_budgets),
+            "evidence": {
+                "queries": len(evidence),
+                "passages": sum(e.passages for e in evidence.values()),
+                "unlocated_passages": sum(e.unlocated for e in evidence.values()),
+            }
+            if self.config.evidence_budgets
+            else None,
             "metric_definitions": {
                 "recall@k": "relevant documents in top k / all relevant documents",
                 "precision@k": "relevant documents in top k / k",
@@ -401,6 +441,11 @@ class BenchmarkRunner:
                 "ranking_unit": "documents; each chunk hit maps to its document, first hit wins",
                 "ignore_identical_ids": "when true, a document whose ID equals the query ID is "
                 "removed from the ranking before scoring (as in the BEIR toolkit)",
+                "scope": "corpus: retrieve from the whole collection; document: retrieve only "
+                "from the query's judged documents (metadata filter)",
+                "evidence_recall@B": "chunks in rank order fill B tokens (the last one cut "
+                "proportionally); mean fraction of evidence characters covered, best annotator",
+                "evidence_hit@B": "1 if some evidence passage is at least half covered within B",
                 "answer_metrics": "EM, token F1, containment (SQuAD normalization)",
                 "abstentions": "an abstention on an answerable query scores 0 on answer metrics",
                 "judging": "all metrics are deterministic; no model-judged metrics are computed",
@@ -422,9 +467,10 @@ class BenchmarkRunner:
         sources = (
             IngestionSource(
                 data=(doc.text or doc.title).encode("utf-8"),
-                filename=f"{doc.id}.txt",
+                filename=f"{doc.id}.{doc.format}",
                 source_key=doc.id,
                 title=doc.title or doc.id,
+                metadata={DOC_KEY: doc.id},
             )
             for doc in dataset.corpus
         )
@@ -448,9 +494,47 @@ class BenchmarkRunner:
             "memory_after": after,
         }
 
+    def _locate_evidence(
+        self, dataset: EvalDataset, settings: Settings
+    ) -> dict[str, LocatedEvidence]:
+        """Evidence spans per query, in the extracted text that chunk offsets refer to."""
+        if not self.config.evidence_budgets:
+            return {}
+        wanted = {doc for q in dataset.queries if q.evidence for doc in dataset.qrels.get(q.id, {})}
+        texts: dict[str, str] = {}
+        for doc in dataset.corpus:
+            if doc.id in wanted:
+                data = (doc.text or doc.title).encode("utf-8")
+                filename = f"{doc.id}.{doc.format}"
+                texts[doc.id] = parse(data, detect_format(data, filename), settings.ingestion).text
+        located: dict[str, LocatedEvidence] = {}
+        for query in dataset.queries:
+            judged = {d: texts[d] for d in dataset.qrels.get(query.id, {}) if d in texts}
+            if query.evidence and judged:
+                found = locate_evidence(query.evidence, judged)
+                if found.sets:
+                    located[query.id] = found
+        passages = sum(e.passages for e in located.values())
+        unlocated = sum(e.unlocated for e in located.values())
+        self.log(
+            f"evidence: {len(located)} queries, {passages - unlocated} of {passages} passages "
+            "located in the extracted text"
+        )
+        return located
+
     def _evaluate(
-        self, engine: RAGEngine, dataset: EvalDataset, doc_map: dict[str, str], variant: Variant
+        self,
+        engine: RAGEngine,
+        dataset: EvalDataset,
+        doc_map: dict[str, str],
+        variant: Variant,
+        *,
+        scope: str = "corpus",
+        evidence: dict[str, LocatedEvidence] | None = None,
     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        evidence = evidence or {}
+        budgets = self.config.evidence_budgets
+        evidence_sums: dict[str, float] = defaultdict(float)
         ks = self.config.k_values
         max_k = max(ks)
         sums: dict[str, float] = defaultdict(float)
@@ -465,15 +549,27 @@ class BenchmarkRunner:
         answer_records: list[dict[str, Any]] = []
         warnings: set[str] = set()
         top_k = min(max_k * 3, engine.settings.retrieval.candidate_k)
+        if budgets:
+            top_k = engine.settings.retrieval.candidate_k
 
         for query in dataset.queries:
             qrels = dataset.qrels.get(query.id, {})
+            filters: dict[str, Any] | None = None
+            if scope == "document":
+                if not qrels:
+                    continue  # no judged document to restrict to
+                filters = {DOC_KEY: sorted(qrels)}
             if generate:
-                answer = engine.query(query.text, COLLECTION, top_k=engine.settings.retrieval.top_k)
+                answer = engine.query(
+                    query.text,
+                    COLLECTION,
+                    top_k=engine.settings.retrieval.top_k,
+                    filters=filters,
+                )
                 retrieval = answer.retrieval
             else:
                 answer = None
-                retrieval = engine.retrieve(query.text, COLLECTION, top_k=top_k)
+                retrieval = engine.retrieve(query.text, COLLECTION, top_k=top_k, filters=filters)
             warnings.update(retrieval.trace.warnings)
             ranked: list[str] = []
             for hit in retrieval.hits:
@@ -484,7 +580,7 @@ class BenchmarkRunner:
                     continue
                 ranked.append(doc)
             row: dict[str, Any] = {
-                "variant": variant.name,
+                "variant": self.config.result_name(variant.name, scope),
                 "query_id": query.id,
                 "ranked_documents": ranked[:max_k],
                 "stage_latency_ms": {s.name: s.latency_ms for s in retrieval.trace.stages},
@@ -496,9 +592,24 @@ class BenchmarkRunner:
             if qrels:
                 judged += 1
                 scores = retrieval_metrics(ranked, qrels, ks)
-                row["metrics"] = scores
                 for name, value in scores.items():
                     sums[name] += value
+                located = evidence.get(query.id)
+                if budgets and located is not None:
+                    chunks = [
+                        SelectedChunk(
+                            document=doc_map.get(hit.chunk.metadata.document_id, ""),
+                            char_start=hit.chunk.metadata.location.char_start,
+                            char_end=hit.chunk.metadata.location.char_end,
+                            token_count=hit.chunk.metadata.token_count,
+                        )
+                        for hit in retrieval.hits
+                    ]
+                    passage_scores = evidence_metrics(chunks, located, budgets)
+                    for name, value in passage_scores.items():
+                        evidence_sums[name] += value
+                    scores = {**scores, **passage_scores}
+                row["metrics"] = scores
             if answer is not None:
                 record = answer_record(
                     answer, answerable=query.answerable, references=query.answers
@@ -509,12 +620,21 @@ class BenchmarkRunner:
                 row["answer"] = record
             rows.append(row)
 
-        summary: dict[str, Any] = {
-            "queries": len(dataset.queries),
-            "judged_queries": judged,
-            "retrieval": {name: round(value / judged, 4) for name, value in sorted(sums.items())}
+        evaluated = sum(1 for q in dataset.queries if q.id in evidence)
+        retrieval_summary = (
+            {name: round(value / judged, 4) for name, value in sorted(sums.items())}
             if judged
-            else {},
+            else {}
+        )
+        if evaluated:
+            retrieval_summary |= {
+                name: round(value / evaluated, 4) for name, value in sorted(evidence_sums.items())
+            }
+        summary: dict[str, Any] = {
+            "queries": len(rows),
+            "judged_queries": judged,
+            "evidence_queries": evaluated if budgets else None,
+            "retrieval": retrieval_summary,
             "latency": {
                 name: latency_summary(values) for name, values in sorted(latencies.items())
             },
@@ -606,6 +726,34 @@ def render_summary(manifest: dict[str, Any], results: dict[str, Any]) -> str:
             f"{lat.get('p95_ms', float('nan')):.1f}",
         ]
         lines.append(f"| {name} | " + " | ".join(values) + " |")
+    budgets = manifest.get("evidence_budgets") or []
+    if budgets and any(f"evidence_recall@{budgets[0]}" in r["retrieval"] for r in results.values()):
+        evidence = manifest.get("evidence") or {}
+        lines += [
+            "",
+            "## Evidence within a token budget",
+            "",
+            f"{evidence.get('queries', 0)} queries with evidence; "
+            f"{evidence.get('passages', 0) - evidence.get('unlocated_passages', 0)} of "
+            f"{evidence.get('passages', 0)} evidence passages located in the extracted text.",
+            "",
+            "| Variant | "
+            + " | ".join(f"Recall@{b}" for b in budgets)
+            + f" | Hit@{budgets[-1]} | Chunks |",
+            "|---|" + "---:|" * (len(budgets) + 2),
+        ]
+        for name, result in results.items():
+            r = result["retrieval"]
+            cells = [f"{r[f'evidence_recall@{b}']:.3f}" for b in budgets]
+            cells.append(f"{r[f'evidence_hit@{budgets[-1]}']:.3f}")
+            cells.append(f"{result['indexing']['chunks']:,}")
+            lines.append(f"| {name} | " + " | ".join(cells) + " |")
+        lines += [
+            "",
+            "Recall@B: chunks in rank order fill B tokens (the last one cut proportionally); mean "
+            "fraction of the evidence characters they contain, best annotator. Hit@B: some "
+            "passage at least half covered.",
+        ]
     generation = {n: r["generation"] for n, r in results.items() if "generation" in r}
     if generation:
         lines += [

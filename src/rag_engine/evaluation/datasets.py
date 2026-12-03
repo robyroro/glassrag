@@ -3,11 +3,17 @@
 A dataset directory contains::
 
     corpus.jsonl      {"_id": ..., "title": ..., "text": ..., "metadata": {...}}
-    queries.jsonl     {"_id": ..., "text": ..., "answers": [...], "answerable": true}
+    queries.jsonl     {"_id": ..., "text": ..., "answers": [...], "answerable": true,
+                       "evidence": [["passage", ...], ...]}
     qrels/<split>.tsv query-id <TAB> corpus-id <TAB> score   (first line is a header)
 
 ``answers`` and ``answerable`` are optional extensions used for answer-level evaluation. Queries
 without relevance judgments are kept only if they are explicitly marked ``answerable: false``.
+
+Two further optional extensions serve passage-level evaluation of long documents: a corpus record
+may set ``"format"`` (``"txt"``, the default, ``"md"`` or ``"html"``) so that structure such as
+headings is parsed, and a query may list ``evidence``: for each annotator, the passages of the
+judged document that answer it (verbatim text). A flat list of strings is one annotator.
 """
 
 from __future__ import annotations
@@ -22,6 +28,8 @@ from typing import Any
 
 from rag_engine.core.errors import InvalidInputError
 
+CORPUS_FORMATS = frozenset({"txt", "md", "html"})
+
 
 @dataclass(frozen=True)
 class CorpusDocument:
@@ -29,6 +37,7 @@ class CorpusDocument:
     title: str
     text: str
     metadata: dict[str, Any] = field(default_factory=dict)
+    format: str = "txt"
 
 
 @dataclass(frozen=True)
@@ -38,6 +47,24 @@ class EvalQuery:
     answers: tuple[str, ...] = ()
     answerable: bool = True
     metadata: dict[str, Any] = field(default_factory=dict)
+    evidence: tuple[tuple[str, ...], ...] = ()
+
+
+def _evidence(value: Any, where: str) -> tuple[tuple[str, ...], ...]:
+    if not value:
+        return ()
+    if not isinstance(value, list):
+        raise InvalidInputError(f"{where}: 'evidence' must be a list")
+    if all(isinstance(v, str) for v in value):
+        value = [value]
+    sets = []
+    for annotator in value:
+        if not isinstance(annotator, list) or not all(isinstance(v, str) for v in annotator):
+            raise InvalidInputError(f"{where}: 'evidence' must be a list of lists of strings")
+        passages = tuple(v for v in annotator if v.strip())
+        if passages:
+            sets.append(passages)
+    return tuple(sets)
 
 
 @dataclass(frozen=True)
@@ -101,15 +128,21 @@ def load_beir(path: str | Path, split: str = "test") -> EvalDataset:
     root = Path(path)
     corpus_file, queries_file, qrels_file = dataset_files(root, split)
 
-    corpus = tuple(
-        CorpusDocument(
-            id=str(r["_id"]),
-            title=str(r.get("title") or ""),
-            text=str(r.get("text") or ""),
-            metadata=dict(r.get("metadata") or {}),
+    corpus_records = []
+    for r in _read_jsonl(corpus_file):
+        fmt = str(r.get("format") or "txt")
+        if fmt not in CORPUS_FORMATS:
+            raise InvalidInputError(f"corpus document {r.get('_id')}: unknown format '{fmt}'")
+        corpus_records.append(
+            CorpusDocument(
+                id=str(r["_id"]),
+                title=str(r.get("title") or ""),
+                text=str(r.get("text") or ""),
+                metadata=dict(r.get("metadata") or {}),
+                format=fmt,
+            )
         )
-        for r in _read_jsonl(corpus_file)
-    )
+    corpus = tuple(corpus_records)
     qrels: dict[str, dict[str, int]] = {}
     with qrels_file.open(encoding="utf-8", newline="") as handle:
         reader = csv.reader(handle, delimiter="\t")
@@ -131,6 +164,7 @@ def load_beir(path: str | Path, split: str = "test") -> EvalDataset:
                 answers=tuple(str(a) for a in r.get("answers") or ()),
                 answerable=answerable,
                 metadata=dict(r.get("metadata") or {}),
+                evidence=_evidence(r.get("evidence"), f"query {qid}"),
             )
         )
     return EvalDataset(
