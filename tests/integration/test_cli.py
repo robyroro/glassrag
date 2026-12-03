@@ -76,6 +76,56 @@ def test_ingest_retrieve_and_manage(config: Path) -> None:
     assert run("collections", "delete", "docs", "--yes", "--config", str(config))[0] == 0
 
 
+def test_document_search_tag_and_bulk_delete(config: Path) -> None:
+    assert run("ingest", str(SAMPLE_DOCS), "-C", "docs", "--config", str(config))[0] == 0
+    code, out = run("documents", "list", "-C", "docs", "--config", str(config), "--json")
+    docs = json.loads(out)
+    first, second = docs[0], docs[1]
+
+    code, out = run(
+        "documents", "list", "-C", "docs", "-q", first["source_key"].upper(),
+        "--config", str(config), "--json",
+    )  # fmt: skip
+    assert code == 0 and [d["id"] for d in json.loads(out)] == [first["id"]]
+
+    code, out = run(
+        "documents", "tag", first["id"], second["id"], "-C", "docs",
+        "--set", "team=sec", "--set", "level=2", "--set", "label=007",
+        "--config", str(config), "--json",
+    )  # fmt: skip
+    assert code == 0, out
+    updated = json.loads(out)["updated"]
+    assert [d["metadata"]["team"] for d in updated] == ["sec", "sec"]
+    assert updated[0]["metadata"]["level"] == 2
+    assert updated[0]["metadata"]["label"] == "007"  # not valid JSON, so kept as text
+
+    code, out = run(
+        "retrieve", "the", "-C", "docs", "--filter", "team=sec", "--config", str(config), "--json"
+    )
+    assert {h["chunk"]["metadata"]["document_id"] for h in json.loads(out)["hits"]} <= {
+        first["id"],
+        second["id"],
+    }
+
+    code, out = run(
+        "documents", "tag", first["id"], "-C", "docs", "--remove", "team",
+        "--config", str(config),
+    )  # fmt: skip
+    assert code == 0 and "team" not in out
+
+    code, out = run(
+        "documents", "tag", "nope", "-C", "docs", "--set", "a=1", "--config", str(config)
+    )
+    assert code == 1 and "not found: nope" in out
+
+    code, out = run(
+        "documents", "delete", first["id"], second["id"], "nope", "-C", "docs",
+        "--config", str(config),
+    )  # fmt: skip
+    assert code == 1 and out.count("deleted document") == 2 and "not found: nope" in out
+    assert run("collections", "verify", "docs", "--config", str(config))[0] == 0
+
+
 def test_errors_are_reported_without_tracebacks(config: Path) -> None:
     code, out = run("retrieve", "x", "-C", "missing", "--config", str(config))
     assert code == 1 and "collection_not_found" in out and "Traceback" not in out
