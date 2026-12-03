@@ -124,7 +124,7 @@ model = "Xenova/ms-marco-MiniLM-L-6-v2"
 budget_tokens = 1500
 
 [generation]
-provider = "none"                 # ollama | openai | anthropic | openai_compatible
+provider = "none"   # ollama | vllm | llamacpp | openai | anthropic | gemini | openai_compatible
 # provider = "ollama"
 # model = "qwen2.5:3b"
 # Remote providers additionally require: allow_remote = true
