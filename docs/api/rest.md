@@ -127,10 +127,11 @@ Evaluation sets and runs are described in [the evaluation guide](../guides/evalu
   has a run in progress. Answer runs need a generation model (503 `configuration_error` without
   one). `candidate_k` applies to the retrieval that produces the metrics; the retrieval inside an
   answer uses the server's `candidate_k`, as `POST /query` does.
-- **Stopping the server.** Cancel a run before you stop the server. Stopping waits for the run in
-  progress to finish and accepts no requests meanwhile, so the run can no longer be cancelled; a
-  second Ctrl+C does not stop it. A run cut short by killing the process is marked `interrupted`
-  the next time the server starts, with the results stored so far. A run that was queued but never
+- **Stopping the server.** Stopping the server ends a run in progress after its current question:
+  the run is marked `interrupted` with the results stored so far. Shutdown waits at most 10 seconds
+  for that question; a run still busy then is abandoned and marked `interrupted` at the next start.
+  A run cut short by killing the process is also marked `interrupted` the next time the server
+  starts, with the results stored so far. A run that was queued but never
   started (possible only after an internal error between start and execution) is marked
   `interrupted` the same way, which frees evaluation. Run one server per data directory: the
   startup of a second server marks the first one's running run `interrupted`.

@@ -151,10 +151,10 @@ Cancel keeps the results so far.
 
 Only one run is queued or running at a time on a server, across all collections. Starting another
 is refused with `evaluation_busy`, which tells the caller that some collection has a run in
-progress. Cancel a run before you stop the server: stopping waits for the run in progress and
-accepts no requests meanwhile, so the run can no longer be cancelled, and a second Ctrl+C does not
-stop it. A run cut short by killing the process is marked `interrupted` the next time the server
-starts, with the results stored so far. Run one server per data directory: a second server's
+progress. Stopping the server ends a run in progress after its current question and marks it
+`interrupted`, keeping the results so far; shutdown waits at most 10 seconds for that question. A
+run cut short by killing the process is marked `interrupted` the next time the server starts,
+with the results stored so far. Run one server per data directory: a second server's
 startup marks the first one's running run `interrupted`.
 
 Comparing two runs of a set lists metric differences, snapshot and parameter changes, and the

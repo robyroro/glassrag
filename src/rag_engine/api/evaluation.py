@@ -6,7 +6,7 @@ All routes live under ``/api/v1/collections/{name}`` and need access to that col
 from collections.abc import Callable
 from typing import Annotated, Any, Literal
 
-from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Query, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
@@ -120,13 +120,12 @@ def add_evaluation_routes(
         name: str,
         set_id: str,
         who: Caller,
-        background: BackgroundTasks,
         body: RunParams | None = None,
     ) -> dict[str, Any]:
         """Start a run against the collection as it is now. One run at a time per server."""
         who.require(name)
         run = evaluator.start(name, set_id, body or RunParams())
-        background.add_task(evaluator.execute, run["id"])
+        evaluator.launch(run["id"])
         return run
 
     @app.get(

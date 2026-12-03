@@ -191,10 +191,48 @@ computed at query time (the average length changes with every write). A single-d
 counts all chunks of the collection on every call. Peak memory during the initial build is still
 about 3.7 GB at 99k chunks (the snapshot is materialized as Python objects).
 
+## 2026-12-03 — BM25 snapshot read and ingestion transactions
+
+Synthetic collection (99k chunks, 9.06M postings, Zipf vocabulary of 55k terms; scratch scripts,
+not committed), Windows 11, Python 3.14:
+
+| Snapshot read | Build | Peak RSS above start | Held after build |
+|---|---:|---:|---:|
+| Rows `(term, chunk_id, tf)` materialized (before) | 19.5 s | +2,977 MB | +1,807 MB |
+| Temporary position table joined in SQLite | 25.1 s | +157 MB | +149 MB |
+| One row per term, `group_concat` of IDs and tfs | 8.3 s | +195 MB | +158 MB |
+
+All three produce bitwise-identical arrays. The join is slower because every posting costs a
+B-tree lookup by text key. With `group_concat`, splitting and mapping IDs runs in C through
+`str.split`, `map` and `np.fromiter`; a bare scan returning `(chunk_id, tf)` rows already takes
+5.5 s, so this is close to the floor without persisting the arrays. The 2026-11-30 note found
+`group_concat` no faster at 4x; there the rows were still converted one by one in Python.
+
+Ingestion: at the same scale, `replace_document` for a two-chunk document with 220 postings takes
+2.4 ms in its own transaction and 2.1 ms when 200 documents share one transaction with a savepoint
+each. WAL with `synchronous = NORMAL` already avoids a sync per commit, so batching would save
+about 12% of the SQLite share at the cost of a more complex commit path; it was not adopted. The
+13 ms per document noted on 2026-11-30 (SciFact documents) was not reproduced with these synthetic
+documents; the SciFact rerun below gives the end-to-end figure.
+
+SciFact rerun (`scripts/bench_bm25.py --replicas 1 13`, results in
+`benchmarks/reports/20261203_bm25-snapshot/`):
+
+| Chunks | Postings | Build (before → after) | Process peak (before → after) | Identical rankings |
+|---:|---:|---:|---:|---:|
+| 7.9k | 0.8M | 1.3 s → 1.3 s | — → 128 MB | 300/300 |
+| 99k | 10.2M | 17.6 s → 13.1 s | 3,745 MB → 518 MB | 300/300, 50/50 after writes |
+
+The gain in time is smaller than on the synthetic set; the memory gain holds. Query latency is
+unchanged (5.05 / 9.42 ms p50 / p95 at 99k). Ingestion took 1,629 s for 67k documents
+(24 ms per document) against 1,312 s on 2026-11-30, with no change to the ingestion path between
+the runs; run-to-run variance on this machine is that large, so no conclusion is drawn.
+
+`get_collection` counting on every call was already fixed (existence checks skip the counts).
+
 ## Next experiments
 
-1. Reduce the cost and peak memory of the initial BM25 build (stream the snapshot or persist
-   the index arrays), and stop counting all chunks in `get_collection` on every API call.
+1. Persist the BM25 arrays across restarts if start-up rebuilds matter for large collections.
 2. Compare chunking strategies on a corpus with long, structured documents.
 3. Evaluate a second generation model to separate model effects from prompt effects.
 4. Replace or complement lexical support with an NLI-style entailment check and measure its

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -9,6 +10,17 @@ import pytest
 
 from helpers import FakeGenerator, make_engine
 from rag_engine import RAGEngine
+
+
+@pytest.fixture(autouse=True)
+def hermetic_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Settings come only from each test: RAG_ENGINE_* variables of the caller are ignored.
+
+    Tests that need a variable set it themselves with ``monkeypatch.setenv``.
+    """
+    for name in list(os.environ):
+        if name.upper().startswith("RAG_ENGINE_"):
+            monkeypatch.delenv(name)
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
