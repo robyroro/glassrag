@@ -44,6 +44,12 @@ All notable changes to this project are documented here. The format follows
   `POST .../documents/delete`, `?q=`), the CLI (`documents tag`, `documents delete ID...`,
   `documents list --query`), the Python client and the web console (a search box, row selection
   with bulk metadata edits and deletes, and a metadata editor on the document page).
+- Generation providers `vllm` and `llamacpp` (local OpenAI-compatible servers with their default
+  URLs, optional keys, streamed token usage for vLLM, and health checks that name the served
+  models or report a model still loading) and `gemini` (the Gemini API with system instructions,
+  JSON output, streaming, token usage and safety blocks reported as errors).
+- `sentence_transformers` embedding and reranking providers for PyTorch-only models such as
+  BGE-M3 (optional extra `sentence-transformers`, settings `device` and `trust_remote_code`).
 - Opt-in OpenTelemetry export (`[telemetry]`, extra `otel`, included in `all`): spans for API
   requests (continuing `traceparent`), ingestion, retrieval and each retrieval stage, queries and
   generation (GenAI conventions with token usage), and metrics for request, retrieval and

@@ -1,4 +1,5 @@
-"""Generation provider adapters: Ollama, OpenAI, OpenAI-compatible servers, Anthropic."""
+"""Generation provider adapters: Ollama, OpenAI, OpenAI-compatible servers (vLLM, llama.cpp),
+Anthropic and Gemini."""
 
 from __future__ import annotations
 
@@ -6,6 +7,7 @@ import json
 import time
 from collections.abc import Iterator, Sequence
 from typing import Any
+from urllib.parse import quote, urlsplit, urlunsplit
 
 from rag_engine.core.errors import GenerationError
 from rag_engine.core.models import (
@@ -116,10 +118,14 @@ class OpenAIChatProvider(HTTPProvider):
     provider = "openai"
     DEFAULT_URL = "https://api.openai.com/v1"
 
-    def __init__(self, *, compatible: bool = False, **kwargs: Any) -> None:
+    def __init__(
+        self, *, compatible: bool = False, include_usage: bool | None = None, **kwargs: Any
+    ) -> None:
         super().__init__(**kwargs)
         self._compatible = compatible
-        if compatible:
+        # OpenAI reports streamed usage only when asked; not every compatible server accepts it.
+        self._include_usage = (not compatible) if include_usage is None else include_usage
+        if compatible and self.provider == "openai":
             self.provider = "openai_compatible"
 
     def _payload(
@@ -137,7 +143,7 @@ class OpenAIChatProvider(HTTPProvider):
             payload["stop"] = list(options.stop)
         if options.response_format == "json":
             payload["response_format"] = {"type": "json_object"}
-        if stream and not self._compatible:
+        if stream and self._include_usage:
             payload["stream_options"] = {"include_usage": True}
         return payload
 
@@ -196,6 +202,172 @@ class OpenAIChatProvider(HTTPProvider):
         except GenerationError as exc:
             return False, str(exc)
         return True, f"endpoint {self.base_url} reachable"
+
+
+def _model_ids(body: Any) -> list[str]:
+    data = body.get("data") if isinstance(body, dict) else None
+    return [str(m.get("id")) for m in data or [] if isinstance(m, dict) and m.get("id")]
+
+
+class VLLMProvider(OpenAIChatProvider):
+    """A vLLM server's OpenAI-compatible API. Streams report token usage."""
+
+    provider = "vllm"
+    DEFAULT_URL = "http://127.0.0.1:8000/v1"
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(compatible=True, include_usage=True, **kwargs)
+
+    def health(self) -> tuple[bool, str]:
+        try:
+            served = _model_ids(self.get_json("/models"))
+        except GenerationError as exc:
+            return False, str(exc)
+        if self.model in served:
+            return True, f"vLLM serves '{self.model}'"
+        listed = ", ".join(served) or "none"
+        return False, f"vLLM does not serve '{self.model}' (served: {listed})"
+
+
+class LlamaCppProvider(OpenAIChatProvider):
+    """The llama.cpp server (``llama-server``). It serves one model; ``model`` is a label."""
+
+    provider = "llamacpp"
+    DEFAULT_URL = "http://127.0.0.1:8080/v1"
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(compatible=True, include_usage=False, **kwargs)
+
+    def _root(self, path: str) -> str:
+        """An absolute URL at the server root: ``/health`` is not under ``/v1``."""
+        parts = urlsplit(self.base_url)
+        base = parts.path.rstrip("/")
+        base = base[: -len("/v1")] if base.endswith("/v1") else base
+        return urlunsplit((parts.scheme, parts.netloc, base + path, "", ""))
+
+    def health(self) -> tuple[bool, str]:
+        try:
+            self.get_json(self._root("/health"))
+        except GenerationError as exc:
+            if exc.status_code == 503:
+                return False, "llama.cpp server is loading the model"
+            return False, str(exc)
+        return True, f"llama.cpp server at {self.base_url} is ready"
+
+
+class GeminiProvider(HTTPProvider):
+    """Google's Gemini API (``generateContent``), authenticated with an API key header."""
+
+    provider = "gemini"
+    DEFAULT_URL = "https://generativelanguage.googleapis.com"
+
+    def __init__(self, *, model: str, **kwargs: Any) -> None:
+        super().__init__(model=model.removeprefix("models/"), **kwargs)
+
+    def _path(self, method: str) -> str:
+        return f"/v1beta/models/{quote(self.model, safe='')}:{method}"
+
+    def _payload(
+        self, messages: Sequence[ChatMessage], options: GenerationOptions
+    ) -> dict[str, Any]:
+        system = "\n\n".join(m.content for m in messages if m.role == "system")
+        config: dict[str, Any] = {
+            "temperature": options.temperature,
+            "maxOutputTokens": options.max_tokens,
+        }
+        if options.stop:
+            config["stopSequences"] = list(options.stop)
+        if options.response_format == "json":
+            config["responseMimeType"] = "application/json"
+        payload: dict[str, Any] = {
+            "contents": [
+                {
+                    "role": "model" if m.role == "assistant" else "user",
+                    "parts": [{"text": m.content}],
+                }
+                for m in messages
+                if m.role != "system"
+            ],
+            "generationConfig": config,
+        }
+        if system:
+            payload["systemInstruction"] = {"parts": [{"text": system}]}
+        return payload
+
+    def _read(self, body: Any) -> tuple[str, str | None, TokenUsage | None]:
+        """Text, finish reason and usage of one response (or one streamed chunk)."""
+        if not isinstance(body, dict):
+            raise GenerationError(self.provider, "protocol", "unexpected response shape")
+        if body.get("error"):
+            error = body["error"]
+            message = error.get("message", error) if isinstance(error, dict) else error
+            raise GenerationError(self.provider, "server", str(message)[:300])
+        candidates = body.get("candidates") or []
+        blocked = (body.get("promptFeedback") or {}).get("blockReason")
+        if blocked and not candidates:
+            raise GenerationError(
+                self.provider, "bad_request", f"the prompt was blocked ({blocked})"
+            )
+        text = ""
+        finish: str | None = None
+        if candidates:
+            candidate = candidates[0]
+            if not isinstance(candidate, dict):
+                raise GenerationError(self.provider, "protocol", "unexpected response shape")
+            parts = (candidate.get("content") or {}).get("parts") or []
+            text = "".join(
+                str(p.get("text", ""))
+                for p in parts
+                if isinstance(p, dict) and not p.get("thought")
+            )
+            finish = candidate.get("finishReason")
+        meta = body.get("usageMetadata")
+        usage = (
+            TokenUsage(
+                prompt_tokens=meta.get("promptTokenCount"),
+                completion_tokens=meta.get("candidatesTokenCount"),
+            )
+            if isinstance(meta, dict)
+            else None
+        )
+        return text, finish, usage
+
+    def generate(
+        self, messages: Sequence[ChatMessage], options: GenerationOptions
+    ) -> GenerationResult:
+        start = time.perf_counter()
+        body = self.post_json(self._path("generateContent"), self._payload(messages, options))
+        text, finish, usage = self._read(body)
+        return GenerationResult(
+            text=text,
+            provider=self.provider,
+            model=body.get("modelVersion", self.model),
+            usage=usage or TokenUsage(),
+            finish_reason=finish,
+            latency_ms=_ms(start),
+        )
+
+    def stream(
+        self, messages: Sequence[ChatMessage], options: GenerationOptions
+    ) -> Iterator[GenerationChunk]:
+        finish: str | None = None
+        usage: TokenUsage | None = None
+        path = self._path("streamGenerateContent") + "?alt=sse"
+        with self.stream_lines(path, self._payload(messages, options)) as lines:
+            for _, data in parse_sse_data(lines):
+                text, chunk_finish, chunk_usage = self._read(data)
+                if text:
+                    yield GenerationChunk(text=text)
+                finish = chunk_finish or finish
+                usage = chunk_usage or usage
+        yield GenerationChunk(done=True, usage=usage, finish_reason=finish)
+
+    def health(self) -> tuple[bool, str]:
+        try:
+            self.get_json(f"/v1beta/models/{quote(self.model, safe='')}")
+        except GenerationError as exc:
+            return False, str(exc)
+        return True, f"Gemini model '{self.model}' is available"
 
 
 class AnthropicProvider(HTTPProvider):

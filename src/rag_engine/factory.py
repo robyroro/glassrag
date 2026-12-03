@@ -13,7 +13,14 @@ from rag_engine.config import GenerationSettings, Settings
 from rag_engine.core.errors import ConfigurationError
 from rag_engine.core.protocols import EmbeddingProvider, GenerationProvider, Reranker, VectorStore
 from rag_engine.embeddings.providers import FastEmbedProvider, HashingEmbedder
-from rag_engine.generation.providers import AnthropicProvider, OllamaProvider, OpenAIChatProvider
+from rag_engine.generation.providers import (
+    AnthropicProvider,
+    GeminiProvider,
+    LlamaCppProvider,
+    OllamaProvider,
+    OpenAIChatProvider,
+    VLLMProvider,
+)
 from rag_engine.reranking.providers import FastEmbedReranker
 from rag_engine.storage.vectors import InMemoryVectorStore, QdrantVectorStore
 
@@ -34,6 +41,18 @@ def build_embedder(settings: Settings) -> EmbeddingProvider:
     cfg = settings.embedding
     if cfg.provider == "hashing":
         return HashingEmbedder(dimension=cfg.dimension or 512)
+    if cfg.provider == "sentence_transformers":
+        from rag_engine.embeddings.sentence_transformers import SentenceTransformersEmbedder
+
+        return SentenceTransformersEmbedder(
+            cfg.model,
+            cache_dir=settings.model_cache_dir,
+            device=cfg.device,
+            batch_size=cfg.batch_size,
+            query_prefix=cfg.query_prefix,
+            passage_prefix=cfg.passage_prefix,
+            trust_remote_code=cfg.trust_remote_code,
+        )
     return FastEmbedProvider(
         cfg.model,
         cache_dir=settings.model_cache_dir,
@@ -62,6 +81,16 @@ def build_reranker(settings: Settings) -> Reranker | None:
     cfg = settings.reranking
     if cfg.provider == "none":
         return None
+    if cfg.provider == "sentence_transformers":
+        from rag_engine.embeddings.sentence_transformers import SentenceTransformersReranker
+
+        return SentenceTransformersReranker(
+            cfg.model,
+            cache_dir=cfg.cache_dir or settings.model_cache_dir,
+            device=cfg.device,
+            batch_size=cfg.batch_size,
+            trust_remote_code=cfg.trust_remote_code,
+        )
     return FastEmbedReranker(
         cfg.model,
         cache_dir=cfg.cache_dir or settings.model_cache_dir,
@@ -76,7 +105,7 @@ def build_generator(cfg: GenerationSettings) -> GenerationProvider | None:
     if not cfg.model:
         raise ConfigurationError(f"generation.model is required for provider '{cfg.provider}'")
     model, timeout_s, retries = cfg.model, cfg.timeout_s, cfg.max_retries
-    provider: OllamaProvider | OpenAIChatProvider | AnthropicProvider
+    provider: OllamaProvider | OpenAIChatProvider | AnthropicProvider | GeminiProvider
     if cfg.provider == "ollama":
         provider = OllamaProvider(
             model=model,
@@ -103,6 +132,27 @@ def build_generator(cfg: GenerationSettings) -> GenerationProvider | None:
             compatible=True,
             base_url=cfg.base_url,
             headers={"Authorization": f"Bearer {key}"} if key else {},
+            model=model,
+            timeout_s=timeout_s,
+            max_retries=retries,
+            local_hosts=cfg.local_hosts,
+        )
+    elif cfg.provider in ("vllm", "llamacpp"):
+        local_cls = VLLMProvider if cfg.provider == "vllm" else LlamaCppProvider
+        key = _secret(cfg.api_key_env, None, required=False, what=f"The {cfg.provider} provider")
+        provider = local_cls(
+            base_url=cfg.base_url or local_cls.DEFAULT_URL,
+            headers={"Authorization": f"Bearer {key}"} if key else {},
+            model=model,
+            timeout_s=timeout_s,
+            max_retries=retries,
+            local_hosts=cfg.local_hosts,
+        )
+    elif cfg.provider == "gemini":
+        key = _secret(cfg.api_key_env, "GEMINI_API_KEY", required=True, what="The Gemini provider")
+        provider = GeminiProvider(
+            base_url=cfg.base_url or GeminiProvider.DEFAULT_URL,
+            headers={"x-goog-api-key": key or ""},
             model=model,
             timeout_s=timeout_s,
             max_retries=retries,

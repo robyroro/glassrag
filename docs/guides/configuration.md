@@ -12,7 +12,8 @@ directory. `rag-engine config show` prints the effective configuration and
 `rag-engine config validate` checks it.
 
 Secrets are never read from the file. Settings named `api_key_env` hold the *name* of an
-environment variable; the cloud providers default to `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`.
+environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` and
+`GEMINI_API_KEY`.
 
 ## Reference
 
@@ -20,13 +21,15 @@ environment variable; the cloud providers default to `OPENAI_API_KEY` and `ANTHR
 |---|---|---|
 | `data_dir` | `.rag-engine` | SQLite database, embedded Qdrant data and model cache |
 | **embedding** | | |
-| `provider` | `fastembed` | `fastembed` (ONNX, local) or `hashing` (offline lexical baseline for tests) |
-| `model` | `BAAI/bge-small-en-v1.5` | Any model listed by `fastembed.TextEmbedding.list_supported_models()` |
+| `provider` | `fastembed` | `fastembed` (ONNX, local), `sentence_transformers` (PyTorch, local; see [PyTorch models](#pytorch-models-sentence-transformers)) or `hashing` (offline lexical baseline for tests) |
+| `model` | `BAAI/bge-small-en-v1.5` | For `fastembed`, any model listed by `fastembed.TextEmbedding.list_supported_models()`; for `sentence_transformers`, a Hugging Face repository or a local path |
 | `dimension` | — | Required for `hashing` |
 | `batch_size`, `threads` | 32, auto | Inference batching and ONNX threads |
 | `query_prefix`, `passage_prefix` | `""` | Model-specific instructions, e.g. `"query: "` / `"passage: "` for E5 models |
 | `metric` | `cosine` | `cosine`, `dot`, `euclidean` |
 | `cache_dir` | `<data_dir>/models` | Model download cache |
+| `device` | auto | `sentence_transformers` only: `cpu`, `cuda`, `cuda:1`, `mps` |
+| `trust_remote_code` | `false` | `sentence_transformers` only: run Python code shipped in the model repository |
 | **vector_store** | | |
 | `provider` | `qdrant` | `qdrant` or `memory` (no persistence) |
 | `path` | `<data_dir>/qdrant` | Embedded Qdrant directory (single process) |
@@ -47,8 +50,9 @@ environment variable; the cloud providers default to `OPENAI_API_KEY` and `ANTHR
 | `sparse.stopwords` | `none` | `none` or `english` |
 | `sparse.split_identifiers` | `true` | Index parts of identifiers such as `ERR_CONN_RESET` |
 | **reranking** | | |
-| `provider` | `none` | `none` or `fastembed` |
-| `model` | `Xenova/ms-marco-MiniLM-L-6-v2` | Any `fastembed` `TextCrossEncoder` model (e.g. `BAAI/bge-reranker-base`) |
+| `provider` | `none` | `none`, `fastembed` or `sentence_transformers` |
+| `model` | `Xenova/ms-marco-MiniLM-L-6-v2` | Any `fastembed` `TextCrossEncoder` model (e.g. `BAAI/bge-reranker-base`), or a sentence-transformers `CrossEncoder` repository |
+| `device`, `trust_remote_code` | auto, `false` | `sentence_transformers` only, as for embeddings |
 | `depth` | 20 | Candidates reranked (at least `top_k`) |
 | **context** | | |
 | `budget_tokens` | 1500 | Maximum context tokens passed to the model |
@@ -57,9 +61,9 @@ environment variable; the cloud providers default to `OPENAI_API_KEY` and `ANTHR
 | `dedup_jaccard` | 0.85 | Token-set similarity at which a hit counts as a duplicate |
 | `ordering` | `rank` | `rank` or `document` (group by document, reading order) |
 | **generation** | | |
-| `provider` | `none` | `none`, `ollama`, `openai`, `anthropic`, `openai_compatible` |
+| `provider` | `none` | `none`, `ollama`, `vllm`, `llamacpp`, `openai`, `anthropic`, `gemini`, `openai_compatible` |
 | `model` | — | Required when a provider is set |
-| `base_url` | provider default | Ollama `http://127.0.0.1:11434`; required for `openai_compatible` |
+| `base_url` | provider default | Ollama `http://127.0.0.1:11434`, vLLM `http://127.0.0.1:8000/v1`, llama.cpp `http://127.0.0.1:8080/v1`; required for `openai_compatible` |
 | `allow_remote` | `false` | Must be `true` for any endpoint not on this machine |
 | `local_hosts` | `[]` | Host names that run on this machine besides loopback, e.g. `["ollama"]` for a Compose service; they do not need `allow_remote` |
 | `temperature`, `max_tokens`, `timeout_s`, `max_retries` | 0.0, 512, 120, 2 | Request options |
@@ -121,14 +125,72 @@ A collection records the embedding model and dimension it was created with. Usin
 with a different embedding configuration raises an error instead of returning meaningless
 results; re-index into a new collection to switch models.
 
+## PyTorch models (sentence-transformers)
+
+FastEmbed covers the common ONNX models. Models published only for PyTorch, such as
+[BGE-M3](https://huggingface.co/BAAI/bge-m3) (multilingual, 8192-token input, 1024 dimensions),
+run through the `sentence_transformers` provider. It needs the optional extra, which pulls in
+PyTorch (about 1 GB for the CPU build, several GB with CUDA):
+
+```bash
+pip install "rag-engine[sentence-transformers]"
+# CPU only: install the CPU build of PyTorch first to skip the CUDA libraries
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+```
+
+The extra is not part of `all` and not in the Docker image.
+
+```toml
+[embedding]
+provider = "sentence_transformers"
+model = "BAAI/bge-m3"
+device = "cuda"        # omit to let PyTorch choose
+batch_size = 16
+
+[reranking]
+provider = "sentence_transformers"
+model = "BAAI/bge-reranker-v2-m3"
+```
+
+Models that define their own query and document prompts get them automatically (through
+`encode_query` and `encode_document`); `query_prefix` and `passage_prefix` are added on top, so
+leave them empty for such models. Models download into `cache_dir` on first use.
+
+Some repositories ship Python code that runs when the model loads. rag-engine refuses it unless
+`trust_remote_code = true`; enable it only for repositories you trust, ideally pinned to a local
+copy. `rag-engine doctor` reports a missing extra for either provider.
+
+## Local inference servers
+
+```toml
+[generation]
+provider = "vllm"              # vllm serve Qwen/Qwen2.5-7B-Instruct --port 8001
+model = "Qwen/Qwen2.5-7B-Instruct"
+base_url = "http://127.0.0.1:8001/v1"
+```
+
+- **vLLM** defaults to `http://127.0.0.1:8000/v1`, the same port as rag-engine's API, so run one
+  of them on another port. `model` must be a name vLLM serves; `rag-engine doctor` lists the
+  served names when it is not. Streamed answers report token counts.
+- **llama.cpp** (`provider = "llamacpp"`, `llama-server`) defaults to
+  `http://127.0.0.1:8080/v1`. The server runs one model and ignores the name, so `model` is only
+  a label. `doctor` reports a model that is still loading separately from an unreachable server.
+- Both accept an optional key (`--api-key` on the server) through `api_key_env`. On another
+  machine they need `allow_remote = true`, or the host in `local_hosts` if it is this machine.
+- Other OpenAI-compatible servers (LM Studio, TGI, LiteLLM) use `openai_compatible` with an
+  explicit `base_url`.
+
 ## Cloud providers
 
 ```toml
 [generation]
-provider = "openai"            # or "anthropic"
+provider = "openai"            # or "anthropic" or "gemini"
 model = "<model id>"
 allow_remote = true            # acknowledges that retrieved text is sent to the provider
 ```
 
-The API key is read from `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` (or the variable named by
-`api_key_env`). There is no automatic fallback between providers.
+The API key is read from `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` (or the
+variable named by `api_key_env`). There is no automatic fallback between providers. Gemini uses
+the Gemini API with an API key from Google AI Studio (not Vertex AI); the key is sent in a header,
+never in the URL. A prompt that Gemini's safety settings block fails with a `generation_error`
+naming the reason; an answer stopped for safety comes back empty and is reported as unsupported.
