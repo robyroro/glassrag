@@ -202,14 +202,33 @@ def create_app(
             incoming if _REQUEST_ID_RE.fullmatch(incoming) else uuid.uuid4().hex
         )
         start = time.perf_counter()
-        response = await call_next(request)
-        route = request.scope.get("route")
-        metrics.record(
+        telemetry = rag.telemetry
+        span = telemetry.start(
             request.method,
-            getattr(route, "path", "unmatched"),
-            response.status_code,
-            (time.perf_counter() - start) * 1000.0,
+            {"http.request.method": request.method, "rag.request_id": request.state.request_id},
+            kind="server",
+            carrier=request.headers,
         )
+        try:
+            with span.activate():
+                response = await call_next(request)
+        except BaseException as exc:
+            span.fail(exc)
+            span.end()
+            raise
+        route = request.scope.get("route")
+        route_path = getattr(route, "path", None)
+        seconds = time.perf_counter() - start
+        status = response.status_code
+        if route_path is not None:
+            span.rename(f"{request.method} {route_path}")
+            span.set("http.route", route_path)
+        span.set("http.response.status_code", status)
+        if status >= 500:
+            span.set_error(str(status))
+        span.end()
+        telemetry.record_request(request.method, route_path or "unmatched", status, seconds)
+        metrics.record(request.method, route_path or "unmatched", status, seconds * 1000.0)
         response.headers["X-Request-ID"] = request.state.request_id
         response.headers["X-Content-Type-Options"] = "nosniff"
         # The console sets its own caching for static files; everything else is never cached.

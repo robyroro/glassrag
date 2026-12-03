@@ -6,6 +6,7 @@ strategy contributed which candidates and where latency was spent.
 
 from __future__ import annotations
 
+import contextvars
 import logging
 import time
 from collections.abc import Callable
@@ -26,6 +27,7 @@ from rag_engine.core.models import (
     StageTrace,
 )
 from rag_engine.core.protocols import Reranker
+from rag_engine.observability.telemetry import NOOP, Telemetry
 from rag_engine.retrieval.fusion import convex_combination, reciprocal_rank_fusion
 from rag_engine.retrieval.query import QueryProcessor
 from rag_engine.retrieval.retrievers import BM25Retriever, DenseRetriever
@@ -37,12 +39,6 @@ _HYDRATION_MARGIN = 20
 
 def _ms(start: float) -> float:
     return round((time.perf_counter() - start) * 1000.0, 3)
-
-
-def _timed[T](fn: Callable[[], T]) -> tuple[T, float]:
-    start = time.perf_counter()
-    result = fn()
-    return result, _ms(start)
 
 
 class RetrievalPipeline:
@@ -58,6 +54,7 @@ class RetrievalPipeline:
         executor: Executor,
         contextual_headers: bool,
         query_processor: QueryProcessor | None = None,
+        telemetry: Telemetry = NOOP,
     ) -> None:
         self._store = store
         self._sparse = sparse
@@ -68,6 +65,17 @@ class RetrievalPipeline:
         self._executor = executor
         self._contextual_headers = contextual_headers
         self._queries = query_processor or QueryProcessor()
+        self._telemetry = telemetry
+
+    def _timed[T](self, stage: str, fn: Callable[[], T]) -> tuple[T, float]:
+        """Run one stage inside its own span; returns the result and its latency in ms."""
+        with self._telemetry.span(f"rag.retrieve.{stage}") as span:
+            start = time.perf_counter()
+            result = fn()
+            latency = _ms(start)
+            if isinstance(result, list):
+                span.set("rag.candidates", len(result))
+        return result, latency
 
     @property
     def has_reranker(self) -> bool:
@@ -78,7 +86,9 @@ class RetrievalPipeline:
         warnings: list[str] = []
         stages: list[StageTrace] = []
 
-        processed, latency = _timed(lambda: self._queries.process(request.query))
+        processed, latency = self._timed(
+            "query_processing", lambda: self._queries.process(request.query)
+        )
         stages.append(
             StageTrace(
                 name="query_processing",
@@ -100,15 +110,15 @@ class RetrievalPipeline:
 
         if mode is RetrievalMode.DENSE:
             dense = self._dense
-            ranked, latency = _timed(
-                lambda: dense.retrieve(query, collection, candidate_k, filters)
+            ranked, latency = self._timed(
+                "dense", lambda: dense.retrieve(query, collection, candidate_k, filters)
             )
             stages.append(self._stage("dense", latency, dense.score_kind, ranked))
             stage_scores["dense"] = {c.chunk_id: c.score for c in ranked}
             score_kind = dense.score_kind
         elif mode is RetrievalMode.SPARSE:
-            ranked, latency = _timed(
-                lambda: self._sparse.retrieve(query, collection, candidate_k, filters)
+            ranked, latency = self._timed(
+                "sparse", lambda: self._sparse.retrieve(query, collection, candidate_k, filters)
             )
             stages.append(self._stage("sparse", latency, self._sparse.score_kind, ranked))
             stage_scores["sparse"] = {c.chunk_id: c.score for c in ranked}
@@ -207,11 +217,15 @@ class RetrievalPipeline:
         warnings: list[str],
     ) -> tuple[list[Candidate], str]:
         dense = self._dense
+        # The worker thread runs in a copy of this context, so its span nests under this request.
         dense_future: Future[tuple[list[Candidate], float]] = self._executor.submit(
-            _timed, lambda: dense.retrieve(query, collection, candidate_k, filters)
+            contextvars.copy_context().run,
+            self._timed,
+            "dense",
+            lambda: dense.retrieve(query, collection, candidate_k, filters),
         )
-        sparse_ranked, sparse_latency = _timed(
-            lambda: self._sparse.retrieve(query, collection, candidate_k, filters)
+        sparse_ranked, sparse_latency = self._timed(
+            "sparse", lambda: self._sparse.retrieve(query, collection, candidate_k, filters)
         )
         stages.append(self._stage("sparse", sparse_latency, self._sparse.score_kind, sparse_ranked))
         stage_scores["sparse"] = {c.chunk_id: c.score for c in sparse_ranked}
@@ -226,18 +240,26 @@ class RetrievalPipeline:
 
         rankings = {"dense": dense_ranked, "sparse": sparse_ranked}
         weights = {"dense": self._settings.dense_weight, "sparse": self._settings.sparse_weight}
-        start = time.perf_counter()
         if self._settings.fusion == "rrf":
-            fused = reciprocal_rank_fusion(rankings, k=self._settings.rrf_k, weights=weights)
             kind, detail = "rrf", {"k": self._settings.rrf_k, "weights": weights}
+            fused, latency = self._timed(
+                "fusion",
+                lambda: reciprocal_rank_fusion(rankings, k=self._settings.rrf_k, weights=weights)[
+                    :candidate_k
+                ],
+            )
         else:
             lower = (
                 frozenset({"dense"}) if dense.score_kind == "euclidean_distance" else frozenset()
             )
-            fused = convex_combination(rankings, weights=weights, lower_is_better=lower)
             kind, detail = "convex", {"weights": weights}
-        fused = fused[:candidate_k]
-        stages.append(self._stage("fusion", _ms(start), kind, fused, **detail))
+            fused, latency = self._timed(
+                "fusion",
+                lambda: convex_combination(rankings, weights=weights, lower_is_better=lower)[
+                    :candidate_k
+                ],
+            )
+        stages.append(self._stage("fusion", latency, kind, fused, **detail))
         stage_scores["fusion"] = {c.chunk_id: c.score for c in fused}
         return fused, kind
 
@@ -264,7 +286,7 @@ class RetrievalPipeline:
         ]
         start = time.perf_counter()
         try:
-            scores = reranker.score(query, texts)
+            scores, _ = self._timed("rerank", lambda: reranker.score(query, texts))
         except ProviderError as exc:
             logger.warning("reranker failed, keeping first-stage order: %s", exc)
             warnings.append(f"reranker unavailable ({exc.code}); first-stage order kept")

@@ -19,6 +19,8 @@ rag-engine is licensed under Apache-2.0. Dependencies were reviewed on 2026-11-2
 | py_rust_stemmers (via fastembed) | MIT (license file in the wheel; metadata omits it) | |
 | sentence-transformers (optional extra, not in `all`) | Apache-2.0 | PyTorch embedding and reranking |
 | torch, transformers, scikit-learn, scipy (via sentence-transformers) | BSD-3-Clause / Apache-2.0 / BSD-3-Clause / BSD-3-Clause | model inference |
+| opentelemetry-sdk, opentelemetry-exporter-otlp-proto-http (extra `otel`) | Apache-2.0 | trace and metric export |
+| protobuf, googleapis-common-protos, requests (via the OTLP exporter) | BSD-3-Clause / Apache-2.0 / Apache-2.0 | OTLP encoding and transport |
 | qdrant-client (extra) | Apache-2.0 | vector store |
 | fastapi, uvicorn, python-multipart (extra) | MIT / BSD-3-Clause / Apache-2.0 | API server |
 
