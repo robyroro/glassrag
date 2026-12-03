@@ -111,6 +111,14 @@ class InMemoryVectorStore:
             store.positions = {point_id: i for i, point_id in enumerate(store.ids)}
             store.matrix = None
 
+    def set_payload(self, collection: str, ids: Sequence[str], payload: dict[str, Any]) -> None:
+        with self._lock:
+            store = self._get(collection)
+            for point_id in ids:
+                pos = store.positions.get(point_id)
+                if pos is not None:
+                    store.payloads[pos] = dict(payload)
+
     def search(
         self, collection: str, vector: FloatArray, limit: int, filters: MetadataFilter | None = None
     ) -> list[tuple[str, float]]:
@@ -275,6 +283,31 @@ class QdrantVectorStore:
                 )
         except Exception as exc:
             raise VectorStoreError(self.name, f"delete failed: {exc}", retryable=True) from exc
+
+    @_locked
+    def set_payload(self, collection: str, ids: Sequence[str], payload: dict[str, Any]) -> None:
+        if not ids:
+            return
+        name = self._name(collection)
+        try:
+            # Qdrant refuses a payload update naming a point it does not have; skip those.
+            present: list[str] = []
+            for i in range(0, len(ids), self._BATCH):
+                points = self._client.retrieve(
+                    name, ids=list(ids[i : i + self._BATCH]), with_payload=False
+                )
+                present.extend(str(point.id) for point in points)
+            for i in range(0, len(present), self._BATCH):
+                self._client.overwrite_payload(
+                    name,
+                    payload=payload,
+                    points=self._models.PointIdsList(points=list(present[i : i + self._BATCH])),
+                    wait=True,
+                )
+        except Exception as exc:
+            raise VectorStoreError(
+                self.name, f"payload update failed: {exc}", retryable=True
+            ) from exc
 
     def _filter(self, filters: MetadataFilter | None) -> Any:
         if not filters:
