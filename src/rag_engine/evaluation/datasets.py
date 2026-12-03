@@ -16,7 +16,7 @@ import csv
 import hashlib
 import json
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -49,6 +49,19 @@ class EvalDataset:
     queries: tuple[EvalQuery, ...]
     qrels: dict[str, dict[str, int]]
     fingerprint: str
+
+    def truncate_queries(self, max_chars: int) -> tuple[EvalDataset, int]:
+        """Queries longer than ``max_chars`` cut at the last space before it, and how many were."""
+        queries = []
+        cut = 0
+        for query in self.queries:
+            if len(query.text) > max_chars:
+                head = query.text[:max_chars]
+                text = head.rsplit(None, 1)[0] if " " in head.strip() else head
+                query = replace(query, text=text.rstrip())  # noqa: PLW2901
+                cut += 1
+            queries.append(query)
+        return replace(self, queries=tuple(queries)), cut
 
     def sample(self, max_queries: int, seed: int) -> EvalDataset:
         if max_queries <= 0 or max_queries >= len(self.queries):

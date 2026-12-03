@@ -242,3 +242,31 @@ def test_manifest_records_git_and_catalog(tmp_path: Path) -> None:
     assert manifest["dataset"]["catalog"]["matches"] is False
     assert any("differs from the catalog" in m for m in messages)
     assert set(manifest["git"]) == {"commit", "dirty"}
+
+
+def test_queries_over_the_engine_limit_are_truncated(tmp_path: Path) -> None:
+    dataset = _self_retrieval_dataset(tmp_path / "long")
+    long_text = "solar panels cut household energy bills " * 200  # about 8,000 characters
+    (dataset / "queries.jsonl").write_text(
+        json.dumps({"_id": "q1", "text": long_text}) + "\n"
+        + json.dumps({"_id": "q2", "text": "school uniforms improve discipline"}) + "\n",
+        encoding="utf-8",
+    )  # fmt: skip
+    config = BenchmarkConfig(
+        name="long",
+        dataset=dataset,
+        k_values=(1,),
+        base={"embedding": {"provider": "hashing", "dimension": 64}},
+        variants=(Variant("sparse", {"retrieval": {"mode": "sparse"}}),),
+    )
+    report = BenchmarkRunner(config, output_root=tmp_path / "reports").run()
+    manifest = json.loads((report / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["dataset"]["truncated_queries"] == 1
+    assert manifest["dataset"]["max_query_chars"] == 4000
+    assert "(1 truncated to 4000 characters)" in (report / "summary.md").read_text("utf-8")
+    loaded = load_beir(dataset, "test")
+    cut, count = loaded.truncate_queries(4000)
+    assert count == 1
+    text = cut.queries[0].text
+    assert len(text) <= 4000 and long_text.startswith(text) and long_text[len(text)] == " "
+    assert cut.queries[1] == loaded.queries[1]
