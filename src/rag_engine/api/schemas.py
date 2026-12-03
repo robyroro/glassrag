@@ -15,6 +15,7 @@ from rag_engine.core.models import (
     Document,
     DocumentChunk,
     IngestionItemResult,
+    Metadata,
     MetadataFilter,
     RetrievalMode,
 )
@@ -76,6 +77,21 @@ class ChunkList(BaseModel):
 class DeletedDocument(BaseModel):
     document_id: str
     chunks_removed: int
+
+
+class MetadataPatch(_Body):
+    """Keys to set (``null`` is a value) and keys to remove; other keys stay as they are."""
+
+    set: Metadata = Field(default_factory=dict, examples=[{"team": "security", "reviewed": True}])
+    remove: list[str] = Field(default_factory=list, max_length=200, examples=[["draft"]])
+
+
+class BulkMetadataPatch(MetadataPatch):
+    document_ids: list[str] = Field(min_length=1, max_length=500)
+
+
+class BulkDelete(_Body):
+    document_ids: list[str] = Field(min_length=1, max_length=500)
 
 
 class RetrievalBody(_Body):

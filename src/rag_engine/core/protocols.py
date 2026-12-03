@@ -87,6 +87,10 @@ class VectorStore(Protocol):
 
     def delete(self, collection: str, ids: Sequence[str]) -> None: ...
 
+    def set_payload(self, collection: str, ids: Sequence[str], payload: dict[str, Any]) -> None:
+        """Replace the whole payload of the given points; IDs not stored are ignored."""
+        ...
+
     def search(
         self,
         collection: str,

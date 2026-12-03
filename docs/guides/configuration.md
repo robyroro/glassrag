@@ -12,7 +12,8 @@ directory. `rag-engine config show` prints the effective configuration and
 `rag-engine config validate` checks it.
 
 Secrets are never read from the file. Settings named `api_key_env` hold the *name* of an
-environment variable; the cloud providers default to `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`.
+environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` and
+`GEMINI_API_KEY`.
 
 ## Reference
 
@@ -57,9 +58,9 @@ environment variable; the cloud providers default to `OPENAI_API_KEY` and `ANTHR
 | `dedup_jaccard` | 0.85 | Token-set similarity at which a hit counts as a duplicate |
 | `ordering` | `rank` | `rank` or `document` (group by document, reading order) |
 | **generation** | | |
-| `provider` | `none` | `none`, `ollama`, `openai`, `anthropic`, `openai_compatible` |
+| `provider` | `none` | `none`, `ollama`, `vllm`, `llamacpp`, `openai`, `anthropic`, `gemini`, `openai_compatible` |
 | `model` | — | Required when a provider is set |
-| `base_url` | provider default | Ollama `http://127.0.0.1:11434`; required for `openai_compatible` |
+| `base_url` | provider default | Ollama `http://127.0.0.1:11434`, vLLM `http://127.0.0.1:8000/v1`, llama.cpp `http://127.0.0.1:8080/v1`; required for `openai_compatible` |
 | `allow_remote` | `false` | Must be `true` for any endpoint not on this machine |
 | `local_hosts` | `[]` | Host names that run on this machine besides loopback, e.g. `["ollama"]` for a Compose service; they do not need `allow_remote` |
 | `temperature`, `max_tokens`, `timeout_s`, `max_retries` | 0.0, 512, 120, 2 | Request options |
@@ -74,14 +75,37 @@ A collection records the embedding model and dimension it was created with. Usin
 with a different embedding configuration raises an error instead of returning meaningless
 results; re-index into a new collection to switch models.
 
+## Local inference servers
+
+```toml
+[generation]
+provider = "vllm"              # vllm serve Qwen/Qwen2.5-7B-Instruct --port 8001
+model = "Qwen/Qwen2.5-7B-Instruct"
+base_url = "http://127.0.0.1:8001/v1"
+```
+
+- **vLLM** defaults to `http://127.0.0.1:8000/v1`, the same port as rag-engine's API, so run one
+  of them on another port. `model` must be a name vLLM serves; `rag-engine doctor` lists the
+  served names when it is not. Streamed answers report token counts.
+- **llama.cpp** (`provider = "llamacpp"`, `llama-server`) defaults to
+  `http://127.0.0.1:8080/v1`. The server runs one model and ignores the name, so `model` is only
+  a label. `doctor` reports a model that is still loading separately from an unreachable server.
+- Both accept an optional key (`--api-key` on the server) through `api_key_env`. On another
+  machine they need `allow_remote = true`, or the host in `local_hosts` if it is this machine.
+- Other OpenAI-compatible servers (LM Studio, TGI, LiteLLM) use `openai_compatible` with an
+  explicit `base_url`.
+
 ## Cloud providers
 
 ```toml
 [generation]
-provider = "openai"            # or "anthropic"
+provider = "openai"            # or "anthropic" or "gemini"
 model = "<model id>"
 allow_remote = true            # acknowledges that retrieved text is sent to the provider
 ```
 
-The API key is read from `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` (or the variable named by
-`api_key_env`). There is no automatic fallback between providers.
+The API key is read from `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` (or the
+variable named by `api_key_env`). There is no automatic fallback between providers. Gemini uses
+the Gemini API with an API key from Google AI Studio (not Vertex AI); the key is sent in a header,
+never in the URL. A prompt that Gemini's safety settings block fails with a `generation_error`
+naming the reason; an answer stopped for safety comes back empty and is reported as unsupported.

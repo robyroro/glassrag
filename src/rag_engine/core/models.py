@@ -127,6 +127,25 @@ class Document(_Frozen):
     updated_at: datetime
 
 
+class DeletedDocumentInfo(_Frozen):
+    document_id: str
+    chunks_removed: int
+
+
+class BulkDeleteReport(_Frozen):
+    """Documents deleted by one bulk request; ``missing`` lists IDs not in the collection."""
+
+    deleted: tuple[DeletedDocumentInfo, ...]
+    missing: tuple[str, ...] = ()
+
+
+class MetadataUpdateReport(_Frozen):
+    """Documents whose metadata one bulk request changed; ``missing`` lists IDs not found."""
+
+    updated: tuple[Document, ...]
+    missing: tuple[str, ...] = ()
+
+
 class ChunkMetadata(_Frozen):
     document_id: str
     document_title: str

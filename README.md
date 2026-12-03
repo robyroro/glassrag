@@ -36,7 +36,7 @@ only for well-defined jobs such as PDF parsing, ONNX inference and vector storag
 | Chunking | Fixed token windows, recursive, sentence, paragraph and structure-aware strategies; overlap; deterministic chunk IDs; heading paths, page ranges and character offsets for every chunk |
 | Retrieval | Dense (FastEmbed ONNX models), sparse (BM25 over an SQLite inverted index, identifier-aware tokenization, CJK bigrams), hybrid with Reciprocal Rank Fusion or score fusion, metadata filters, optional cross-encoder reranking with fallback, per-stage traces |
 | Storage | SQLite for metadata and the lexical index; Qdrant embedded (no server) or Qdrant server; in-memory store for tests |
-| Generation | Ollama, OpenAI, Anthropic and OpenAI-compatible servers; streaming; retries; normalized errors |
+| Generation | Ollama, vLLM, llama.cpp, OpenAI, Anthropic, Gemini and other OpenAI-compatible servers; streaming; retries; normalized errors |
 | Grounding | Token-budgeted context assembly with deduplication and per-document caps; delimited, injection-resistant prompts; citation validation; abstention |
 | Interfaces | Python API, CLI, versioned REST API with API keys, collection scopes, request IDs, rate limiting and SSE streaming |
 | Evaluation | Recall/Precision/MRR/nDCG/Hit@k, EM, token F1, answer containment, citation validity, abstention rates, latency percentiles, indexing throughput, memory |
@@ -147,7 +147,7 @@ rag-engine doctor [--json]              diagnose configuration, storage, models,
 rag-engine config validate | show       validate or print the effective configuration
 rag-engine collections create|list|delete|verify
 rag-engine ingest PATH... -C NAME       ingest files or directories (recursive)
-rag-engine documents list|delete -C NAME
+rag-engine documents list [-q TEXT] | tag ID... --set k=v --remove k | delete ID... -C NAME
 rag-engine retrieve QUERY -C NAME [--mode dense|sparse|hybrid] [--filter k=v] [--trace] [--json]
 rag-engine query QUESTION -C NAME [--stream] [--json]
 rag-engine serve [--host 127.0.0.1 --port 8000]
@@ -163,8 +163,8 @@ under `/api/v1`: `health`, `collections`, `collections/{name}/documents`,
 authentication model are in [docs/api/rest.md](docs/api/rest.md).
 
 `rag-engine serve` also serves a web console at <http://127.0.0.1:8000/ui/> when it is built into
-the package (release wheels and the Docker image include it). It manages collections and documents,
-uploads files, and has a playground that streams answers, links each citation to the highlighted
+the package (release wheels and the Docker image include it). It manages collections and documents
+(search, metadata edits and bulk deletes), uploads files, and has a playground that streams answers, links each citation to the highlighted
 passage and shows the retrieval trace. Its evaluation screens store question sets on a collection,
 run them, show metrics per question and compare two runs. It uses the same API keys as the REST API.
 
@@ -273,8 +273,8 @@ string-matching metrics are a coarse signal; see
   7.6k chunks and 13.1 s at 99k chunks (10.2M postings; the process peaks at about 520 MB). A
   write by another process triggers the same rebuild. Writes made through
   the engine do not.
-- **No web interface yet**, and PostgreSQL metadata storage and OpenTelemetry export are not
-  implemented (both are planned).
+- **PostgreSQL metadata storage and OpenTelemetry export are not implemented** (both are
+  planned).
 
 ## Contributing and security
 

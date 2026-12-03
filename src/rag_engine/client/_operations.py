@@ -27,9 +27,12 @@ from rag_engine.client.models import (
 )
 from rag_engine.core.models import (
     Answer,
+    BulkDeleteReport,
     CollectionInfo,
     Document,
     DocumentChunk,
+    Metadata,
+    MetadataUpdateReport,
     RetrievalResult,
 )
 from rag_engine.evaluation.models import (
@@ -145,10 +148,11 @@ def delete_collection(name: str) -> Operation[None]:
     return Operation("DELETE", f"/collections/{_seg(name)}", nothing)
 
 
-def list_documents(collection: str, limit: int, offset: int) -> Operation[Page[Document]]:
-    return _get(
-        _in(collection, "/documents"), model(Page[Document]), {"limit": limit, "offset": offset}
-    )
+def list_documents(
+    collection: str, limit: int, offset: int, query: str | None = None
+) -> Operation[Page[Document]]:
+    params = compact(limit=limit, offset=offset, q=query or None)
+    return _get(_in(collection, "/documents"), model(Page[Document]), params)
 
 
 def get_document(collection: str, document_id: str) -> Operation[Document]:
@@ -162,6 +166,44 @@ def list_chunks(collection: str, document_id: str) -> Operation[list[DocumentChu
 def delete_document(collection: str, document_id: str) -> Operation[DeletedDocument]:
     return Operation(
         "DELETE", _in(collection, f"/documents/{_seg(document_id)}"), model(DeletedDocument)
+    )
+
+
+def _patch_body(set_values: Metadata | None, remove: Sequence[str] | None) -> dict[str, Any]:
+    return {"set": dict(set_values or {}), "remove": list(remove or [])}
+
+
+def update_document_metadata(
+    collection: str, document_id: str, set_values: Metadata | None, remove: Sequence[str] | None
+) -> Operation[Document]:
+    return Operation(
+        "PATCH",
+        _in(collection, f"/documents/{_seg(document_id)}"),
+        model(Document),
+        json=_patch_body(set_values, remove),
+    )
+
+
+def update_documents_metadata(
+    collection: str,
+    document_ids: Sequence[str],
+    set_values: Metadata | None,
+    remove: Sequence[str] | None,
+) -> Operation[MetadataUpdateReport]:
+    return Operation(
+        "PATCH",
+        _in(collection, "/documents"),
+        model(MetadataUpdateReport),
+        json={"document_ids": list(document_ids), **_patch_body(set_values, remove)},
+    )
+
+
+def delete_documents(collection: str, document_ids: Sequence[str]) -> Operation[BulkDeleteReport]:
+    return Operation(
+        "POST",
+        _in(collection, "/documents/delete"),
+        model(BulkDeleteReport),
+        json={"document_ids": list(document_ids)},
     )
 
 

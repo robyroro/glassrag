@@ -21,7 +21,7 @@ multilingual default.
   is planned.
 - Provide a deterministic hashing embedder for tests and offline runs, clearly labelled as
   non-semantic.
-- Generation providers are HTTP adapters (Ollama, OpenAI, Anthropic, OpenAI-compatible) without
+- Generation providers are HTTP adapters (Ollama, vLLM, llama.cpp, OpenAI, Anthropic, Gemini, OpenAI-compatible) without
   vendor SDKs. Any endpoint that is not on the local machine requires
   `generation.allow_remote = true`, and there is no automatic fallback between providers.
 
