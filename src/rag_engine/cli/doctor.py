@@ -13,7 +13,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Literal
 
-from rag_engine.config import Settings, load_settings
+from rag_engine.config import Settings, is_local_url, load_settings
 from rag_engine.core.errors import RagEngineError
 from rag_engine.factory import build_generator, build_vector_store
 from rag_engine.storage.sqlite import SQLiteStore
@@ -57,6 +57,7 @@ def run_checks(config: Path | None) -> list[Check]:
     checks.extend(_storage_checks(settings))
     checks.extend(_model_checks(settings))
     checks.append(_generation_check(settings))
+    checks.append(_telemetry_check(settings))
     for package, extra in (("fastapi", "server"), ("uvicorn", "server")):
         found = importlib.util.find_spec(package) is not None
         checks.append(
@@ -169,3 +170,25 @@ def _generation_check(settings: Settings) -> Check:
         "ok" if healthy else "fail",
         f"{provider.provider}/{provider.model}: {detail}{remote}",
     )
+
+
+def _telemetry_check(settings: Settings) -> Check:
+    cfg = settings.telemetry
+    signals = [name for name, on in (("traces", cfg.traces), ("metrics", cfg.metrics)) if on]
+    if not cfg.enabled or not signals:
+        return Check("telemetry", "info", "disabled")
+    module = "opentelemetry" if cfg.exporter == "global" else "opentelemetry.sdk"
+    if (
+        importlib.util.find_spec("opentelemetry") is None
+        or importlib.util.find_spec(module) is None
+    ):
+        return Check("telemetry", "fail", f"{module} is not installed (extra 'otel')")
+    if cfg.exporter == "global":
+        return Check("telemetry", "ok", f"{', '.join(signals)} to the host's OpenTelemetry setup")
+    if not is_local_url(cfg.endpoint, cfg.local_hosts) and not cfg.allow_remote:
+        return Check(
+            "telemetry",
+            "fail",
+            f"endpoint {cfg.endpoint} is not on this machine; set telemetry.allow_remote = true",
+        )
+    return Check("telemetry", "ok", f"{', '.join(signals)} over OTLP/HTTP to {cfg.endpoint}")

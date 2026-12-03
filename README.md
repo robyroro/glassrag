@@ -39,6 +39,7 @@ only for well-defined jobs such as PDF parsing, ONNX inference and vector storag
 | Generation | Ollama, OpenAI, Anthropic and OpenAI-compatible servers; streaming; retries; normalized errors |
 | Grounding | Token-budgeted context assembly with deduplication and per-document caps; delimited, injection-resistant prompts; citation validation; abstention |
 | Interfaces | Python API, CLI, versioned REST API with API keys, collection scopes, request IDs, rate limiting and SSE streaming |
+| Observability | Structured logs, in-process request metrics, and opt-in OpenTelemetry traces and metrics over OTLP/HTTP (HTTP requests, ingestion, retrieval stages, generation with token usage; no document text) |
 | Evaluation | Recall/Precision/MRR/nDCG/Hit@k, EM, token F1, answer containment, citation validity, abstention rates, latency percentiles, indexing throughput, memory |
 
 Planned work is listed in [ROADMAP.md](ROADMAP.md). Nothing in the roadmap is implemented unless

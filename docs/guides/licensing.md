@@ -17,6 +17,8 @@ rag-engine is licensed under Apache-2.0. Dependencies were reviewed on 2026-11-2
 | onnxruntime (via fastembed) | MIT | model inference |
 | tokenizers, huggingface-hub (via fastembed) | Apache-2.0 | tokenization, model download |
 | py_rust_stemmers (via fastembed) | MIT (license file in the wheel; metadata omits it) | |
+| opentelemetry-sdk, opentelemetry-exporter-otlp-proto-http (extra `otel`) | Apache-2.0 | trace and metric export |
+| protobuf, googleapis-common-protos, requests (via the OTLP exporter) | BSD-3-Clause / Apache-2.0 / Apache-2.0 | OTLP encoding and transport |
 | qdrant-client (extra) | Apache-2.0 | vector store |
 | fastapi, uvicorn, python-multipart (extra) | MIT / BSD-3-Clause / Apache-2.0 | API server |
 

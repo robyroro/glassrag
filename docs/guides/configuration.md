@@ -67,6 +67,53 @@ environment variable; the cloud providers default to `OPENAI_API_KEY` and `ANTHR
 | **api** | | `host` (`127.0.0.1`), `port` (8000), `api_keys`, `allow_unauthenticated_remote` (`false`), `cors_origins`, `rate_limit_per_minute` (0), `max_upload_bytes` (50 MiB), `max_upload_files` (32), `ui_enabled` (`true`) |
 | **evaluation** | | `max_set_items` (1000): most questions one evaluation set may hold |
 | **logging** | | `level` (`INFO`), `json_format` (`false`) |
+| **telemetry** | | Opt-in OpenTelemetry export; see [Telemetry](#telemetry). `enabled` (`false`), `exporter` (`otlp` or `global`), `endpoint` (`http://127.0.0.1:4318`), `headers_env`, `allow_remote` (`false`), `local_hosts`, `traces` and `metrics` (`true`), `sample_ratio` (1.0), `metric_interval_s` (60), `timeout_s` (5), `service_name` (`rag-engine`), `resource_attributes` |
+
+## Telemetry
+
+rag-engine can export OpenTelemetry traces and metrics to a collector you run (the OpenTelemetry
+Collector, Grafana Alloy, Jaeger, Tempo and others accept OTLP/HTTP). It is off by default and
+needs the `otel` extra, which `all` and the Docker image include.
+
+```toml
+[telemetry]
+enabled = true
+endpoint = "http://127.0.0.1:4318"   # OTLP/HTTP; /v1/traces and /v1/metrics are appended
+# headers_env = "OTEL_HEADERS"        # e.g. OTEL_HEADERS="authorization=Bearer abc"
+resource_attributes = { "deployment.environment" = "staging" }
+```
+
+To try it locally, run Jaeger and open <http://localhost:16686>:
+
+```bash
+docker run --rm -p 16686:16686 -p 4318:4318 jaegertracing/jaeger:latest
+```
+
+What is exported:
+
+- **Spans**: one server span per API request (continuing an incoming `traceparent`), `rag.ingest`,
+  `rag.retrieve` with a child span per stage (`query_processing`, `sparse`, `dense`, `fusion`,
+  `rerank`), `rag.query`, and `chat {model}` for generation with the GenAI semantic conventions
+  (provider, model, input and output tokens, finish reason).
+- **Metrics**: `http.server.request.duration`, `rag.retrieval.duration`,
+  `gen_ai.client.operation.duration`, `gen_ai.client.token.usage`, `rag.ingestion.documents` and
+  `rag.ingestion.chunks`.
+
+Spans and metrics carry collection names, model names, counts, timings, statuses and error codes.
+Queries, document text, answers, file names, metadata values and exception messages are never
+recorded.
+
+As with generation, an endpoint that is not on this machine needs `allow_remote = true` (or the host
+in `local_hosts`, for a Compose service). The standard `OTEL_EXPORTER_OTLP_*` variables are not
+read for the endpoint, so the environment cannot redirect telemetry past that check.
+
+An application that embeds rag-engine and configures OpenTelemetry itself sets
+`exporter = "global"`: rag-engine then records into the application's tracer and meter providers,
+and its spans nest under the application's. With `otlp`, rag-engine uses its own providers and
+never replaces the application's global ones.
+
+Exports are batched. On shutdown rag-engine flushes what is pending; an unreachable collector
+delays shutdown by at most `timeout_s` per signal. Telemetry settings take effect at startup.
 
 ## Changing models
 

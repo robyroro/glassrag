@@ -31,7 +31,7 @@ Release checklist:
 - [ ] sentence-transformers provider (enables BGE-M3 and other PyTorch-only models)
 - [ ] vLLM, llama.cpp and Gemini generation adapters
 - [ ] Improved document management (bulk operations, metadata updates without re-ingestion)
-- [ ] OpenTelemetry traces and metrics export (opt-in)
+- [x] OpenTelemetry traces and metrics export (opt-in)
 - [x] Evaluation endpoint and dashboard
 
 ## v0.3.0 — Research infrastructure

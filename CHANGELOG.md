@@ -36,6 +36,12 @@ All notable changes to this project are documented here. The format follows
   streamed answers as `QueryEvent`s, uploads from paths or bytes, waiting for ingestion jobs and
   evaluation runs, iteration over every page, typed errors with request IDs, and retries of
   reads on connection errors, 429 and 502–504. Results use the engine's own models.
+- Opt-in OpenTelemetry export (`[telemetry]`, extra `otel`, included in `all`): spans for API
+  requests (continuing `traceparent`), ingestion, retrieval and each retrieval stage, queries and
+  generation (GenAI conventions with token usage), and metrics for request, retrieval and
+  generation duration, token usage and ingested documents and chunks, over OTLP/HTTP or into the
+  host application's providers. No document text, queries or answers are recorded; a remote
+  endpoint needs `telemetry.allow_remote`. `rag-engine doctor` reports the telemetry setup.
 
 ### Changed
 

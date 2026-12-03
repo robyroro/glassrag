@@ -221,6 +221,60 @@ class LoggingSettings(_Section):
     json_format: bool = False
 
 
+class TelemetrySettings(_Section):
+    """Opt-in OpenTelemetry export. Document text, queries and answers are never recorded."""
+
+    enabled: bool = False
+    exporter: Literal["otlp", "global"] = Field(
+        default="otlp",
+        description=(
+            "'otlp' exports over OTLP/HTTP to 'endpoint'; 'global' uses the tracer and meter "
+            "providers the host process configured."
+        ),
+    )
+    endpoint: str = Field(
+        default="http://127.0.0.1:4318",
+        description="OTLP/HTTP base URL; /v1/traces and /v1/metrics are appended.",
+    )
+    headers_env: str | None = Field(
+        default=None,
+        description="Environment variable holding 'key=value,key=value' exporter headers.",
+    )
+    allow_remote: bool = Field(
+        default=False,
+        description="Must be true for an endpoint that is not on this machine.",
+    )
+    local_hosts: list[str] = Field(
+        default_factory=list,
+        description="Host names on this machine besides localhost, e.g. a Compose service.",
+    )
+    traces: bool = True
+    metrics: bool = True
+    sample_ratio: float = Field(default=1.0, ge=0, le=1)
+    metric_interval_s: float = Field(default=60.0, ge=1)
+    timeout_s: float = Field(
+        default=5.0, gt=0, description="Exporter request timeout; also bounds the shutdown flush."
+    )
+    service_name: str = Field(default="rag-engine", min_length=1, max_length=200)
+    resource_attributes: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("local_hosts")
+    @classmethod
+    def _host_names(cls, hosts: list[str]) -> list[str]:
+        for host in hosts:
+            if not _HOST_NAME.fullmatch(host):
+                raise ValueError(f"local_hosts: {host!r} is not a host name")
+        return [host.lower() for host in hosts]
+
+    @field_validator("endpoint")
+    @classmethod
+    def _http_url(cls, url: str) -> str:
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            raise ValueError("telemetry.endpoint must be an http(s) URL")
+        return url.rstrip("/")
+
+
 class EvaluationSettings(_Section):
     max_set_items: int = Field(
         default=1000, ge=1, le=100_000, description="Most questions one evaluation set may hold."
@@ -247,6 +301,7 @@ class Settings(BaseSettings):
     api: ApiSettings = Field(default_factory=ApiSettings)
     evaluation: EvaluationSettings = Field(default_factory=EvaluationSettings)
     logging: LoggingSettings = Field(default_factory=LoggingSettings)
+    telemetry: TelemetrySettings = Field(default_factory=TelemetrySettings)
 
     @classmethod
     def settings_customise_sources(

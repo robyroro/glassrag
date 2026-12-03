@@ -132,6 +132,10 @@ provider = "none"                 # ollama | openai | anthropic | openai_compati
 [api]
 host = "127.0.0.1"
 port = 8000
+
+[telemetry]
+enabled = false                   # OpenTelemetry traces and metrics over OTLP/HTTP
+endpoint = "http://127.0.0.1:4318"
 """
 
 

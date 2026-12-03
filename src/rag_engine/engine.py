@@ -16,7 +16,7 @@ import logging
 import os
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -40,6 +40,7 @@ from rag_engine.core.models import (
     Answer,
     AnswerStatus,
     AssembledContext,
+    ChatMessage,
     CollectionInfo,
     Document,
     DocumentChunk,
@@ -74,6 +75,14 @@ from rag_engine.grounding.prompts import build_messages
 from rag_engine.ingestion.detect import SUPPORTED_EXTENSIONS, DocumentFormat, detect_format
 from rag_engine.ingestion.parsers import parse
 from rag_engine.ingestion.sandbox import ParserSandbox
+from rag_engine.observability.telemetry import (
+    NOOP,
+    AttributeValue,
+    Span,
+    Telemetry,
+    build_telemetry,
+    error_type,
+)
 from rag_engine.retrieval.lexical import build_tokenizer
 from rag_engine.retrieval.pipeline import RetrievalPipeline
 from rag_engine.retrieval.retrievers import BM25Retriever, DenseRetriever
@@ -128,8 +137,10 @@ class RAGEngine:
         reranker: Reranker | None = None,
         generator: GenerationProvider | None = None,
         token_counter: TokenCounter | None = None,
+        telemetry: Telemetry | None = None,
     ) -> None:
         self.settings = settings
+        self.telemetry: Telemetry = telemetry or NOOP
         self.store = store
         self.vectors = vectors
         self.embedder = embedder
@@ -170,6 +181,7 @@ class RAGEngine:
             rerank_settings=settings.reranking,
             executor=self._executor,
             contextual_headers=settings.chunking.contextual_headers,
+            telemetry=self.telemetry,
         )
         self.assembler = ContextAssembler(self.token_counter, settings.context)
 
@@ -209,7 +221,9 @@ class RAGEngine:
         settings = settings or load_settings()
         settings.data_dir.mkdir(parents=True, exist_ok=True)
         store = SQLiteStore(settings.sqlite_path)
+        telemetry = NOOP
         try:
+            telemetry = build_telemetry(settings.telemetry)
             return cls(
                 settings,
                 store=store,
@@ -217,8 +231,10 @@ class RAGEngine:
                 embedder=build_embedder(settings),
                 reranker=build_reranker(settings),
                 generator=build_generator(settings.generation),
+                telemetry=telemetry,
             )
         except BaseException:
+            telemetry.shutdown()
             store.close()
             raise
 
@@ -231,6 +247,7 @@ class RAGEngine:
         close = getattr(self.generator, "close", None)
         if callable(close):
             close()
+        self.telemetry.shutdown()
 
     def __enter__(self) -> Self:
         return self
@@ -413,6 +430,23 @@ class RAGEngine:
         Embeddings are computed in batches spanning several documents for throughput; each document
         is then committed atomically. A failure affects only the documents involved.
         """
+        with self.telemetry.span("rag.ingest", {"rag.collection": collection}) as span:
+            report = self._ingest_sources(collection, sources, progress=progress, total=total)
+            statuses = {status.value: report.count(status) for status in IngestionStatus}
+            chunks = sum(item.chunk_count for item in report.items if item.status in _WRITTEN)
+            span.set_many({f"rag.ingest.{name}": count for name, count in statuses.items()})
+            span.set_many({"rag.ingest.documents": len(report.items), "rag.ingest.chunks": chunks})
+        self.telemetry.record_ingestion(collection, statuses, chunks)
+        return report
+
+    def _ingest_sources(
+        self,
+        collection: str,
+        sources: Iterable[IngestionSource | IngestionItemResult],
+        *,
+        progress: ProgressCallback | None,
+        total: int | None,
+    ) -> IngestionReport:
         started = time.perf_counter()
         self._compatible_collection(collection)
         results: dict[int, IngestionItemResult] = {}
@@ -701,7 +735,24 @@ class RAGEngine:
             except ValueError as exc:
                 raise InvalidInputError(str(exc)) from exc
         self._compatible_collection(request.collection)
-        return self.pipeline.retrieve(request)
+        attributes = {"rag.collection": request.collection}
+        if request.top_k is not None:
+            attributes["rag.retrieval.top_k"] = request.top_k  # type: ignore[assignment]
+        with self.telemetry.span("rag.retrieve", attributes) as span:
+            result = self.pipeline.retrieve(request)
+            mode = result.trace.mode.value
+            span.set_many(
+                {
+                    "rag.retrieval.mode": mode,
+                    "rag.retrieval.top_k": request.top_k or self.settings.retrieval.top_k,
+                    "rag.retrieval.hits": len(result.hits),
+                    "rag.retrieval.warnings": len(result.trace.warnings),
+                }
+            )
+        self.telemetry.record_retrieval(
+            request.collection, mode, result.trace.total_latency_ms / 1000.0
+        )
+        return result
 
     def _require_generator(self) -> GenerationProvider:
         if self.generator is None:
@@ -766,14 +817,57 @@ class RAGEngine:
     ) -> Answer:
         """Retrieve evidence, assemble context, generate an answer and validate its citations."""
         generator = self._require_generator()
-        retrieval = self.retrieve(
-            question, collection, top_k=top_k, mode=mode, filters=filters, rerank=rerank
+        with self.telemetry.span(
+            "rag.query", {"rag.collection": collection, "rag.stream": False}
+        ) as span:
+            retrieval = self.retrieve(
+                question, collection, top_k=top_k, mode=mode, filters=filters, rerank=rerank
+            )
+            context = self.assembler.assemble(retrieval.hits, budget_tokens=budget_tokens)
+            span.set_many(_context_attributes(context))
+            if not context.items:
+                answer = self._abstain(question, retrieval, context)
+            else:
+                generation = self._generate(
+                    generator, build_messages(question, context), self._options(options), span
+                )
+                answer = self._answer(question, retrieval, context, generation)
+            span.set("rag.answer.status", answer.status.value)
+            return answer
+
+    def _generate(
+        self,
+        generator: GenerationProvider,
+        messages: list[ChatMessage],
+        options: GenerationOptions,
+        parent: Span,
+    ) -> GenerationResult:
+        span = self.telemetry.start(
+            f"chat {generator.model}",
+            _generation_attributes(generator),
+            kind="client",
+            parent=parent,
         )
-        context = self.assembler.assemble(retrieval.hits, budget_tokens=budget_tokens)
-        if not context.items:
-            return self._abstain(question, retrieval, context)
-        generation = generator.generate(build_messages(question, context), self._options(options))
-        return self._answer(question, retrieval, context, generation)
+        started = time.perf_counter()
+        try:
+            with span.activate():
+                generation = generator.generate(messages, options)
+            span.set_many(_usage_attributes(generation.usage, generation.finish_reason))
+        except BaseException as exc:
+            span.fail(exc)
+            self.telemetry.record_generation(
+                generator.provider,
+                generator.model,
+                time.perf_counter() - started,
+                error=error_type(exc),
+            )
+            raise
+        finally:
+            span.end()
+        self.telemetry.record_generation(
+            generator.provider, generator.model, time.perf_counter() - started, generation.usage
+        )
+        return generation
 
     def stream_query(
         self,
@@ -792,20 +886,55 @@ class RAGEngine:
         Closing the iterator early closes the provider connection, cancelling generation.
         """
         generator = self._require_generator()
-        retrieval = self.retrieve(
-            question, collection, top_k=top_k, mode=mode, filters=filters, rerank=rerank
+        # A generator cannot keep a span current across yields, so the spans are started detached
+        # and activated only around the synchronous steps.
+        root = self.telemetry.start("rag.query", {"rag.collection": collection, "rag.stream": True})
+        try:
+            with root.activate():
+                retrieval = self.retrieve(
+                    question, collection, top_k=top_k, mode=mode, filters=filters, rerank=rerank
+                )
+            yield QueryEvent("retrieval", retrieval)
+            context = self.assembler.assemble(retrieval.hits, budget_tokens=budget_tokens)
+            root.set_many(_context_attributes(context))
+            yield QueryEvent("context", context)
+            if not context.items:
+                answer = self._abstain(question, retrieval, context)
+            else:
+                generation = yield from self._stream_generation(
+                    generator, build_messages(question, context), self._options(options), root
+                )
+                answer = self._answer(question, retrieval, context, generation)
+            root.set("rag.answer.status", answer.status.value)
+            yield QueryEvent("answer", answer)
+        except GeneratorExit:
+            root.set("rag.cancelled", True)
+            raise
+        except BaseException as exc:
+            root.fail(exc)
+            raise
+        finally:
+            root.end()
+
+    def _stream_generation(
+        self,
+        generator: GenerationProvider,
+        messages: list[ChatMessage],
+        options: GenerationOptions,
+        parent: Span,
+    ) -> Generator[QueryEvent, None, GenerationResult]:
+        span = self.telemetry.start(
+            f"chat {generator.model}",
+            _generation_attributes(generator),
+            kind="client",
+            parent=parent,
         )
-        yield QueryEvent("retrieval", retrieval)
-        context = self.assembler.assemble(retrieval.hits, budget_tokens=budget_tokens)
-        yield QueryEvent("context", context)
-        if not context.items:
-            yield QueryEvent("answer", self._abstain(question, retrieval, context))
-            return
         started = time.perf_counter()
         parts: list[str] = []
         usage = TokenUsage()
         finish: str | None = None
-        stream = generator.stream(build_messages(question, context), self._options(options))
+        error: str | None = None
+        stream = generator.stream(messages, options)
         try:
             for chunk in stream:
                 if chunk.text:
@@ -814,11 +943,23 @@ class RAGEngine:
                 if chunk.done:
                     usage = chunk.usage or usage
                     finish = chunk.finish_reason
+            span.set_many(_usage_attributes(usage, finish))
+        except GeneratorExit:
+            span.set("rag.cancelled", True)
+            raise
+        except BaseException as exc:
+            error = error_type(exc)
+            span.fail(exc)
+            raise
         finally:
             close = getattr(stream, "close", None)
             if callable(close):
                 close()
-        generation = GenerationResult(
+            span.end()
+            self.telemetry.record_generation(
+                generator.provider, generator.model, time.perf_counter() - started, usage, error
+            )
+        return GenerationResult(
             text="".join(parts),
             provider=generator.provider,
             model=generator.model,
@@ -826,7 +967,32 @@ class RAGEngine:
             finish_reason=finish,
             latency_ms=_ms(started),
         )
-        yield QueryEvent("answer", self._answer(question, retrieval, context, generation))
+
+
+_WRITTEN = frozenset({IngestionStatus.INDEXED, IngestionStatus.UPDATED})
+
+
+def _context_attributes(context: AssembledContext) -> dict[str, AttributeValue]:
+    return {"rag.context.items": len(context.items), "rag.context.tokens": context.token_count}
+
+
+def _generation_attributes(generator: GenerationProvider) -> dict[str, AttributeValue]:
+    return {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.provider.name": generator.provider,
+        "gen_ai.request.model": generator.model,
+    }
+
+
+def _usage_attributes(usage: TokenUsage, finish_reason: str | None) -> dict[str, AttributeValue]:
+    attributes: dict[str, AttributeValue] = {}
+    if usage.prompt_tokens is not None:
+        attributes["gen_ai.usage.input_tokens"] = usage.prompt_tokens
+    if usage.completion_tokens is not None:
+        attributes["gen_ai.usage.output_tokens"] = usage.completion_tokens
+    if finish_reason:
+        attributes["gen_ai.response.finish_reasons"] = [finish_reason]
+    return attributes
 
 
 __all__ = ["IngestionSource", "QueryEvent", "RAGEngine", "load_settings"]
