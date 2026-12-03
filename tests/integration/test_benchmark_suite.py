@@ -195,3 +195,34 @@ def test_cli_suite_compare_and_datasets(tmp_path: Path, monkeypatch: pytest.Monk
     assert result.exit_code == 1 and "unknown dataset" in result.output
     result = runner.invoke(app, ["benchmark", "datasets", "verify", "scifact", "--root", "x"])
     assert result.exit_code == 1 and "missing" in result.output
+
+
+def test_routing_analysis(tmp_path: Path) -> None:
+    from rag_engine.core.models import RetrievalMode
+    from rag_engine.evaluation.datasets import load_beir
+    from rag_engine.evaluation.routing_analysis import analyze_routing, render_routing
+    from rag_engine.retrieval.routing import QueryRouter
+
+    suite = load_suite(_write_suite(tmp_path))
+    report_dir = SuiteRunner(suite, output_root=tmp_path / "reports").run()
+    a = load_report(sorted(p for p in report_dir.iterdir() if p.is_dir())[0])
+    queries = {q.id: q.text for q in load_beir(SMOKE_DATASET).queries}
+    variants = {
+        RetrievalMode.SPARSE: "bm25",
+        RetrievalMode.DENSE: "dense",
+        RetrievalMode.HYBRID: "hybrid",
+    }
+    # Route every query to dense: auto must equal the dense variant exactly.
+    result = analyze_routing(
+        a, queries, QueryRouter(lookup_max_words=0, long_query_words=1), variants=variants
+    )
+    assert result["routes"] == {"dense": 27}
+    assert result["means"]["auto"] == pytest.approx(result["means"]["dense"])
+    assert result["means"]["oracle"] >= max(result["means"][m] for m in ("sparse", "dense",
+                                                                          "hybrid"))  # fmt: skip
+    default = analyze_routing(a, queries, QueryRouter(), variants=variants)
+    assert sum(default["routes"].values()) == 27
+    text = render_routing([result, default], metric="ndcg@10", baseline="hybrid")
+    assert "| a | 27 | 0 / 27 / 0 |" in text
+    with pytest.raises(InvalidInputError, match="no query"):
+        analyze_routing(a, {}, QueryRouter(), variants=variants)

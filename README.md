@@ -149,7 +149,7 @@ rag-engine config validate | show       validate or print the effective configur
 rag-engine collections create|list|delete|verify
 rag-engine ingest PATH... -C NAME       ingest files or directories (recursive)
 rag-engine documents list [-q TEXT] | tag ID... --set k=v --remove k | delete ID... -C NAME
-rag-engine retrieve QUERY -C NAME [--mode dense|sparse|hybrid] [--filter k=v] [--trace] [--json]
+rag-engine retrieve QUERY -C NAME [--mode dense|sparse|hybrid|auto] [--filter k=v] [--trace] [--json]
 rag-engine query QUESTION -C NAME [--stream] [--json]
 rag-engine serve [--host 127.0.0.1 --port 8000]
 rag-engine benchmark run CONFIG.toml

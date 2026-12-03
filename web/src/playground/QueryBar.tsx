@@ -109,6 +109,7 @@ export function QueryBar({
             <option value="hybrid">Hybrid</option>
             <option value="dense">Dense</option>
             <option value="sparse">Sparse (BM25)</option>
+            <option value="auto">Auto (routed per query)</option>
           </select>
         </span>
         <span className="field">

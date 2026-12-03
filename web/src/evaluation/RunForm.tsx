@@ -79,6 +79,7 @@ export function RunForm({ collection, setId }: { collection: string; setId: stri
           <option value="hybrid">Hybrid</option>
           <option value="dense">Dense</option>
           <option value="sparse">Sparse (BM25)</option>
+          <option value="auto">Auto (routed per query)</option>
         </select>
         <label htmlFor={field("rerank")}>Rerank</label>
         <select id={field("rerank")} value={rerank} onChange={(event) => setRerank(event.target.value)}>

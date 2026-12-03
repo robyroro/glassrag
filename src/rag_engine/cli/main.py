@@ -118,7 +118,7 @@ max_tokens = 256
 overlap_tokens = 32
 
 [retrieval]
-mode = "hybrid"                   # dense | sparse | hybrid
+mode = "hybrid"                   # dense | sparse | hybrid | auto
 top_k = 5
 candidate_k = 50
 
