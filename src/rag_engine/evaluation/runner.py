@@ -520,7 +520,9 @@ class BenchmarkRunner:
         summary: dict[str, Any] = {
             "queries": len(dataset.queries),
             "judged_queries": judged,
-            "retrieval": {name: round(value / judged, 4) for name, value in sorted(sums.items())}
+            # Six decimals, so that tables printing three are not rounded twice (0.41753 would
+            # be stored as 0.4175 and printed as 0.417).
+            "retrieval": {name: round(value / judged, 6) for name, value in sorted(sums.items())}
             if judged
             else {},
             "latency": {

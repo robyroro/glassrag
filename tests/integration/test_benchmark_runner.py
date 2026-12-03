@@ -244,6 +244,26 @@ def test_manifest_records_git_and_catalog(tmp_path: Path) -> None:
     assert set(manifest["git"]) == {"commit", "dirty"}
 
 
+def test_aggregate_metrics_keep_six_decimals(tmp_path: Path) -> None:
+    config = BenchmarkConfig(
+        name="decimals",
+        dataset=_self_retrieval_dataset(tmp_path / "args"),  # nDCG@10 = 1 / log2(3) per query
+        k_values=(10,),
+        base={"embedding": {"provider": "hashing", "dimension": 64}},
+        variants=(Variant("sparse", {"retrieval": {"mode": "sparse"}}),),
+    )
+    report = BenchmarkRunner(config, output_root=tmp_path / "reports").run()
+    results = json.loads((report / "results.json").read_text(encoding="utf-8"))
+    rows = [
+        json.loads(line)
+        for line in (report / "per_query.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    for name, value in results["sparse"]["retrieval"].items():
+        scores = [r["metrics"][name] for r in rows if r.get("metrics")]
+        assert value == round(sum(scores) / len(scores), 6), name
+    assert results["sparse"]["retrieval"]["ndcg@10"] == 0.63093
+
+
 def test_queries_over_the_engine_limit_are_truncated(tmp_path: Path) -> None:
     dataset = _self_retrieval_dataset(tmp_path / "long")
     long_text = "solar panels cut household energy bills " * 200  # about 8,000 characters

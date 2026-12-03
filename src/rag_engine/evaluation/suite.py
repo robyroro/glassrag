@@ -247,7 +247,7 @@ def summarize_suite(suite: SuiteConfig, reports: list[Report]) -> dict[str, Any]
     macro = {}
     for variant in variants:
         values = [r[variant] for r in results.values() if variant in r]
-        macro[variant] = {"mean": round(sum(values) / len(values), 4), "datasets": len(values)}
+        macro[variant] = {"mean": round(sum(values) / len(values), 6), "datasets": len(values)}
     return {
         "variants": variants,
         "datasets": datasets,
