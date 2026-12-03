@@ -23,7 +23,7 @@ Release checklist:
 - [x] Make BM25 fast at 10k+ chunks (in-memory index updated incrementally; ADR 0002 update)
 - [x] Parser sandboxing (subprocess with time and memory limits; ADR 0004)
 
-## v0.2.0 — Developer experience
+## v0.2.0 — Developer experience (released 2026-12-03)
 
 - [x] Web interface (overview, collections, documents, upload and ingestion progress, query
   playground, retrieval inspector, citation viewer, model configuration, diagnostics)

@@ -1,6 +1,6 @@
 # Threat model
 
-Scope: rag-engine 0.1.0 as a library, CLI and single-node API server. This document lists the
+Scope: rag-engine 0.2.0 as a library, CLI and single-node API server. This document lists the
 assets, trust boundaries and threats we design against, what is implemented, and what is not.
 
 ## Assets
@@ -77,6 +77,10 @@ assets, trust boundaries and threats we design against, what is implemented, and
   "Local" means loopback, `*.localhost`, or a host the operator lists in
   `generation.local_hosts` (for example a Compose service). Listing a host does not make any other
   host local.
+- The same rule applies to the OpenTelemetry endpoint (`telemetry.allow_remote`,
+  `telemetry.local_hosts`), and the standard `OTEL_EXPORTER_OTLP_*` variables cannot redirect it.
+  Telemetry is off by default and never carries queries, document text, answers, file names,
+  metadata values or exception messages.
 
 ### API abuse and resource exhaustion
 
