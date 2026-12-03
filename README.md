@@ -274,8 +274,7 @@ string-matching metrics are a coarse signal; see
   7.6k chunks and 17.6 s at 99k chunks, with a peak of about 3.7 GB at 99k chunks while the
   snapshot is read. A write by another process triggers the same rebuild. Writes made through
   the engine do not.
-- **PostgreSQL metadata storage and OpenTelemetry export are not implemented** (both are
-  planned).
+- **PostgreSQL metadata storage is not implemented** (planned).
 
 ## Contributing and security
 
