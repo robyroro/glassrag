@@ -54,7 +54,8 @@ This is pre-alpha software. Before using it with sensitive data:
 - use a Qdrant server with its own authentication and backups;
 - keep `generation.allow_remote = false` unless sending document text to that provider is
   acceptable;
-- monitor `/api/v1/health/ready` and `/api/v1/metrics`.
+- monitor `/api/v1/health/ready` and `/api/v1/metrics`, or export traces and metrics to your
+  OpenTelemetry collector (`[telemetry]`, see the configuration guide).
 
 There is no Kubernetes or multi-node support, and multiple API workers sharing one SQLite file
 are not supported.

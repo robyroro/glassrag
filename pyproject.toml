@@ -37,7 +37,12 @@ fastembed = ["fastembed>=0.5,<1"]
 sentence-transformers = ["sentence-transformers>=6,<7"]
 qdrant = ["qdrant-client>=1.12,<2"]
 server = ["fastapi>=0.115,<1", "uvicorn>=0.30,<1", "python-multipart>=0.0.12"]
-all = ["rag-engine[fastembed,qdrant,server]"]
+# Opt-in trace and metric export over OTLP/HTTP ([telemetry] settings).
+otel = [
+    "opentelemetry-sdk>=1.40,<2",
+    "opentelemetry-exporter-otlp-proto-http>=1.40,<2",
+]
+all = ["rag-engine[fastembed,qdrant,server,otel]"]
 
 [project.scripts]
 rag-engine = "rag_engine.cli.main:app"

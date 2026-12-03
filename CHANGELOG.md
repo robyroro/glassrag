@@ -50,6 +50,12 @@ All notable changes to this project are documented here. The format follows
   JSON output, streaming, token usage and safety blocks reported as errors).
 - `sentence_transformers` embedding and reranking providers for PyTorch-only models such as
   BGE-M3 (optional extra `sentence-transformers`, settings `device` and `trust_remote_code`).
+- Opt-in OpenTelemetry export (`[telemetry]`, extra `otel`, included in `all`): spans for API
+  requests (continuing `traceparent`), ingestion, retrieval and each retrieval stage, queries and
+  generation (GenAI conventions with token usage), and metrics for request, retrieval and
+  generation duration, token usage and ingested documents and chunks, over OTLP/HTTP or into the
+  host application's providers. No document text, queries or answers are recorded; a remote
+  endpoint needs `telemetry.allow_remote`. `rag-engine doctor` reports the telemetry setup.
 
 ### Changed
 

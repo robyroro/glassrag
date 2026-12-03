@@ -83,7 +83,11 @@ def make_settings(tmp_path: Path, **overrides: object) -> Settings:
 
 
 def make_engine(
-    tmp_path: Path, *, generator: object | None = None, **overrides: object
+    tmp_path: Path,
+    *,
+    generator: object | None = None,
+    telemetry: object | None = None,
+    **overrides: object,
 ) -> RAGEngine:
     settings = make_settings(tmp_path, **overrides)
     settings.data_dir.mkdir(parents=True, exist_ok=True)
@@ -93,6 +97,7 @@ def make_engine(
         vectors=InMemoryVectorStore(),
         embedder=HashingEmbedder(256),
         generator=generator,  # type: ignore[arg-type]
+        telemetry=telemetry,  # type: ignore[arg-type]
     )
 
 
