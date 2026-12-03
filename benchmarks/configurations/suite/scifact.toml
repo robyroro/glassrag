@@ -1,0 +1,4 @@
+# BEIR scifact, test split. Fetch with: rag-engine benchmark datasets fetch scifact
+extends = "_english.toml"
+name = "scifact"
+dataset = "../../datasets/scifact"

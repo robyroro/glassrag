@@ -20,6 +20,7 @@ import copy
 import json
 import os
 import platform
+import subprocess
 import sys
 import tempfile
 import time
@@ -40,6 +41,7 @@ from rag_engine.core.errors import ConfigurationError, InvalidInputError
 from rag_engine.core.models import IngestionStatus
 from rag_engine.engine import IngestionSource, RAGEngine
 from rag_engine.evaluation.answers import answer_record, summarize_answers
+from rag_engine.evaluation.catalog import catalog_check
 from rag_engine.evaluation.datasets import EvalDataset, load_beir
 from rag_engine.evaluation.metrics import latency_summary, retrieval_metrics
 from rag_engine.factory import build_generator, build_reranker
@@ -81,6 +83,7 @@ class BenchmarkConfig:
     variants: tuple[Variant, ...] = ()
     generation_variants: tuple[str, ...] = ()
     pricing: dict[str, dict[str, float]] = field(default_factory=dict)
+    ignore_identical_ids: bool = False
     source: Path | None = None
 
 
@@ -94,12 +97,37 @@ def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]
     return merged
 
 
-def load_benchmark_config(path: str | Path) -> BenchmarkConfig:
-    path = Path(path)
+def _read_config(path: Path, chain: tuple[Path, ...] = ()) -> dict[str, Any]:
+    """Read a benchmark TOML file, resolving ``extends`` (parent first, child merged over it).
+
+    Relative paths (``dataset``, ``extends``) are resolved against the file that names them, and
+    lists such as ``variants`` replace the parent's instead of being merged.
+    """
+    path = path.resolve()
+    if path in chain:
+        cycle = " -> ".join(p.name for p in (*chain, path))
+        raise ConfigurationError(f"benchmark config extends itself: {cycle}")
     try:
         raw = tomllib.loads(path.read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError) as exc:
         raise ConfigurationError(f"cannot read benchmark config {path}: {exc}") from exc
+    if "dataset" in raw:
+        dataset = Path(str(raw["dataset"]))
+        raw["dataset"] = str(
+            dataset if dataset.is_absolute() else (path.parent / dataset).resolve()
+        )
+    parent = raw.pop("extends", None)
+    if parent is None:
+        return raw
+    parent_path = Path(str(parent))
+    if not parent_path.is_absolute():
+        parent_path = path.parent / parent_path
+    return deep_merge(_read_config(parent_path, (*chain, path)), raw)
+
+
+def load_benchmark_config(path: str | Path) -> BenchmarkConfig:
+    path = Path(path)
+    raw = _read_config(path)
     try:
         dataset = Path(raw["dataset"])
         variants = tuple(
@@ -114,7 +142,7 @@ def load_benchmark_config(path: str | Path) -> BenchmarkConfig:
     generation = raw.get("generation", {})
     return BenchmarkConfig(
         name=str(raw.get("name", path.stem)),
-        dataset=dataset if dataset.is_absolute() else (path.parent / dataset).resolve(),
+        dataset=dataset,
         split=str(raw.get("split", "test")),
         k_values=tuple(sorted({int(k) for k in raw.get("k_values", (1, 3, 5, 10))})),
         seed=int(raw.get("seed", 13)),
@@ -123,8 +151,34 @@ def load_benchmark_config(path: str | Path) -> BenchmarkConfig:
         variants=variants,
         generation_variants=tuple(generation.get("variants", ())),
         pricing=dict(generation.get("pricing", {})),
+        ignore_identical_ids=bool(raw.get("ignore_identical_ids", False)),
         source=path.resolve(),
     )
+
+
+def git_state(directory: Path | None = None) -> dict[str, Any]:
+    """Commit and dirty flag of the working tree, or ``None`` values outside a git checkout."""
+    cwd = directory or Path.cwd()
+    try:
+        commit = subprocess.run(
+            ["git", "rev-parse", "HEAD"],  # noqa: S607 - git from PATH is intended
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=True,
+        ).stdout.strip()
+        status = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=no"],  # noqa: S607
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=True,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return {"commit": None, "dirty": None}
+    return {"commit": commit or None, "dirty": bool(status.strip())}
 
 
 def _versions() -> dict[str, str | None]:
@@ -258,6 +312,13 @@ class BenchmarkRunner:
         )
         if not dataset.queries:
             raise InvalidInputError("the dataset has no evaluable queries")
+        catalog = catalog_check(dataset.path, dataset.split, dataset.fingerprint)
+        if catalog is not None and not catalog["matches"]:
+            self.log(
+                f"warning: dataset {dataset.name} differs from the catalog entry "
+                f"'{catalog['name']}' (fingerprint {dataset.fingerprint[:12]}..., expected "
+                f"{str(catalog['expected_fingerprint'])[:12]}...)"
+            )
         self.log(
             f"dataset {dataset.name}: {len(dataset.corpus)} documents, "
             f"{len(dataset.queries)} queries"
@@ -315,6 +376,7 @@ class BenchmarkRunner:
             "finished_at": finished_at.isoformat(),
             "hardware": _hardware(),
             "software": _versions(),
+            "git": git_state(self.config.source.parent if self.config.source else None),
             "dataset": {
                 "name": dataset.name,
                 "path": str(dataset.path),
@@ -324,6 +386,8 @@ class BenchmarkRunner:
                 "queries_evaluated": len(dataset.queries),
                 "max_queries": self.config.max_queries,
                 "seed": self.config.seed,
+                "ignore_identical_ids": self.config.ignore_identical_ids,
+                "catalog": catalog,
             },
             "k_values": list(self.config.k_values),
             "models": models,
@@ -335,6 +399,8 @@ class BenchmarkRunner:
                 "ndcg@k": "DCG (gain 2^grade-1, log2(rank+1) discount) / ideal DCG",
                 "hit_rate@k": "1 if any relevant document is in the top k, else 0",
                 "ranking_unit": "documents; each chunk hit maps to its document, first hit wins",
+                "ignore_identical_ids": "when true, a document whose ID equals the query ID is "
+                "removed from the ranking before scoring (as in the BEIR toolkit)",
                 "answer_metrics": "EM, token F1, containment (SQuAD normalization)",
                 "abstentions": "an abstention on an answerable query scores 0 on answer metrics",
                 "judging": "all metrics are deterministic; no model-judged metrics are computed",
@@ -412,8 +478,11 @@ class BenchmarkRunner:
             ranked: list[str] = []
             for hit in retrieval.hits:
                 doc = doc_map.get(hit.chunk.metadata.document_id)
-                if doc is not None and doc not in ranked:
-                    ranked.append(doc)
+                if doc is None or doc in ranked:
+                    continue
+                if self.config.ignore_identical_ids and doc == query.id:
+                    continue
+                ranked.append(doc)
             row: dict[str, Any] = {
                 "variant": variant.name,
                 "query_id": query.id,

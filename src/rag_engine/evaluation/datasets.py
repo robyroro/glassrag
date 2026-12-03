@@ -78,17 +78,28 @@ def _read_jsonl(path: Path) -> list[dict[str, Any]]:
     return records
 
 
-def load_beir(path: str | Path, split: str = "test") -> EvalDataset:
-    root = Path(path)
-    corpus_file, queries_file = root / "corpus.jsonl", root / "queries.jsonl"
-    qrels_file = root / "qrels" / f"{split}.tsv"
-    for required in (corpus_file, queries_file, qrels_file):
+def dataset_files(root: Path, split: str) -> tuple[Path, Path, Path]:
+    """The three files of a BEIR-layout dataset; raises if one is missing."""
+    files = (root / "corpus.jsonl", root / "queries.jsonl", root / "qrels" / f"{split}.tsv")
+    for required in files:
         if not required.is_file():
             raise InvalidInputError(f"dataset file missing: {required}")
+    return files
 
+
+def fingerprint(path: str | Path, split: str = "test") -> str:
+    """SHA-256 over the corpus, queries and qrels files, in that order (streamed)."""
     digest = hashlib.sha256()
-    for file in (corpus_file, queries_file, qrels_file):
-        digest.update(file.read_bytes())
+    for file in dataset_files(Path(path), split):
+        with file.open("rb") as handle:
+            while block := handle.read(1 << 20):
+                digest.update(block)
+    return digest.hexdigest()
+
+
+def load_beir(path: str | Path, split: str = "test") -> EvalDataset:
+    root = Path(path)
+    corpus_file, queries_file, qrels_file = dataset_files(root, split)
 
     corpus = tuple(
         CorpusDocument(
@@ -129,5 +140,5 @@ def load_beir(path: str | Path, split: str = "test") -> EvalDataset:
         corpus=corpus,
         queries=tuple(queries),
         qrels=qrels,
-        fingerprint=digest.hexdigest(),
+        fingerprint=fingerprint(root, split),
     )

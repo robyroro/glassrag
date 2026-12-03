@@ -116,3 +116,129 @@ def test_manifest_paths_are_portable(tmp_path: Path) -> None:
     assert rewritten["a"] == "./benchmarks/x.toml"
     assert rewritten["b"][0].startswith(("~/", "<tmp>/", "./"))
     assert rewritten["c"] == 3
+
+
+def test_config_extends_a_parent(tmp_path: Path) -> None:
+    (tmp_path / "data").mkdir()
+    (tmp_path / "base").mkdir()
+    (tmp_path / "base" / "_base.toml").write_text(
+        """
+k_values = [1, 10]
+seed = 7
+[base.embedding]
+provider = "hashing"
+dimension = 64
+[base.retrieval]
+candidate_k = 20
+[[variants]]
+name = "parent-only"
+retrieval = { mode = "dense" }
+""",
+        encoding="utf-8",
+    )
+    child = tmp_path / "child.toml"
+    child.write_text(
+        """
+extends = "base/_base.toml"
+name = "child"
+dataset = "data"
+ignore_identical_ids = true
+[base.retrieval]
+mode = "sparse"
+[[variants]]
+name = "a"
+[[variants]]
+name = "b"
+retrieval = { mode = "hybrid" }
+""",
+        encoding="utf-8",
+    )
+    cfg = load_benchmark_config(child)
+    assert cfg.name == "child" and cfg.seed == 7 and cfg.k_values == (1, 10)
+    assert cfg.dataset == (tmp_path / "data").resolve()
+    assert cfg.base["retrieval"] == {"candidate_k": 20, "mode": "sparse"}
+    assert cfg.base["embedding"]["dimension"] == 64
+    assert [v.name for v in cfg.variants] == ["a", "b"]  # replaced, not merged
+    assert cfg.ignore_identical_ids is True
+
+
+def test_config_extends_cycle_and_missing_parent(tmp_path: Path) -> None:
+    (tmp_path / "a.toml").write_text('extends = "b.toml"\n', encoding="utf-8")
+    (tmp_path / "b.toml").write_text('extends = "a.toml"\n', encoding="utf-8")
+    with pytest.raises(ConfigurationError, match="extends itself"):
+        load_benchmark_config(tmp_path / "a.toml")
+    (tmp_path / "c.toml").write_text('extends = "missing.toml"\n', encoding="utf-8")
+    with pytest.raises(ConfigurationError, match="cannot read"):
+        load_benchmark_config(tmp_path / "c.toml")
+
+
+def _self_retrieval_dataset(root: Path) -> Path:
+    """Queries that are also corpus documents (as in ArguAna)."""
+    (root / "qrels").mkdir(parents=True)
+    docs = {
+        "q1": "solar panels cut household energy bills",
+        "d1": "solar panels are expensive and rarely cut bills",
+        "q2": "school uniforms improve discipline",
+        "d2": "uniforms do not improve discipline in schools",
+        "x": "unrelated text about cooking pasta",
+    }
+    (root / "corpus.jsonl").write_text(
+        "".join(json.dumps({"_id": k, "title": "", "text": v}) + "\n" for k, v in docs.items()),
+        encoding="utf-8",
+    )
+    (root / "queries.jsonl").write_text(
+        "".join(json.dumps({"_id": q, "text": docs[q]}) + "\n" for q in ("q1", "q2")),
+        encoding="utf-8",
+    )
+    (root / "qrels" / "test.tsv").write_text(
+        "query-id\tcorpus-id\tscore\nq1\td1\t1\nq2\td2\t1\n", encoding="utf-8"
+    )
+    return root
+
+
+def test_ignore_identical_ids(tmp_path: Path) -> None:
+    dataset = _self_retrieval_dataset(tmp_path / "args")
+    results = {}
+    for ignore in (False, True):
+        config = BenchmarkConfig(
+            name=f"ignore-{ignore}",
+            dataset=dataset,
+            k_values=(1,),
+            base={"embedding": {"provider": "hashing", "dimension": 64}},
+            variants=(Variant("sparse", {"retrieval": {"mode": "sparse"}}),),
+            ignore_identical_ids=ignore,
+        )
+        report = BenchmarkRunner(config, output_root=tmp_path / "reports").run()
+        results[ignore] = json.loads((report / "results.json").read_text(encoding="utf-8"))
+        rows = [
+            json.loads(line)
+            for line in (report / "per_query.jsonl").read_text(encoding="utf-8").splitlines()
+        ]
+        manifest = json.loads((report / "manifest.json").read_text(encoding="utf-8"))
+        assert manifest["dataset"]["ignore_identical_ids"] is ignore
+        if ignore:
+            assert all(r["query_id"] not in r["ranked_documents"] for r in rows)
+    # Without the option each query finds itself first, which is not a judged hit.
+    assert results[False]["sparse"]["retrieval"]["hit_rate@1"] == 0.0
+    assert results[True]["sparse"]["retrieval"]["hit_rate@1"] == 1.0
+
+
+def test_manifest_records_git_and_catalog(tmp_path: Path) -> None:
+    from rag_engine.evaluation.catalog import MANIFEST_NAME
+
+    dataset = _self_retrieval_dataset(tmp_path / "scifact")
+    (dataset / MANIFEST_NAME).write_text('{"name": "scifact"}', encoding="utf-8")
+    messages: list[str] = []
+    config = BenchmarkConfig(
+        name="catalog",
+        dataset=dataset,
+        k_values=(1,),
+        base={"embedding": {"provider": "hashing", "dimension": 64}},
+        variants=(Variant("sparse", {"retrieval": {"mode": "sparse"}}),),
+    )
+    report = BenchmarkRunner(config, output_root=tmp_path / "reports", log=messages.append).run()
+    manifest = json.loads((report / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["dataset"]["catalog"]["name"] == "scifact"
+    assert manifest["dataset"]["catalog"]["matches"] is False
+    assert any("differs from the catalog" in m for m in messages)
+    assert set(manifest["git"]) == {"commit", "dirty"}

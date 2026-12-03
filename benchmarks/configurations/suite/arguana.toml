@@ -1,0 +1,6 @@
+# BEIR ArguAna, test split. Fetch with: rag-engine benchmark datasets fetch arguana
+# Most queries are themselves corpus documents; retrieving the argument itself is not a hit.
+extends = "_english.toml"
+name = "arguana"
+dataset = "../../datasets/arguana"
+ignore_identical_ids = true
