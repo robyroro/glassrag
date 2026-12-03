@@ -35,6 +35,8 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from rag_engine import __version__
 from rag_engine.api.evaluation import add_evaluation_routes
 from rag_engine.api.schemas import (
+    BulkDelete,
+    BulkMetadataPatch,
     ChunkList,
     CollectionCreate,
     CollectionPage,
@@ -43,6 +45,7 @@ from rag_engine.api.schemas import (
     ErrorResponse,
     Health,
     IngestionJob,
+    MetadataPatch,
     ModelInfo,
     QueryBody,
     Readiness,
@@ -73,10 +76,12 @@ from rag_engine.core.errors import (
 )
 from rag_engine.core.models import (
     Answer,
+    BulkDeleteReport,
     CollectionInfo,
     Document,
     GenerationOptions,
     IngestionItemResult,
+    MetadataUpdateReport,
     RetrievalResult,
 )
 from rag_engine.engine import IngestionSource, RAGEngine
@@ -371,9 +376,12 @@ def create_app(
         who: Caller,
         limit: Annotated[int, Query(ge=1, le=500)] = 100,
         offset: Annotated[int, Query(ge=0)] = 0,
+        q: Annotated[str | None, Query(max_length=200)] = None,
     ) -> DocumentPage:
+        """List documents by source key; ``q`` keeps those whose title or source key contains
+        it (ASCII case ignored)."""
         who.require(name)
-        items = rag.list_documents(name, limit, offset)
+        items = rag.list_documents(name, limit, offset, q)
         return DocumentPage(
             items=items,
             limit=limit,
@@ -410,6 +418,45 @@ def create_app(
         return DeletedDocument(
             document_id=document_id, chunks_removed=rag.delete_document(name, document_id)
         )
+
+    @app.patch(
+        f"{API_PREFIX}/collections/{{name}}/documents",
+        response_model=MetadataUpdateReport,
+        tags=["documents"],
+    )
+    def update_documents_metadata(
+        name: str, body: BulkMetadataPatch, who: Caller
+    ) -> MetadataUpdateReport:
+        """Apply one metadata patch to several documents without re-indexing them.
+
+        IDs not in the collection are listed in ``missing``.
+        """
+        who.require(name)
+        return rag.update_documents_metadata(
+            name, body.document_ids, set=body.set, remove=body.remove
+        )
+
+    @app.patch(
+        f"{API_PREFIX}/collections/{{name}}/documents/{{document_id}}",
+        response_model=Document,
+        tags=["documents"],
+    )
+    def update_document_metadata(
+        name: str, document_id: str, body: MetadataPatch, who: Caller
+    ) -> Document:
+        """Set and remove metadata keys without re-indexing; filters see the change at once."""
+        who.require(name)
+        return rag.update_document_metadata(name, document_id, set=body.set, remove=body.remove)
+
+    @app.post(
+        f"{API_PREFIX}/collections/{{name}}/documents/delete",
+        response_model=BulkDeleteReport,
+        tags=["documents"],
+    )
+    def delete_documents(name: str, body: BulkDelete, who: Caller) -> BulkDeleteReport:
+        """Delete several documents. IDs not in the collection are listed in ``missing``."""
+        who.require(name)
+        return rag.delete_documents(name, body.document_ids)
 
     # -- ingestion -----------------------------------------------------------
 

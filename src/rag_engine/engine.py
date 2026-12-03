@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 import time
 from collections import Counter
 from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
@@ -32,6 +33,7 @@ from rag_engine.core.errors import (
     CollectionNotFoundError,
     ConfigurationError,
     ConflictError,
+    DocumentNotFoundError,
     InvalidInputError,
     ProviderError,
     RagEngineError,
@@ -40,8 +42,10 @@ from rag_engine.core.models import (
     Answer,
     AnswerStatus,
     AssembledContext,
+    BulkDeleteReport,
     ChatMessage,
     CollectionInfo,
+    DeletedDocumentInfo,
     Document,
     DocumentChunk,
     GenerationOptions,
@@ -51,6 +55,7 @@ from rag_engine.core.models import (
     IngestionStatus,
     Metadata,
     MetadataFilter,
+    MetadataUpdateReport,
     QueryEvent,
     RetrievalMode,
     RetrievalRequest,
@@ -126,6 +131,49 @@ def _ms(start: float) -> float:
     return round((time.perf_counter() - start) * 1000.0, 3)
 
 
+MAX_BULK_DOCUMENTS = 500
+RESERVED_METADATA_KEYS = frozenset({"document_id"})
+
+
+def _payload(document_id: str, metadata: Metadata) -> dict[str, Any]:
+    """The vector payload of a document's chunks: what dense filtering reads."""
+    return {"document_id": document_id, "user": dict(metadata)}
+
+
+def _bulk_ids(document_ids: Sequence[str]) -> list[str]:
+    if isinstance(document_ids, str):
+        raise InvalidInputError("document_ids must be a list of IDs, not a string")
+    ids = list(dict.fromkeys(document_ids))
+    if not ids:
+        raise InvalidInputError("at least one document ID is required")
+    if len(ids) > MAX_BULK_DOCUMENTS:
+        raise InvalidInputError(f"at most {MAX_BULK_DOCUMENTS} documents per request")
+    return ids
+
+
+def _metadata_patch(
+    to_set: Metadata | None, to_remove: Sequence[str] | None
+) -> tuple[Metadata, frozenset[str]]:
+    values = dict(to_set or {})
+    if isinstance(to_remove, str):
+        raise InvalidInputError("remove must be a list of keys, not a string")
+    removed = frozenset(to_remove or ())
+    if not values and not removed:
+        raise InvalidInputError("the patch sets and removes nothing")
+    try:
+        validate_metadata_keys(values)
+        validate_metadata_keys(dict.fromkeys(removed))
+    except ValueError as exc:
+        raise InvalidInputError(str(exc)) from exc
+    both = sorted(removed & values.keys())
+    if both:
+        raise InvalidInputError(f"keys cannot be both set and removed: {', '.join(both)}")
+    reserved = sorted(RESERVED_METADATA_KEYS & values.keys())
+    if reserved:
+        raise InvalidInputError(f"reserved metadata key: {', '.join(reserved)}")
+    return values, removed
+
+
 class RAGEngine:
     def __init__(
         self,
@@ -160,6 +208,9 @@ class RAGEngine:
             ChunkSizing(chunking.max_tokens, chunking.overlap_tokens, chunking.min_tokens),
         )
         self._executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="rag-engine")
+        # Serializes committing a document version with metadata updates in this process, so an
+        # update never pairs one version's chunk IDs with another version's rows.
+        self._document_write_lock = threading.RLock()
         self.parser_sandbox = self._build_parser_sandbox()
         self._build_query_components()
 
@@ -629,29 +680,8 @@ class RAGEngine:
                 for chunk, vector in zip(item.chunks, item_vectors, strict=True)
             ]
             try:
-                self.vectors.upsert(collection, records)
-                try:
-                    with self.sparse.writing(collection) as record:
-                        stale = self.store.replace_document(
-                            item.document, item.chunks, item.term_frequencies
-                        )
-                        record(
-                            added=[
-                                (chunk.id, tf)
-                                for chunk, tf in zip(
-                                    item.chunks, item.term_frequencies, strict=True
-                                )
-                            ],
-                            removed=stale,
-                        )
-                except Exception:
-                    self.vectors.delete(collection, [c.id for c in item.chunks])
-                    raise
-                if stale:
-                    try:
-                        self.vectors.delete(collection, stale)
-                    except ProviderError as exc:  # orphans are filtered at read time
-                        logger.warning("could not delete %d stale vectors: %s", len(stale), exc)
+                with self._document_write_lock:
+                    self._store_version(collection, item, records)
             except RagEngineError as exc:
                 results.append(
                     (
@@ -681,11 +711,41 @@ class RAGEngine:
             )
         return results
 
+    def _store_version(
+        self, collection: str, item: _Prepared, records: Sequence[VectorRecord]
+    ) -> None:
+        """Write one prepared document version: vectors first, then SQLite and the BM25 delta."""
+        self.vectors.upsert(collection, records)
+        try:
+            with self.sparse.writing(collection) as record:
+                stale = self.store.replace_document(
+                    item.document, item.chunks, item.term_frequencies
+                )
+                record(
+                    added=[
+                        (chunk.id, tf)
+                        for chunk, tf in zip(item.chunks, item.term_frequencies, strict=True)
+                    ],
+                    removed=stale,
+                )
+        except Exception:
+            self.vectors.delete(collection, [c.id for c in item.chunks])
+            raise
+        if stale:
+            try:
+                self.vectors.delete(collection, stale)
+            except ProviderError as exc:  # orphans are filtered at read time
+                logger.warning("could not delete %d stale vectors: %s", len(stale), exc)
+
     # -- documents ----------------------------------------------------------
 
-    def list_documents(self, collection: str, limit: int = 100, offset: int = 0) -> list[Document]:
+    def list_documents(
+        self, collection: str, limit: int = 100, offset: int = 0, query: str | None = None
+    ) -> list[Document]:
+        """List documents by source key; ``query`` keeps those whose title or source key contains
+        it (ASCII case ignored)."""
         self.require_collection(collection)
-        return self.store.list_documents(collection, limit, offset)
+        return self.store.list_documents(collection, limit, offset, query or None)
 
     def get_document(self, collection: str, document_id: str) -> Document:
         self.require_collection(collection)
@@ -703,6 +763,102 @@ class RAGEngine:
             record(removed=chunk_ids)
         self.vectors.delete(collection, chunk_ids)
         return len(chunk_ids)
+
+    def delete_documents(self, collection: str, document_ids: Sequence[str]) -> BulkDeleteReport:
+        """Delete several documents in one transaction. IDs not in the collection are reported
+        as missing, so repeating a request is safe."""
+        self.require_collection(collection)
+        ids = _bulk_ids(document_ids)
+        with self.sparse.writing(collection) as record:
+            deleted = self.store.delete_documents(collection, ids)
+            record(removed=[c for chunk_ids in deleted.values() for c in chunk_ids])
+        stale = [c for chunk_ids in deleted.values() for c in chunk_ids]
+        try:
+            self.vectors.delete(collection, stale)
+        except ProviderError as exc:  # orphans are filtered at read time
+            logger.warning("could not delete %d vectors: %s", len(stale), exc)
+        return BulkDeleteReport(
+            deleted=tuple(
+                DeletedDocumentInfo(document_id=i, chunks_removed=len(c))
+                for i, c in deleted.items()
+            ),
+            missing=tuple(i for i in ids if i not in deleted),
+        )
+
+    def update_document_metadata(
+        self,
+        collection: str,
+        document_id: str,
+        *,
+        set: Metadata | None = None,
+        remove: Sequence[str] | None = None,
+    ) -> Document:
+        """Set and remove metadata keys of one document without re-indexing it.
+
+        Filters see the new values at once. Raises ``DocumentNotFoundError`` if it is missing.
+        """
+        report = self.update_documents_metadata(collection, [document_id], set=set, remove=remove)
+        if not report.updated:
+            raise DocumentNotFoundError(document_id)
+        return report.updated[0]
+
+    def update_documents_metadata(
+        self,
+        collection: str,
+        document_ids: Sequence[str],
+        *,
+        set: Metadata | None = None,
+        remove: Sequence[str] | None = None,
+    ) -> MetadataUpdateReport:
+        """Apply one metadata patch to several documents without re-indexing them.
+
+        Vector payloads change first, then SQLite in one transaction; if SQLite fails, the old
+        payloads are put back. IDs not in the collection are reported as missing.
+        """
+        self.require_collection(collection)
+        to_set, to_remove = _metadata_patch(set, remove)
+        ids = _bulk_ids(document_ids)
+        with self._document_write_lock:
+            found = self.store.documents_by_ids(collection, ids)
+            chunk_ids = self.store.chunk_ids_by_document(collection, list(found))
+            new_metadata: dict[str, Metadata] = {}
+            for document_id, document in found.items():
+                merged = {k: v for k, v in document.metadata.items() if k not in to_remove}
+                merged.update(to_set)
+                new_metadata[document_id] = merged
+            changed: list[str] = []
+            try:
+                for document_id, metadata in new_metadata.items():
+                    self.vectors.set_payload(
+                        collection, chunk_ids[document_id], _payload(document_id, metadata)
+                    )
+                    changed.append(document_id)
+                self.store.update_documents_metadata(collection, new_metadata, utc_now())
+            except BaseException:
+                self._restore_payloads(collection, found, chunk_ids, changed)
+                raise
+            updated = self.store.documents_by_ids(collection, list(new_metadata))
+        return MetadataUpdateReport(
+            updated=tuple(updated[i] for i in ids if i in updated),
+            missing=tuple(i for i in ids if i not in found),
+        )
+
+    def _restore_payloads(
+        self,
+        collection: str,
+        documents: dict[str, Document],
+        chunk_ids: dict[str, list[str]],
+        changed: Sequence[str],
+    ) -> None:
+        for document_id in changed:
+            try:
+                self.vectors.set_payload(
+                    collection,
+                    chunk_ids[document_id],
+                    _payload(document_id, documents[document_id].metadata),
+                )
+            except Exception:  # best effort: the original error is what the caller needs
+                logger.exception("could not restore vector payloads of %s", document_id)
 
     # -- retrieval and generation ------------------------------------------
 
