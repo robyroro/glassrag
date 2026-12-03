@@ -23,6 +23,7 @@ from rag_engine.generation.providers import (
     VLLMProvider,
 )
 from rag_engine.reranking.providers import FastEmbedReranker
+from rag_engine.storage.metadata import MetadataStore, PostgresStore, SQLiteStore
 from rag_engine.storage.vectors import InMemoryVectorStore, QdrantVectorStore
 
 if TYPE_CHECKING:
@@ -65,6 +66,24 @@ def build_embedder(settings: Settings) -> EmbeddingProvider:
         query_prefix=cfg.query_prefix,
         passage_prefix=cfg.passage_prefix,
     )
+
+
+def build_metadata_store(settings: Settings) -> MetadataStore:
+    cfg = settings.metadata_store
+    if cfg.provider == "sqlite":
+        settings.data_dir.mkdir(parents=True, exist_ok=True)
+        return SQLiteStore(settings.sqlite_path)
+    dsn = os.environ.get(cfg.dsn_env)
+    if not dsn:
+        raise ConfigurationError(
+            f"the PostgreSQL metadata store needs a connection string in {cfg.dsn_env}"
+        )
+    return PostgresStore(dsn, schema=cfg.schema_name, connect_timeout=cfg.connect_timeout_s)
+
+
+def describe_metadata_store(store: MetadataStore) -> str:
+    """``SQLite`` or ``PostgreSQL``, for diagnostics."""
+    return "PostgreSQL" if isinstance(store, PostgresStore) else "SQLite"
 
 
 def build_vector_store(settings: Settings) -> VectorStore:

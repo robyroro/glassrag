@@ -41,7 +41,7 @@ from rag_engine.evaluation.sets import relevant_keys
 
 if TYPE_CHECKING:
     from rag_engine.engine import RAGEngine
-    from rag_engine.storage.sqlite import SQLiteStore
+    from rag_engine.storage.metadata import MetadataStore
 
 logger = logging.getLogger(__name__)
 ACTIVE = ("queued", "running")
@@ -66,7 +66,7 @@ class LiveEvaluator:
         self._threads: set[threading.Thread] = set()
 
     @property
-    def _store(self) -> SQLiteStore:
+    def _store(self) -> MetadataStore:
         return self.engine.store
 
     # -- sets ----------------------------------------------------------------
@@ -235,11 +235,15 @@ class LiveEvaluator:
     def recover(self) -> int:
         """Mark runs a previous process left queued or running as interrupted.
 
-        Call it only at startup, before any run executes in this process. Returns the number of
-        runs it finished.
+        Call it only at startup, before any run executes in this process. Runs another live
+        process owns (a shared PostgreSQL store) are left alone. Returns the number of runs it
+        finished.
         """
         interrupted = 0
         for run_id in self._store.unfinished_eval_runs():
+            # With a shared store, another live process may be executing the run.
+            if not self._store.claim_eval_run(run_id):
+                continue
             run = self._store.get_eval_run(run_id)
             if run is None:
                 continue

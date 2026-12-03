@@ -35,7 +35,7 @@ only for well-defined jobs such as PDF parsing, ONNX inference and vector storag
 | Ingestion | PDF, DOCX, Markdown, HTML, plain text, CSV, JSON, JSON Lines; content-based format detection; size, page, character, nesting and zip-bomb limits; SHA-256 fingerprints, deduplication, versioned re-ingestion, deletion |
 | Chunking | Fixed token windows, recursive, sentence, paragraph and structure-aware strategies; overlap; deterministic chunk IDs; heading paths, page ranges and character offsets for every chunk |
 | Retrieval | Dense (FastEmbed ONNX models, or PyTorch models such as BGE-M3 through sentence-transformers), sparse (BM25 over an SQLite inverted index, identifier-aware tokenization, CJK bigrams), hybrid with Reciprocal Rank Fusion or score fusion, metadata filters, optional cross-encoder reranking with fallback, per-stage traces |
-| Storage | SQLite for metadata and the lexical index; Qdrant embedded (no server) or Qdrant server; in-memory store for tests |
+| Storage | SQLite for metadata and the lexical index, or PostgreSQL to share them between processes and hosts; Qdrant embedded (no server) or Qdrant server; in-memory store for tests |
 | Generation | Ollama, vLLM, llama.cpp, OpenAI, Anthropic, Gemini and other OpenAI-compatible servers; streaming; retries; normalized errors |
 | Grounding | Token-budgeted context assembly with deduplication and per-document caps; delimited, injection-resistant prompts; citation validation; abstention |
 | Interfaces | Python API, CLI, versioned REST API with API keys, collection scopes, request IDs, rate limiting and SSE streaming |

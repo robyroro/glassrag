@@ -22,6 +22,7 @@ rag-engine is licensed under Apache-2.0. Dependencies were reviewed on 2026-11-2
 | opentelemetry-sdk, opentelemetry-exporter-otlp-proto-http (extra `otel`) | Apache-2.0 | trace and metric export |
 | protobuf, googleapis-common-protos, requests (via the OTLP exporter) | BSD-3-Clause / Apache-2.0 / Apache-2.0 | OTLP encoding and transport |
 | qdrant-client (extra) | Apache-2.0 | vector store |
+| psycopg, psycopg-binary (extra `postgres`, not in `all` or the Docker image) | LGPL-3.0-only | PostgreSQL metadata store; used unmodified as a separately installed library |
 | fastapi, uvicorn, python-multipart (extra) | MIT / BSD-3-Clause / Apache-2.0 | API server |
 
 A few transitive packages are under MPL-2.0 (certifi, tqdm, pathspec). They are used unmodified,

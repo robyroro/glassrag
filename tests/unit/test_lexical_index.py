@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from helpers import make_engine
+from helpers import make_engine, open_second_store, raw_rows
 from rag_engine import RAGEngine
 from rag_engine.core.models import Candidate, MetadataFilter
 from rag_engine.retrieval.lexical_index import BM25Index
@@ -170,7 +170,7 @@ class TestInvalidation:
         item = engine.ingest_bytes("docs", b"zebra crossing", "a.txt")
         engine.ingest_bytes("docs", b"zebra stripes", "b.txt")
         assert len(engine.sparse.retrieve("zebra", "docs", 10)) == 2
-        other = SQLiteStore(engine.settings.sqlite_path)  # a second connection, as another process
+        other = open_second_store(engine)  # a second connection, as another process
         try:
             other.delete_document("docs", item.document_id or "")
         finally:
@@ -288,7 +288,7 @@ class TestIncrementalUpdates:
     ) -> None:
         rng = random.Random(26)
         victim = random_corpus.list_documents("docs", limit=1)[0]
-        other = SQLiteStore(random_corpus.settings.sqlite_path)  # another process
+        other = open_second_store(random_corpus)  # another process
         try:
             other.delete_document("docs", victim.id)
         finally:
@@ -389,13 +389,8 @@ def test_upgrade_from_schema_v1(tmp_path: Path) -> None:
 def test_snapshot_matches_the_stored_postings(random_corpus: RAGEngine) -> None:
     store = random_corpus.store
     snapshot = store.lexical_snapshot("docs")
-    with store._lock:
-        rows = store._conn.execute(
-            "SELECT term, chunk_id, tf FROM postings WHERE collection = 'docs'"
-        ).fetchall()
-        chunks = store._conn.execute(
-            "SELECT id, lexical_length FROM chunks WHERE collection = 'docs'"
-        ).fetchall()
+    rows = raw_rows(store, "SELECT term, chunk_id, tf FROM postings WHERE collection = 'docs'")
+    chunks = raw_rows(store, "SELECT id, lexical_length FROM chunks WHERE collection = 'docs'")
     expected = LexicalSnapshot.from_postings(
         snapshot.revision, [c for c, _ in chunks], [n for _, n in chunks], rows
     )

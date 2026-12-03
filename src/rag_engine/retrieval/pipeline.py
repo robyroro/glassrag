@@ -32,7 +32,7 @@ from rag_engine.retrieval.fusion import convex_combination, reciprocal_rank_fusi
 from rag_engine.retrieval.query import QueryProcessor
 from rag_engine.retrieval.retrievers import BM25Retriever, DenseRetriever
 from rag_engine.retrieval.routing import QueryRouter, adaptive_cut, relevance_signal
-from rag_engine.storage.sqlite import SQLiteStore
+from rag_engine.storage.metadata import MetadataStore
 
 logger = logging.getLogger(__name__)
 _HYDRATION_MARGIN = 20
@@ -46,7 +46,7 @@ class RetrievalPipeline:
     def __init__(
         self,
         *,
-        store: SQLiteStore,
+        store: MetadataStore,
         sparse: BM25Retriever,
         dense: DenseRetriever,
         reranker: Reranker | None,

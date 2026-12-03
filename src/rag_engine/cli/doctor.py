@@ -15,8 +15,13 @@ from typing import Literal
 
 from rag_engine.config import Settings, is_local_url, load_settings
 from rag_engine.core.errors import RagEngineError
-from rag_engine.factory import build_generator, build_vector_store
-from rag_engine.storage.sqlite import SQLiteStore
+from rag_engine.factory import (
+    build_generator,
+    build_metadata_store,
+    build_vector_store,
+    describe_metadata_store,
+)
+from rag_engine.storage.metadata import MetadataStore
 
 Status = Literal["ok", "warn", "fail", "info"]
 
@@ -94,15 +99,16 @@ def _storage_checks(settings: Settings) -> list[Check]:
     except OSError as exc:
         checks.append(Check("data directory", "fail", f"{settings.data_dir}: {exc}"))
         return checks
-    store: SQLiteStore | None = None
+    store: MetadataStore | None = None
     try:
-        store = SQLiteStore(settings.sqlite_path)
+        store = build_metadata_store(settings)
         collections = store.list_collections(limit=1000)
         checks.append(
             Check(
                 "metadata store",
                 "ok",
-                f"SQLite schema v{store.schema_version}, {len(collections)} collections",
+                f"{describe_metadata_store(store)} schema v{store.schema_version}, "
+                f"{len(collections)} collections",
             )
         )
         model = settings.embedding.model if settings.embedding.provider != "hashing" else None

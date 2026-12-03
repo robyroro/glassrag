@@ -112,6 +112,9 @@ model = "BAAI/bge-small-en-v1.5"
 [vector_store]
 provider = "qdrant"               # embedded under data_dir; set url = "http://..." for a server
 
+[metadata_store]
+provider = "sqlite"               # under data_dir; "postgres" to share it (DSN from the env)
+
 [chunking]
 strategy = "recursive"            # fixed | recursive | sentence | paragraph | structure
 max_tokens = 256

@@ -77,6 +77,23 @@ class VectorStoreSettings(_Section):
     timeout_s: float = Field(default=10.0, gt=0)
 
 
+class MetadataStoreSettings(_Section):
+    provider: Literal["sqlite", "postgres"] = Field(
+        default="sqlite",
+        description="sqlite: <data_dir>/metadata.sqlite3; postgres: a shared PostgreSQL database.",
+    )
+    dsn_env: str = Field(
+        default="RAG_ENGINE_POSTGRES_DSN",
+        description="Environment variable holding the PostgreSQL connection string.",
+    )
+    schema_name: str = Field(
+        default="rag_engine",
+        pattern=r"^[a-z_][a-z0-9_]{0,62}$",
+        description="PostgreSQL schema for the tables (created if missing).",
+    )
+    connect_timeout_s: float = Field(default=10.0, gt=0)
+
+
 class ChunkingSettings(_Section):
     strategy: Literal["fixed", "recursive", "sentence", "paragraph", "structure"] = "recursive"
     max_tokens: int = Field(default=256, ge=16, le=8192)
@@ -362,6 +379,7 @@ class Settings(BaseSettings):
     data_dir: Path = Path(".rag-engine")
     embedding: EmbeddingSettings = Field(default_factory=EmbeddingSettings)
     vector_store: VectorStoreSettings = Field(default_factory=VectorStoreSettings)
+    metadata_store: MetadataStoreSettings = Field(default_factory=MetadataStoreSettings)
     chunking: ChunkingSettings = Field(default_factory=ChunkingSettings)
     retrieval: RetrievalSettings = Field(default_factory=RetrievalSettings)
     reranking: RerankingSettings = Field(default_factory=RerankingSettings)

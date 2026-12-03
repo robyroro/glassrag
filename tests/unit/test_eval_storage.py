@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from helpers import make_engine
+from helpers import make_engine, raw_rows
 from rag_engine import RAGEngine
 from rag_engine.core.errors import CollectionNotFoundError, ConflictError, EvaluationBusyError
 from rag_engine.storage.sqlite import MIGRATIONS, SQLiteStore
@@ -174,7 +174,7 @@ def test_evaluation_json_keeps_unicode_readable(store: SQLiteStore) -> None:
         "SELECT snapshot FROM eval_runs",
         "SELECT result FROM eval_results",
     ):
-        assert "é" in store._query(sql)[0][0]
+        assert "é" in str(raw_rows(store, sql)[0][0])
     found = store.get_eval_set("docs", "s1")
     assert found is not None and found["items"][0]["question"] == "café?"
 
@@ -212,13 +212,13 @@ def test_paging(store: SQLiteStore) -> None:
 
 def test_unfinished_runs_keep_insertion_order_for_equal_timestamps(store: SQLiteStore) -> None:
     store.create_eval_set(eval_set())
-    with store._transaction() as conn:  # bypasses the one-run-at-a-time check
-        for run_id in ("z", "a"):
-            conn.execute(
-                "INSERT INTO eval_runs (id, set_id, collection, status, params, total, processed, "
-                "errors, created_at) VALUES (?, 's1', 'docs', 'queued', '{}', 1, 0, 0, ?)",
-                (run_id, NOW),
-            )
+    for run_id in ("z", "a"):  # raw inserts bypass the one-run-at-a-time check
+        raw_rows(
+            store,
+            "INSERT INTO eval_runs (id, set_id, collection, status, params, total, processed, "
+            "errors, created_at) VALUES (?, 's1', 'docs', 'queued', '{}', 1, 0, 0, ?)",
+            (run_id, NOW),
+        )
     assert store.unfinished_eval_runs() == ["z", "a"]
 
 

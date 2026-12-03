@@ -4,11 +4,19 @@ Tests run offline by default: the hashing embedder replaces model inference, the
 store replaces Qdrant, and generation uses a scripted fake provider. Tests that need real models
 or services carry the ``models``, ``ollama`` or ``qdrant_server`` markers and are skipped unless
 explicitly selected with ``-m``.
+
+The metadata store is SQLite. With ``RAG_ENGINE_TEST_POSTGRES_DSN`` set, the PostgreSQL store
+tests run against that database (each test in its own schema, dropped at the end of the session),
+and ``RAG_ENGINE_TEST_STORE=postgres`` makes every engine built by ``make_engine`` use PostgreSQL.
+Both variables are read once at import, before the hermetic environment fixture clears
+``RAG_ENGINE_*`` variables.
 """
 
 from __future__ import annotations
 
 import io
+import os
+import uuid
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 
@@ -22,12 +30,56 @@ from rag_engine.core.models import (
     TokenUsage,
 )
 from rag_engine.embeddings.providers import HashingEmbedder
-from rag_engine.storage.sqlite import SQLiteStore
+from rag_engine.storage.metadata import MetadataStore, PostgresStore, SQLiteStore
 from rag_engine.storage.vectors import InMemoryVectorStore
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SMOKE_DATASET = REPO_ROOT / "benchmarks" / "datasets" / "smoke"
 SAMPLE_DOCS = REPO_ROOT / "examples" / "sample-docs"
+
+TEST_POSTGRES_DSN = os.environ.get("RAG_ENGINE_TEST_POSTGRES_DSN") or None
+TEST_STORE = os.environ.get("RAG_ENGINE_TEST_STORE", "sqlite")
+TEST_SCHEMA_PREFIX = "rag_test_"
+if TEST_STORE not in ("sqlite", "postgres"):
+    raise RuntimeError("RAG_ENGINE_TEST_STORE must be 'sqlite' or 'postgres'")
+if TEST_STORE == "postgres" and TEST_POSTGRES_DSN is None:
+    raise RuntimeError("RAG_ENGINE_TEST_STORE=postgres needs RAG_ENGINE_TEST_POSTGRES_DSN")
+
+
+def new_postgres_schema() -> str:
+    return TEST_SCHEMA_PREFIX + uuid.uuid4().hex[:16]
+
+
+def make_postgres_store(schema: str | None = None) -> PostgresStore:
+    """A PostgreSQL store in a fresh schema (or ``schema``, to open a second connection)."""
+    if TEST_POSTGRES_DSN is None:
+        raise RuntimeError("RAG_ENGINE_TEST_POSTGRES_DSN is not set")
+    return PostgresStore(TEST_POSTGRES_DSN, schema=schema or new_postgres_schema())
+
+
+def open_second_store(engine: RAGEngine) -> MetadataStore:
+    """Another connection to the engine's metadata store, as a second process would open."""
+    if isinstance(engine.store, PostgresStore):
+        return make_postgres_store(engine.store.schema_name)
+    return SQLiteStore(engine.settings.sqlite_path)
+
+
+def raw_rows(
+    store: MetadataStore, sql: str, params: Sequence[object] = ()
+) -> list[tuple[object, ...]]:
+    """Run raw SQL written with ``?`` placeholders on either store; rows as tuples."""
+    with store._lock:
+        if isinstance(store, PostgresStore):
+            cursor = store._conn.execute(sql.replace("?", "%s"), params)
+            return [tuple(row.values()) for row in cursor.fetchall()] if cursor.description else []
+        return [tuple(row) for row in store._conn.execute(sql, params).fetchall()]
+
+
+def make_store(settings: Settings) -> MetadataStore:
+    """The metadata store for a test engine: SQLite, or PostgreSQL under TEST_STORE."""
+    if TEST_STORE == "postgres":
+        return make_postgres_store()
+    return SQLiteStore(settings.sqlite_path)
 
 
 class FakeGenerator:
@@ -93,7 +145,7 @@ def make_engine(
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     return RAGEngine(
         settings,
-        store=SQLiteStore(settings.sqlite_path),
+        store=make_store(settings),
         vectors=InMemoryVectorStore(),
         embedder=HashingEmbedder(256),
         generator=generator,  # type: ignore[arg-type]

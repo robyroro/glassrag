@@ -36,6 +36,11 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 | `url` | — | Qdrant server URL; overrides `path` |
 | `api_key_env` | — | Environment variable holding the Qdrant API key |
 | `collection_prefix` | `rag_engine_` | Prefix for Qdrant collection names |
+| **metadata_store** | | Collections, documents, chunks, the lexical index, jobs and evaluations; see [Shared metadata store](#shared-metadata-store-postgresql) |
+| `provider` | `sqlite` | `sqlite` (`<data_dir>/metadata.sqlite3`) or `postgres` (needs the `postgres` extra) |
+| `dsn_env` | `RAG_ENGINE_POSTGRES_DSN` | Environment variable holding the PostgreSQL connection string |
+| `schema_name` | `rag_engine` | PostgreSQL schema for the tables, created if missing |
+| `connect_timeout_s` | 10 | Connection timeout |
 | **chunking** | | |
 | `strategy` | `recursive` | `fixed`, `recursive`, `sentence`, `paragraph`, `structure` |
 | `max_tokens`, `overlap_tokens`, `min_tokens` | 256, 32, 16 | Sizes in counter tokens; small trailing fragments merge into the previous chunk |
@@ -129,6 +134,39 @@ never replaces the application's global ones.
 
 Exports are batched. On shutdown rag-engine flushes what is pending; an unreachable collector
 delays shutdown by at most `timeout_s` per signal. Telemetry settings take effect at startup.
+
+## Shared metadata store (PostgreSQL)
+
+By default the metadata store is an SQLite file under `data_dir`: collections, documents, chunks
+and their text, the BM25 postings, ingestion jobs and evaluations. One process owns it. To share
+one store between several API processes or hosts, put it in PostgreSQL (14 or later):
+
+```bash
+pip install "rag-engine[all,postgres]"
+export RAG_ENGINE_POSTGRES_DSN="postgresql://rag:secret@db.internal:5432/rag"
+```
+
+```toml
+[metadata_store]
+provider = "postgres"
+schema_name = "rag_engine"
+
+[vector_store]
+url = "http://qdrant.internal:6333"   # embedded Qdrant is single-process too
+```
+
+The tables are created in `schema_name` on first start, and later schema versions are applied
+under an advisory lock, so several processes can start at once. The connection string is read
+only from the environment variable named by `dsn_env`, so passwords stay out of the configuration
+file; `rag-engine doctor` reports which store is in use and its schema version.
+
+Both stores return the same results for the same data (the test suite runs the store contract
+against both), with one difference: a metadata filter value `true` matches only the JSON value
+`true` in PostgreSQL, while SQLite also matches the number 1. Writes are serialized across
+processes with an advisory lock, as SQLite serializes them, and every process rebuilds its
+in-memory BM25 index when the collection revision changes. There is no migration tool from
+SQLite: re-ingest the documents into the new store. Back up the schema with `pg_dump` together
+with the vector store.
 
 ## Query routing and adaptive depth
 
