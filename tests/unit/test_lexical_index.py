@@ -127,11 +127,11 @@ class TestEquivalenceWithSqlScoring:
 
 
 def test_ties_at_the_cutoff_are_broken_by_chunk_id() -> None:
-    snapshot = LexicalSnapshot(
-        revision=1,
-        chunk_ids=["a", "b", "c", "d"],
-        lengths=[2, 2, 2, 2],
-        postings=[("x", "a", 1), ("x", "b", 1), ("x", "c", 1), ("x", "d", 2)],
+    snapshot = LexicalSnapshot.from_postings(
+        1,
+        ["a", "b", "c", "d"],
+        [2, 2, 2, 2],
+        [("x", "a", 1), ("x", "b", 1), ("x", "c", 1), ("x", "d", 2)],
     )
     index = BM25Index(snapshot, k1=1.2, b=0.75)
     hits = index.search(["x"], 2)
@@ -347,11 +347,11 @@ def test_applying_a_delta_matches_a_fresh_build() -> None:
 
     def snapshot(revision: int, live: dict[str, dict[str, int]]) -> LexicalSnapshot:
         ids = sorted(live)
-        return LexicalSnapshot(
-            revision=revision,
-            chunk_ids=ids,
-            lengths=[sum(live[c].values()) for c in ids],
-            postings=sorted((t, c, n) for c in ids for t, n in live[c].items()),
+        return LexicalSnapshot.from_postings(
+            revision,
+            ids,
+            [sum(live[c].values()) for c in ids],
+            ((t, c, n) for c in ids for t, n in live[c].items()),
         )
 
     index = BM25Index(snapshot(1, chunks), k1=1.2, b=0.75)
@@ -384,3 +384,37 @@ def test_upgrade_from_schema_v1(tmp_path: Path) -> None:
         assert store.collection_revision("anything") == 0
     finally:
         store.close()
+
+
+def test_snapshot_matches_the_stored_postings(random_corpus: RAGEngine) -> None:
+    store = random_corpus.store
+    snapshot = store.lexical_snapshot("docs")
+    with store._lock:
+        rows = store._conn.execute(
+            "SELECT term, chunk_id, tf FROM postings WHERE collection = 'docs'"
+        ).fetchall()
+        chunks = store._conn.execute(
+            "SELECT id, lexical_length FROM chunks WHERE collection = 'docs'"
+        ).fetchall()
+    expected = LexicalSnapshot.from_postings(
+        snapshot.revision, [c for c, _ in chunks], [n for _, n in chunks], rows
+    )
+    assert snapshot.chunk_ids == expected.chunk_ids and snapshot.lengths == expected.lengths
+    assert snapshot.terms == expected.terms and snapshot.postings_count == len(rows)
+    assert snapshot.offsets.tolist() == expected.offsets.tolist()
+    for j in range(len(snapshot.terms)):
+        lo, hi = snapshot.offsets[j], snapshot.offsets[j + 1]
+        got = sorted(
+            zip(snapshot.positions[lo:hi].tolist(), snapshot.tfs[lo:hi].tolist(), strict=True)
+        )
+        want = sorted(
+            zip(expected.positions[lo:hi].tolist(), expected.tfs[lo:hi].tolist(), strict=True)
+        )
+        assert got == want
+
+
+def test_snapshot_of_an_empty_collection(random_corpus: RAGEngine) -> None:
+    random_corpus.create_collection("empty")
+    snapshot = random_corpus.store.lexical_snapshot("empty")
+    assert snapshot.terms == [] and snapshot.postings_count == 0
+    assert snapshot.offsets.tolist() == [0]

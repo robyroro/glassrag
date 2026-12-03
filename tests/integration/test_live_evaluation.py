@@ -352,3 +352,44 @@ def test_a_run_whose_set_vanished_fails(
     evaluator.execute(started["id"])
     result = evaluator.require_run("docs", started["id"])
     assert result["status"] == "failed" and result["error"]["code"] == "not_found"
+
+
+def test_shutdown_interrupts_a_launched_run(prepare: Callable[..., Prepared]) -> None:
+    import threading
+
+    answering = threading.Event()
+    release = threading.Event()
+
+    def respond(messages: Sequence[ChatMessage]) -> str:
+        answering.set()
+        release.wait(5)
+        return REPLY
+
+    _, evaluator, set_id = prepare(FakeGenerator(respond))
+    started = evaluator.start("docs", set_id, RunParams(answers=True, **SPARSE))
+    evaluator.launch(started["id"])
+    assert answering.wait(5)
+    stopper = threading.Thread(target=evaluator.shutdown, kwargs={"timeout": 5})
+    stopper.start()
+    release.set()  # the current question finishes; no further question starts
+    stopper.join(10)
+    assert not stopper.is_alive()
+    result = evaluator.require_run("docs", started["id"])
+    assert result["status"] == "interrupted" and result["processed"] == 1
+    assert result["aggregates"]["partial"] is True
+    with pytest.raises(ConflictError, match="shutting down"):
+        evaluator.start("docs", set_id, RunParams(**SPARSE))
+
+
+def test_shutdown_gives_up_on_a_stuck_run(prepare: Callable[..., Prepared]) -> None:
+    import threading
+    import time
+
+    release = threading.Event()
+    _, evaluator, set_id = prepare(FakeGenerator(lambda _: (release.wait(10), REPLY)[1]))
+    started = evaluator.start("docs", set_id, RunParams(answers=True, **SPARSE))
+    evaluator.launch(started["id"])
+    began = time.perf_counter()
+    evaluator.shutdown(timeout=0.2)
+    assert time.perf_counter() - began < 2
+    release.set()

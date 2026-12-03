@@ -125,23 +125,9 @@ class BM25Index:
         self._norm: FloatArray = np.empty(0, dtype=np.float64)
         self._norm_avg = -1.0
 
-        vocab: dict[str, int] = {}
-        starts: list[int] = []
-        positions = np.empty(len(snapshot.postings), dtype=np.int32)
-        tfs = np.empty(len(snapshot.postings), dtype=np.float64)
-        previous: str | None = None
-        lookup = self._positions_by_id
-        for i, (term, chunk_id, tf) in enumerate(snapshot.postings):
-            if term != previous:
-                vocab[term] = len(starts)
-                starts.append(i)
-                previous = term
-            positions[i] = lookup[chunk_id]
-            tfs[i] = tf
-        starts.append(len(snapshot.postings))
-        self.vocab = vocab
-        self._terms: list[str] = list(vocab)
-        self._segments = [_Segment(np.asarray(starts, dtype=np.int64), positions, tfs)]
+        self._terms: list[str] = list(snapshot.terms)
+        self.vocab = {term: j for j, term in enumerate(self._terms)}
+        self._segments = [_Segment(snapshot.offsets, snapshot.positions, snapshot.tfs)]
         self._pending_terms = array("q")
         self._pending_positions = array("i")
         self._pending_tfs = array("d")

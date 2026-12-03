@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 import uuid
 from typing import TYPE_CHECKING, Any
 
@@ -61,6 +62,8 @@ class LiveEvaluator:
         self.engine = engine
         self._cancelled: set[str] = set()
         self._lock = threading.Lock()
+        self._stopping = threading.Event()
+        self._threads: set[threading.Thread] = set()
 
     @property
     def _store(self) -> SQLiteStore:
@@ -132,7 +135,9 @@ class LiveEvaluator:
         return self._store.list_eval_runs(set_id, limit, offset)
 
     def start(self, collection: str, set_id: str, params: RunParams) -> dict[str, Any]:
-        """Queue a run. The caller then runs :meth:`execute` in the background."""
+        """Queue a run. The caller then runs it with :meth:`launch` (or :meth:`execute`)."""
+        if self._stopping.is_set():
+            raise ConflictError("the server is shutting down")
         eval_set = self.require_set(collection, set_id, with_items=False)
         if params.answers and self.engine.generator is None:
             raise ConfigurationError(
@@ -251,6 +256,37 @@ class LiveEvaluator:
 
     # -- execution -----------------------------------------------------------
 
+    def launch(self, run_id: str) -> None:
+        """Run :meth:`execute` on a thread this evaluator owns, so :meth:`shutdown` can stop it."""
+
+        def work() -> None:
+            try:
+                self.execute(run_id)
+            finally:
+                with self._lock:
+                    self._threads.discard(thread)
+
+        thread = threading.Thread(target=work, name=f"rag-engine-eval-{run_id[:8]}", daemon=True)
+        with self._lock:
+            self._threads.add(thread)
+        thread.start()
+
+    def shutdown(self, timeout: float = 10.0) -> None:
+        """Stop launched runs after their current question and wait up to ``timeout`` seconds.
+
+        A stopped run ends as ``interrupted`` with its results so far. A run still busy after the
+        timeout is abandoned (its thread is a daemon); :meth:`recover` marks it interrupted at the
+        next start.
+        """
+        self._stopping.set()
+        with self._lock:
+            threads = list(self._threads)
+        deadline = time.monotonic() + timeout
+        for thread in threads:
+            thread.join(max(0.0, deadline - time.monotonic()))
+        if any(thread.is_alive() for thread in threads):
+            logger.warning("an evaluation run did not stop within %.0f s; abandoning it", timeout)
+
     def execute(self, run_id: str) -> None:
         """Process a queued run to its end. Meant for a background thread.
 
@@ -320,6 +356,9 @@ class LiveEvaluator:
         errors = 0
         last_error: dict[str, Any] | None = None
         for position, item in enumerate(items):
+            if self._stopping.is_set():
+                status = "interrupted"
+                break
             if self._cancel_requested(run_id):
                 status = "cancelled"
                 break
@@ -336,7 +375,9 @@ class LiveEvaluator:
         store.finish_eval_run(
             run_id,
             status,
-            aggregate_results(results, answers=params.answers, partial=status == "cancelled"),
+            aggregate_results(
+                results, answers=params.answers, partial=status in ("cancelled", "interrupted")
+            ),
             error,
             utc_now().isoformat(),
         )

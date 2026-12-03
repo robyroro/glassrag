@@ -232,7 +232,7 @@ index: the sparse stage now takes about 1 ms at this size (see below).
 | Chunks | Postings | Query p50 / p95 | Query after a write p50 / max | Full rebuild | Per-query SQL (before) |
 |---:|---:|---:|---:|---:|---:|
 | 7.6k | 0.8M | 0.9 / 1.3 ms | 2.2 / 10 ms | 1.3 s | 203 ms |
-| 99k | 10.2M | 4.9 / 8.2 ms | 6.1 / 14 ms | 17.6 s | 3,012 ms |
+| 99k | 10.2M | 4.9 / 8.2 ms | 6.1 / 14 ms | 13.1 s | 3,012 ms |
 
 Rankings are identical to BM25 computed directly in SQL for all 300 queries (bitwise-equal
 scores), also after 200 interleaved writes. A full rebuild happens only on the first query after
@@ -270,8 +270,8 @@ string-matching metrics are a coarse signal; see
 - **Embedded Qdrant is single-process.** Use a Qdrant server when the API and CLI must run at the
   same time. The in-memory vector store does not persist.
 - **The first BM25 query after start-up rebuilds the in-memory index** from SQLite: 1.3 s at
-  7.6k chunks and 17.6 s at 99k chunks, with a peak of about 3.7 GB at 99k chunks while the
-  snapshot is read. A write by another process triggers the same rebuild. Writes made through
+  7.6k chunks and 13.1 s at 99k chunks (10.2M postings; the process peaks at about 520 MB). A
+  write by another process triggers the same rebuild. Writes made through
   the engine do not.
 - **No web interface yet**, and PostgreSQL metadata storage and OpenTelemetry export are not
   implemented (both are planned).

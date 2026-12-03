@@ -50,6 +50,13 @@ All notable changes to this project are documented here. The format follows
   per-question results, comparisons); the JSON is unchanged. `QueryEvent` moved to
   `rag_engine.core.models` (still importable from `rag_engine` and `rag_engine.engine`).
 - The minimum pydantic version is 2.12.
+- The BM25 index snapshot is read one row per term straight into NumPy arrays. At 10.2M postings
+  the first query after start-up builds the index in 13.1 s instead of 17.6 s, and the process
+  peaks at 518 MB instead of 3.7 GB. `LexicalSnapshot` is now columnar.
+- Evaluation runs started through the API run on threads the evaluator owns. Stopping the server
+  ends a running evaluation after its current question (status `interrupted`, results kept)
+  instead of waiting for the whole run; new runs are refused while shutting down.
+- Tests ignore `RAG_ENGINE_*` variables set in the calling environment.
 
 ## [0.1.0] - 2026-12-01
 

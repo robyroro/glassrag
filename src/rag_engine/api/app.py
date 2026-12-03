@@ -162,6 +162,8 @@ def create_app(
         # Runs left queued or running by a previous process are marked interrupted.
         evaluator.recover()
         yield
+        # A running evaluation stops after its current question instead of holding up shutdown.
+        evaluator.shutdown()
         if owns_engine:
             rag.close()
 

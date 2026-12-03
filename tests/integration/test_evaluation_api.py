@@ -40,6 +40,16 @@ SET = "\n".join(
 BASE = "/api/v1/collections/docs"
 
 
+@pytest.fixture(autouse=True)
+def runs_inline(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run evaluations inside the request so responses can be checked right away.
+
+    Tests marked ``threaded`` keep the real background thread.
+    """
+    if request.node.get_closest_marker("threaded") is None:
+        monkeypatch.setattr(LiveEvaluator, "launch", LiveEvaluator.execute)
+
+
 @contextmanager
 def serve(
     tmp_path: Path, *, generator: object | None = None, **api: Any
@@ -404,3 +414,25 @@ def test_openapi_describes_the_evaluation_payloads(tmp_path: Path) -> None:
         "cancelled",
         "interrupted",
     ]
+
+
+@pytest.mark.threaded
+def test_server_shutdown_interrupts_a_running_evaluation(tmp_path: Path) -> None:
+    import threading
+
+    answering = threading.Event()
+
+    def respond(messages: Any) -> str:
+        answering.set()
+        threading.Event().wait(0.3)
+        return "Reset [1]."
+
+    rag = make_engine(tmp_path, generator=FakeGenerator(respond))
+    with TestClient(create_app(rag.settings, engine=rag)) as client:
+        set_id = seed(client)
+        run = start(client, set_id, answers=True, mode="sparse")
+        assert answering.wait(5)
+    # Leaving the client ran the lifespan shutdown, which stopped the run.
+    stored = LiveEvaluator(rag).require_run("docs", run["id"])
+    rag.close()
+    assert stored["status"] == "interrupted" and stored["processed"] == 1

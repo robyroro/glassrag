@@ -59,10 +59,11 @@ above stands (SQLite is the source of truth, scoring is ours); the query path ch
 Consequences:
 
 - Writes by other processes still cost a full rebuild on the next query, as does the first query
-  after start-up. Reading the snapshot from SQLite is the bulk of that cost (per-row Python
-  objects); persisting the arrays or streaming the read are possible follow-ups.
+  after start-up. The snapshot is read one row per term (chunk IDs and term frequencies
+  concatenated by SQLite) straight into NumPy arrays, so no per-posting Python objects are kept:
+  on SciFact ×13 (10.2M postings) the build takes 13.1 s and the process peaks at 518 MB (before:
+  17.6 s and 3.7 GB). Persisting the arrays across restarts remains a possible follow-up.
 - Memory is about 12 bytes per posting plus chunk-ID and vocabulary strings (118 MB of arrays at
-  10.2M postings). Building from a snapshot temporarily needs far more because the snapshot is
-  materialized as Python objects.
+  10.2M postings).
 - Correctness is tested by comparing every result with BM25 computed directly in SQL, bitwise,
   after random ingestion, replacement, deletion, filters, concurrent writes and foreign writes.

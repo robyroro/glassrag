@@ -115,6 +115,7 @@ markers = [
     "models: requires downloading and running local embedding or reranking models",
     "ollama: requires a running Ollama server with a configured model",
     "qdrant_server: requires a running Qdrant server",
+    "threaded: keeps evaluation runs on their real background thread",
 ]
 filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
 

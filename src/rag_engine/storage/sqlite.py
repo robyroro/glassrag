@@ -13,12 +13,16 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
-from collections.abc import Iterator, Mapping, Sequence
+from collections import Counter
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+import numpy as np
+import numpy.typing as npt
 
 from rag_engine.core.errors import (
     CollectionNotFoundError,
@@ -170,18 +174,58 @@ def _bump_revision(conn: sqlite3.Connection, collection: str) -> None:
     )
 
 
+_NO_POSITIONS: npt.NDArray[np.int32] = np.empty(0, dtype=np.int32)
+_NO_TFS: npt.NDArray[np.float64] = np.empty(0, dtype=np.float64)
+
+
 @dataclass(frozen=True, slots=True)
 class LexicalSnapshot:
-    """A consistent read of one collection's lexical index.
+    """A consistent read of one collection's lexical index, in columnar form.
 
-    ``chunk_ids`` and ``lengths`` are aligned and sorted by chunk ID. ``postings`` holds
-    ``(term, chunk_id, tf)`` rows sorted by term, then chunk ID.
+    ``chunk_ids`` and ``lengths`` are aligned and sorted by chunk ID; a chunk's *position* is its
+    index there. ``terms`` is sorted, and the postings of ``terms[j]`` are
+    ``positions[offsets[j]:offsets[j + 1]]`` (ascending, i.e. by chunk ID) with term frequencies
+    ``tfs[...]``.
     """
 
     revision: int
     chunk_ids: list[str]
     lengths: list[int]
-    postings: list[tuple[str, str, int]]
+    terms: list[str]
+    offsets: npt.NDArray[np.int64]
+    positions: npt.NDArray[np.int32]
+    tfs: npt.NDArray[np.float64]
+
+    @property
+    def postings_count(self) -> int:
+        return len(self.positions)
+
+    @classmethod
+    def from_postings(
+        cls,
+        revision: int,
+        chunk_ids: Sequence[str],
+        lengths: Sequence[int],
+        postings: Iterable[tuple[str, str, int]],
+    ) -> LexicalSnapshot:
+        """Build a snapshot from ``(term, chunk_id, tf)`` rows (any order); for tests and tools."""
+        order = sorted(range(len(chunk_ids)), key=lambda i: chunk_ids[i])
+        ids = [chunk_ids[i] for i in order]
+        lookup = {cid: i for i, cid in enumerate(ids)}
+        rows = sorted((term, lookup[cid], tf) for term, cid, tf in postings)
+        terms = sorted({term for term, _, _ in rows})
+        counts = Counter(term for term, _, _ in rows)
+        offsets = np.zeros(len(terms) + 1, dtype=np.int64)
+        offsets[1:] = np.cumsum([counts[t] for t in terms])
+        return cls(
+            revision=revision,
+            chunk_ids=ids,
+            lengths=[int(lengths[i]) for i in order],
+            terms=terms,
+            offsets=offsets,
+            positions=np.array([pos for _, pos, _ in rows], dtype=np.int32),
+            tfs=np.array([tf for _, _, tf in rows], dtype=np.float64),
+        )
 
 
 class SQLiteStore:
@@ -498,7 +542,12 @@ class SQLiteStore:
         return int(rows[0][0]) if rows else 0
 
     def lexical_snapshot(self, collection: str) -> LexicalSnapshot:
-        """Read revision, chunk lengths and all postings of a collection in one read transaction."""
+        """Read revision, chunk lengths and all postings of a collection in one read transaction.
+
+        SQLite returns one row per term with its chunk IDs and term frequencies concatenated, so
+        the per-posting work (splitting, mapping IDs to positions) runs in C and the result goes
+        straight into NumPy arrays; no per-posting Python objects outlive a term.
+        """
         with self._lock:
             self._conn.execute("BEGIN")
             try:
@@ -509,18 +558,38 @@ class SQLiteStore:
                     "SELECT id, lexical_length FROM chunks WHERE collection = ? ORDER BY id",
                     (collection,),
                 ).fetchall()
-                postings = self._conn.execute(
-                    "SELECT term, chunk_id, tf FROM postings WHERE collection = ? "
-                    "ORDER BY term, chunk_id",
+                position = {r[0]: i for i, r in enumerate(chunks)}.__getitem__
+                terms: list[str] = []
+                counts: list[int] = []
+                position_parts: list[npt.NDArray[np.int32]] = []
+                tf_parts: list[npt.NDArray[np.float64]] = []
+                # Chunk IDs are UUIDs, so the unit separator never occurs inside one.
+                for term, count, ids, tfs in self._conn.execute(
+                    "SELECT term, COUNT(*), group_concat(chunk_id, char(31)), "
+                    "group_concat(tf, char(31)) FROM postings WHERE collection = ? "
+                    "GROUP BY term ORDER BY term",
                     (collection,),
-                ).fetchall()
+                ):
+                    terms.append(term)
+                    counts.append(count)
+                    position_parts.append(
+                        np.fromiter(map(position, ids.split("")), dtype=np.int32, count=count)
+                    )
+                    tf_parts.append(
+                        np.fromiter(map(int, tfs.split("")), dtype=np.float64, count=count)
+                    )
             finally:
                 self._conn.execute("COMMIT")
+        offsets = np.zeros(len(terms) + 1, dtype=np.int64)
+        offsets[1:] = np.cumsum(counts, dtype=np.int64)
         return LexicalSnapshot(
             revision=int(row[0]) if row else 0,
             chunk_ids=[r[0] for r in chunks],
             lengths=[int(r[1]) for r in chunks],
-            postings=[(r[0], r[1], int(r[2])) for r in postings],
+            terms=terms,
+            offsets=offsets,
+            positions=np.concatenate(position_parts) if position_parts else _NO_POSITIONS,
+            tfs=np.concatenate(tf_parts) if tf_parts else _NO_TFS,
         )
 
     def filtered_chunk_ids(self, collection: str, filters: MetadataFilter) -> list[str]:
