@@ -29,7 +29,7 @@ Release checklist:
   playground, retrieval inspector, citation viewer, model configuration, diagnostics)
 - [x] Python SDK for the REST API (`rag_engine.client`)
 - [x] sentence-transformers provider (enables BGE-M3 and other PyTorch-only models)
-- [ ] vLLM, llama.cpp and Gemini generation adapters
+- [x] vLLM, llama.cpp and Gemini generation adapters
 - [x] Improved document management (bulk operations, metadata updates without re-ingestion)
 - [ ] OpenTelemetry traces and metrics export (opt-in)
 - [x] Evaluation endpoint and dashboard

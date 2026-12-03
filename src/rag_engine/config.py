@@ -143,7 +143,9 @@ class ContextSettings(_Section):
 
 
 class GenerationSettings(_Section):
-    provider: Literal["none", "ollama", "openai", "anthropic", "openai_compatible"] = "none"
+    provider: Literal[
+        "none", "ollama", "openai", "anthropic", "gemini", "openai_compatible", "vllm", "llamacpp"
+    ] = "none"
     model: str | None = None
     base_url: str | None = None
     api_key_env: str | None = None

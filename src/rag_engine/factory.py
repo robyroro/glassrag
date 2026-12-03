@@ -13,7 +13,14 @@ from rag_engine.config import GenerationSettings, Settings
 from rag_engine.core.errors import ConfigurationError
 from rag_engine.core.protocols import EmbeddingProvider, GenerationProvider, Reranker, VectorStore
 from rag_engine.embeddings.providers import FastEmbedProvider, HashingEmbedder
-from rag_engine.generation.providers import AnthropicProvider, OllamaProvider, OpenAIChatProvider
+from rag_engine.generation.providers import (
+    AnthropicProvider,
+    GeminiProvider,
+    LlamaCppProvider,
+    OllamaProvider,
+    OpenAIChatProvider,
+    VLLMProvider,
+)
 from rag_engine.reranking.providers import FastEmbedReranker
 from rag_engine.storage.vectors import InMemoryVectorStore, QdrantVectorStore
 
@@ -98,7 +105,7 @@ def build_generator(cfg: GenerationSettings) -> GenerationProvider | None:
     if not cfg.model:
         raise ConfigurationError(f"generation.model is required for provider '{cfg.provider}'")
     model, timeout_s, retries = cfg.model, cfg.timeout_s, cfg.max_retries
-    provider: OllamaProvider | OpenAIChatProvider | AnthropicProvider
+    provider: OllamaProvider | OpenAIChatProvider | AnthropicProvider | GeminiProvider
     if cfg.provider == "ollama":
         provider = OllamaProvider(
             model=model,
@@ -125,6 +132,27 @@ def build_generator(cfg: GenerationSettings) -> GenerationProvider | None:
             compatible=True,
             base_url=cfg.base_url,
             headers={"Authorization": f"Bearer {key}"} if key else {},
+            model=model,
+            timeout_s=timeout_s,
+            max_retries=retries,
+            local_hosts=cfg.local_hosts,
+        )
+    elif cfg.provider in ("vllm", "llamacpp"):
+        local_cls = VLLMProvider if cfg.provider == "vllm" else LlamaCppProvider
+        key = _secret(cfg.api_key_env, None, required=False, what=f"The {cfg.provider} provider")
+        provider = local_cls(
+            base_url=cfg.base_url or local_cls.DEFAULT_URL,
+            headers={"Authorization": f"Bearer {key}"} if key else {},
+            model=model,
+            timeout_s=timeout_s,
+            max_retries=retries,
+            local_hosts=cfg.local_hosts,
+        )
+    elif cfg.provider == "gemini":
+        key = _secret(cfg.api_key_env, "GEMINI_API_KEY", required=True, what="The Gemini provider")
+        provider = GeminiProvider(
+            base_url=cfg.base_url or GeminiProvider.DEFAULT_URL,
+            headers={"x-goog-api-key": key or ""},
             model=model,
             timeout_s=timeout_s,
             max_retries=retries,
