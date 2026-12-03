@@ -237,13 +237,14 @@ corpora and query sets, every dataset matching its catalog fingerprint. Document
 from the top 30 chunk hits; default chunking. English sets use bge-small-en-v1.5 and the
 MiniLM-L6 reranker; MIRACL uses potion-multilingual-128M and no reranker.
 
-nDCG@10:
+nDCG@10, the mean of the per-query scores (the report's own summary rounds a four-decimal
+aggregate again, so it shows SciFact hybrid as 0.713 and ArguAna BM25 as 0.417):
 
 | Dataset | Queries | bm25 | dense | hybrid | hybrid-rerank |
 |---|---:|---:|---:|---:|---:|
-| SciFact | 300 | 0.665 | 0.719 | 0.713 | 0.705 |
+| SciFact | 300 | 0.665 | 0.719 | 0.712 | 0.705 |
 | NFCorpus | 323 | 0.299 | 0.344 | 0.359 | 0.368 |
-| ArguAna | 1,406 | 0.417 | 0.599 | 0.548 | 0.427 |
+| ArguAna | 1,406 | 0.418 | 0.599 | 0.548 | 0.427 |
 | SCIDOCS | 1,000 | 0.147 | 0.198 | 0.190 | 0.177 |
 | MIRACL sw | 482 | 0.422 | 0.201 | 0.368 | - |
 | MIRACL yo | 119 | 0.505 | 0.286 | 0.422 | - |

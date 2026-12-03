@@ -27,6 +27,10 @@ All notable changes to this project are documented here. The format follows
 
 - Benchmark queries longer than the engine's query limit (4,000 characters) are truncated instead
   of failing the run; the manifest and summary record how many were (6 of ArguAna's 1,406).
+- Benchmark `results.json` keeps aggregate metrics to six decimals (was four), so summary tables
+  printing three are not rounded twice (0.41753 was stored as 0.4175 and printed as 0.417).
+  Committed reports keep their values; the README and experiment log quote nDCG@10 computed from
+  their per-query output.
 
 ## [0.2.0] - 2026-12-03
 
