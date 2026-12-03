@@ -75,6 +75,10 @@ CHANGELOG.
 - Order: compute the new metadata per document, overwrite vector payloads, then write SQLite in
   one transaction. If SQLite fails, put the old payloads back (best effort, logged) and re-raise.
   If the vector store fails, nothing changed.
+- An engine lock serializes a metadata update with committing a document version in the same
+  process, so an update cannot pair one version's chunk IDs with the next version's rows. Two
+  processes writing the same document at once (possible only with a Qdrant server) are not
+  serialized; a later update or re-ingestion repairs the payloads.
 - `delete_documents(collection, document_ids) -> BulkDeleteReport` (`deleted: tuple[
   DeletedDocumentInfo, ...]` with `document_id` and `chunks_removed`, `missing`). One SQLite
   transaction and one lexical write; vectors deleted afterwards (orphans are filtered at read
