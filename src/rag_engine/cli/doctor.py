@@ -38,6 +38,20 @@ def _model_cached(cache_dir: Path, model: str) -> bool:
     return any(leaf in p.name.lower() for p in cache_dir.iterdir())
 
 
+_PACKAGES = {
+    "fastembed": ("fastembed", "fastembed"),
+    "sentence_transformers": ("sentence_transformers", "sentence-transformers"),
+}
+
+
+def _missing_package(provider: str) -> str | None:
+    """A failure message if the provider's optional package is not installed."""
+    module, extra = _PACKAGES[provider]
+    if importlib.util.find_spec(module) is None:
+        return f"{module} is not installed (extra '{extra}')"
+    return None
+
+
 def run_checks(config: Path | None) -> list[Check]:
     checks: list[Check] = []
     version = sys.version_info
@@ -90,7 +104,7 @@ def _storage_checks(settings: Settings) -> list[Check]:
                 f"SQLite schema v{store.schema_version}, {len(collections)} collections",
             )
         )
-        model = settings.embedding.model if settings.embedding.provider == "fastembed" else None
+        model = settings.embedding.model if settings.embedding.provider != "hashing" else None
         for c in collections:
             if model is not None and c.embedding_model != model:
                 checks.append(
@@ -120,10 +134,8 @@ def _model_checks(settings: Settings) -> list[Check]:
     emb = settings.embedding
     if emb.provider == "hashing":
         checks.append(Check("embedding model", "warn", "hashing baseline (lexical, not semantic)"))
-    elif importlib.util.find_spec("fastembed") is None:
-        checks.append(
-            Check("embedding model", "fail", "fastembed is not installed (extra 'fastembed')")
-        )
+    elif (missing := _missing_package(emb.provider)) is not None:
+        checks.append(Check("embedding model", "fail", missing))
     elif _model_cached(settings.model_cache_dir, emb.model):
         checks.append(
             Check("embedding model", "ok", f"{emb.model} cached in {settings.model_cache_dir}")
@@ -135,6 +147,8 @@ def _model_checks(settings: Settings) -> list[Check]:
     rr = settings.reranking
     if rr.provider == "none":
         checks.append(Check("reranker", "info", "disabled"))
+    elif (missing := _missing_package(rr.provider)) is not None:
+        checks.append(Check("reranker", "fail", missing))
     else:
         cache = rr.cache_dir or settings.model_cache_dir
         cached = _model_cached(cache, rr.model)
