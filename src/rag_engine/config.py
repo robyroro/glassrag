@@ -42,7 +42,7 @@ class _Section(BaseModel):
 
 
 class EmbeddingSettings(_Section):
-    provider: Literal["fastembed", "hashing"] = "fastembed"
+    provider: Literal["fastembed", "sentence_transformers", "hashing"] = "fastembed"
     model: str = "BAAI/bge-small-en-v1.5"
     dimension: int | None = Field(
         default=None, ge=8, le=8192, description="Required for 'hashing'; inferred otherwise."
@@ -53,6 +53,17 @@ class EmbeddingSettings(_Section):
     query_prefix: str = ""
     passage_prefix: str = ""
     metric: DistanceMetric = DistanceMetric.COSINE
+    device: str | None = Field(
+        default=None,
+        description="sentence_transformers only: 'cpu', 'cuda', 'cuda:1' or 'mps' (default: auto).",
+    )
+    trust_remote_code: bool = Field(
+        default=False,
+        description=(
+            "sentence_transformers only: run Python code shipped with the model repository. "
+            "Enable only for repositories you trust."
+        ),
+    )
 
 
 class VectorStoreSettings(_Section):
@@ -110,12 +121,14 @@ class RetrievalSettings(_Section):
 
 
 class RerankingSettings(_Section):
-    provider: Literal["none", "fastembed"] = "none"
+    provider: Literal["none", "fastembed", "sentence_transformers"] = "none"
     model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
     depth: int = Field(default=20, ge=1, le=500)
     batch_size: int = Field(default=16, ge=1)
     cache_dir: Path | None = None
     threads: int | None = Field(default=None, ge=1)
+    device: str | None = Field(default=None, description="sentence_transformers only.")
+    trust_remote_code: bool = Field(default=False, description="sentence_transformers only.")
 
 
 class ContextSettings(_Section):

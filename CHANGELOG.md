@@ -36,6 +36,8 @@ All notable changes to this project are documented here. The format follows
   streamed answers as `QueryEvent`s, uploads from paths or bytes, waiting for ingestion jobs and
   evaluation runs, iteration over every page, typed errors with request IDs, and retries of
   reads on connection errors, 429 and 502–504. Results use the engine's own models.
+- `sentence_transformers` embedding and reranking providers for PyTorch-only models such as
+  BGE-M3 (optional extra `sentence-transformers`, settings `device` and `trust_remote_code`).
 
 ### Changed
 

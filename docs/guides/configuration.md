@@ -20,13 +20,15 @@ environment variable; the cloud providers default to `OPENAI_API_KEY` and `ANTHR
 |---|---|---|
 | `data_dir` | `.rag-engine` | SQLite database, embedded Qdrant data and model cache |
 | **embedding** | | |
-| `provider` | `fastembed` | `fastembed` (ONNX, local) or `hashing` (offline lexical baseline for tests) |
-| `model` | `BAAI/bge-small-en-v1.5` | Any model listed by `fastembed.TextEmbedding.list_supported_models()` |
+| `provider` | `fastembed` | `fastembed` (ONNX, local), `sentence_transformers` (PyTorch, local; see [PyTorch models](#pytorch-models-sentence-transformers)) or `hashing` (offline lexical baseline for tests) |
+| `model` | `BAAI/bge-small-en-v1.5` | For `fastembed`, any model listed by `fastembed.TextEmbedding.list_supported_models()`; for `sentence_transformers`, a Hugging Face repository or a local path |
 | `dimension` | — | Required for `hashing` |
 | `batch_size`, `threads` | 32, auto | Inference batching and ONNX threads |
 | `query_prefix`, `passage_prefix` | `""` | Model-specific instructions, e.g. `"query: "` / `"passage: "` for E5 models |
 | `metric` | `cosine` | `cosine`, `dot`, `euclidean` |
 | `cache_dir` | `<data_dir>/models` | Model download cache |
+| `device` | auto | `sentence_transformers` only: `cpu`, `cuda`, `cuda:1`, `mps` |
+| `trust_remote_code` | `false` | `sentence_transformers` only: run Python code shipped in the model repository |
 | **vector_store** | | |
 | `provider` | `qdrant` | `qdrant` or `memory` (no persistence) |
 | `path` | `<data_dir>/qdrant` | Embedded Qdrant directory (single process) |
@@ -47,8 +49,9 @@ environment variable; the cloud providers default to `OPENAI_API_KEY` and `ANTHR
 | `sparse.stopwords` | `none` | `none` or `english` |
 | `sparse.split_identifiers` | `true` | Index parts of identifiers such as `ERR_CONN_RESET` |
 | **reranking** | | |
-| `provider` | `none` | `none` or `fastembed` |
-| `model` | `Xenova/ms-marco-MiniLM-L-6-v2` | Any `fastembed` `TextCrossEncoder` model (e.g. `BAAI/bge-reranker-base`) |
+| `provider` | `none` | `none`, `fastembed` or `sentence_transformers` |
+| `model` | `Xenova/ms-marco-MiniLM-L-6-v2` | Any `fastembed` `TextCrossEncoder` model (e.g. `BAAI/bge-reranker-base`), or a sentence-transformers `CrossEncoder` repository |
+| `device`, `trust_remote_code` | auto, `false` | `sentence_transformers` only, as for embeddings |
 | `depth` | 20 | Candidates reranked (at least `top_k`) |
 | **context** | | |
 | `budget_tokens` | 1500 | Maximum context tokens passed to the model |
@@ -73,6 +76,41 @@ environment variable; the cloud providers default to `OPENAI_API_KEY` and `ANTHR
 A collection records the embedding model and dimension it was created with. Using a collection
 with a different embedding configuration raises an error instead of returning meaningless
 results; re-index into a new collection to switch models.
+
+## PyTorch models (sentence-transformers)
+
+FastEmbed covers the common ONNX models. Models published only for PyTorch, such as
+[BGE-M3](https://huggingface.co/BAAI/bge-m3) (multilingual, 8192-token input, 1024 dimensions),
+run through the `sentence_transformers` provider. It needs the optional extra, which pulls in
+PyTorch (about 1 GB for the CPU build, several GB with CUDA):
+
+```bash
+pip install "rag-engine[sentence-transformers]"
+# CPU only: install the CPU build of PyTorch first to skip the CUDA libraries
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+```
+
+The extra is not part of `all` and not in the Docker image.
+
+```toml
+[embedding]
+provider = "sentence_transformers"
+model = "BAAI/bge-m3"
+device = "cuda"        # omit to let PyTorch choose
+batch_size = 16
+
+[reranking]
+provider = "sentence_transformers"
+model = "BAAI/bge-reranker-v2-m3"
+```
+
+Models that define their own query and document prompts get them automatically (through
+`encode_query` and `encode_document`); `query_prefix` and `passage_prefix` are added on top, so
+leave them empty for such models. Models download into `cache_dir` on first use.
+
+Some repositories ship Python code that runs when the model loads. rag-engine refuses it unless
+`trust_remote_code = true`; enable it only for repositories you trust, ideally pinned to a local
+copy. `rag-engine doctor` reports a missing extra for either provider.
 
 ## Cloud providers
 
