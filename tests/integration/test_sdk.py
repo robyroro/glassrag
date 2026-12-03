@@ -171,3 +171,57 @@ async def test_async_client_end_to_end(tmp_path: Path) -> None:
         assert len([r async for r in client.evaluation.iter_results("docs", run.id)]) == 2
         assert [c.name async for c in client.collections.iter()] == ["docs"]
     rag.close()
+
+
+def test_sync_document_management(tmp_path: Path) -> None:
+    app, rag = app_for(tmp_path)
+    with TestClient(app) as http, Client(http_client=http) as client:
+        client.collections.create("docs")
+        client.ingestion.upload("docs", list(DOCS.items()), metadata={"team": "net"}, wait=True)
+        ids = {d.source_key: d.id for d in client.documents.iter("docs")}
+        assert [d.id for d in client.documents.list("docs", query="ERRORS").items] == [
+            ids["errors.md"]
+        ]
+        assert [d.id for d in client.documents.iter("docs", query="timeouts")] == [
+            ids["timeouts.md"]
+        ]
+        one = client.documents.update_metadata(
+            "docs", ids["errors.md"], set={"owner": "kim"}, remove=["team"]
+        )
+        assert one.metadata.get("owner") == "kim" and "team" not in one.metadata
+        many = client.documents.update_metadata_many(
+            "docs", [*ids.values(), "nope"], set={"tier": 1}
+        )
+        assert [d.id for d in many.updated] == list(ids.values()) and many.missing == ("nope",)
+        hits = client.retrieve("ECONNRESET", "docs", filters={"owner": "kim"}).hits
+        assert {h.chunk.metadata.document_id for h in hits} == {ids["errors.md"]}
+        with pytest.raises(ApiError) as caught:
+            client.documents.update_metadata("docs", ids["errors.md"])
+        assert (caught.value.status, caught.value.code) == (400, "invalid_input")
+        report = client.documents.delete_many("docs", [ids["errors.md"], "nope"])
+        assert [d.document_id for d in report.deleted] == [ids["errors.md"]]
+        assert report.missing == ("nope",)
+    rag.close()
+
+
+@pytest.mark.anyio
+async def test_async_document_management(tmp_path: Path) -> None:
+    app, rag = app_for(tmp_path)
+    transport = httpx.ASGITransport(app=app)
+    async with (
+        httpx.AsyncClient(transport=transport, base_url="http://rag.test") as http,
+        AsyncClient(http_client=http) as client,
+    ):
+        await client.collections.create("docs")
+        job = await client.ingestion.upload("docs", list(DOCS.items()))
+        await client.ingestion.wait(job, interval=0.05)
+        ids = {d.source_key: d.id async for d in client.documents.iter("docs")}
+        page = await client.documents.list("docs", query="errors")
+        assert [d.id for d in page.items] == [ids["errors.md"]]
+        one = await client.documents.update_metadata("docs", ids["errors.md"], set={"a": True})
+        assert one.metadata["a"] is True
+        many = await client.documents.update_metadata_many("docs", list(ids.values()), remove=["a"])
+        assert all("a" not in d.metadata for d in many.updated)
+        report = await client.documents.delete_many("docs", list(ids.values()))
+        assert len(report.deleted) == 2 and report.missing == ()
+    rag.close()

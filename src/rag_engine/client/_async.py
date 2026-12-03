@@ -38,10 +38,13 @@ from rag_engine.client.models import (
 )
 from rag_engine.core.models import (
     Answer,
+    BulkDeleteReport,
     CollectionInfo,
     Document,
     DocumentChunk,
+    Metadata,
     MetadataFilter,
+    MetadataUpdateReport,
     QueryEvent,
     RetrievalMode,
     RetrievalResult,
@@ -369,11 +372,17 @@ class Collections(_Namespace):
 
 
 class Documents(_Namespace):
-    async def list(self, collection: str, limit: int = 100, offset: int = 0) -> Page[Document]:
-        return await self._client._run(ops.list_documents(collection, limit, offset))
+    async def list(
+        self, collection: str, limit: int = 100, offset: int = 0, *, query: str | None = None
+    ) -> Page[Document]:
+        """One page of documents by source key; ``query`` keeps those whose title or source key
+        contains it."""
+        return await self._client._run(ops.list_documents(collection, limit, offset, query))
 
-    def iter(self, collection: str) -> AsyncIterator[Document]:
-        return self._client._pages(lambda offset: self.list(collection, ops.LIST_LIMIT, offset))
+    def iter(self, collection: str, *, query: str | None = None) -> AsyncIterator[Document]:
+        return self._client._pages(
+            lambda offset: self.list(collection, ops.LIST_LIMIT, offset, query=query)
+        )
 
     async def get(self, collection: str, document_id: str) -> Document:
         return await self._client._run(ops.get_document(collection, document_id))
@@ -383,6 +392,37 @@ class Documents(_Namespace):
 
     async def delete(self, collection: str, document_id: str) -> DeletedDocument:
         return await self._client._run(ops.delete_document(collection, document_id))
+
+    async def delete_many(self, collection: str, document_ids: Sequence[str]) -> BulkDeleteReport:
+        """Delete up to 500 documents; IDs not in the collection come back in ``missing``."""
+        return await self._client._run(ops.delete_documents(collection, document_ids))
+
+    async def update_metadata(
+        self,
+        collection: str,
+        document_id: str,
+        *,
+        set: Metadata | None = None,
+        remove: Sequence[str] | None = None,
+    ) -> Document:
+        """Set and remove metadata keys without re-indexing the document."""
+        return await self._client._run(
+            ops.update_document_metadata(collection, document_id, set, remove)
+        )
+
+    async def update_metadata_many(
+        self,
+        collection: str,
+        document_ids: Sequence[str],
+        *,
+        set: Metadata | None = None,
+        remove: Sequence[str] | None = None,
+    ) -> MetadataUpdateReport:
+        """Apply one metadata patch to up to 500 documents; unknown IDs come back in
+        ``missing``."""
+        return await self._client._run(
+            ops.update_documents_metadata(collection, document_ids, set, remove)
+        )
 
 
 class Ingestion(_Namespace):
