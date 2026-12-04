@@ -159,6 +159,7 @@ def build_generator(cfg: GenerationSettings) -> GenerationProvider | None:
             timeout_s=timeout_s,
             max_retries=retries,
             local_hosts=cfg.local_hosts,
+            think=cfg.think,
         )
     elif cfg.provider == "openai":
         key = _secret(cfg.api_key_env, "OPENAI_API_KEY", required=True, what="The OpenAI provider")

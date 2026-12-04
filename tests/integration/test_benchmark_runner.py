@@ -495,3 +495,43 @@ def test_queries_over_the_engine_limit_are_truncated(tmp_path: Path) -> None:
     text = cut.queries[0].text
     assert len(text) <= 4000 and long_text.startswith(text) and long_text[len(text)] == " "
     assert cut.queries[1] == loaded.queries[1]
+
+
+def test_unanswerable_queries_in_document_scope(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from rag_engine.evaluation.reports import load_report
+
+    monkeypatch.setattr("rag_engine.evaluation.runner.build_generator", lambda _s: FakeGenerator())
+    root = _long_documents(tmp_path / "long")
+    with (root / "queries.jsonl").open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps({"_id": "q4", "text": "who funded the bee study",
+                                 "answerable": False,
+                                 "metadata": {"document": "paper-b"}}) + "\n")  # fmt: skip
+        handle.write(
+            json.dumps({"_id": "q5", "text": "no paper named", "answerable": False}) + "\n"
+        )
+    config = BenchmarkConfig(
+        name="answers",
+        dataset=root,
+        k_values=(1,),
+        base={"embedding": {"provider": "hashing", "dimension": 64}},
+        variants=(Variant("answers", {"retrieval": {"mode": "sparse"}}),),
+        generation_variants=("answers",),
+        scopes=("document",),
+    )
+    report = BenchmarkRunner(config, output_root=tmp_path / "r").run()
+    manifest = json.loads((report / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["dataset"]["unanswerable_queries_evaluated"] == 2
+    rows = {
+        r["query_id"]: r
+        for r in map(json.loads, (report / "per_query.jsonl").read_text("utf-8").splitlines())
+    }
+    # q4 is asked about the paper it names; q5 names none, so the document scope skips it.
+    assert set(rows) == {"q1", "q2", "q3", "q4"}
+    assert set(rows["q4"]["ranked_documents"]) <= {"paper-b"}
+    assert rows["q4"]["answer"]["answerable"] is False and "metrics" not in rows["q4"]
+    loaded = load_report(report)
+    assert set(loaded.scores("answers@document", "false_abstention")) == {"q1", "q2", "q3"}
+    assert set(loaded.scores("answers@document", "correct_abstention")) == {"q4"}
+    assert set(loaded.scores("answers@document", "recall@1")) == {"q1", "q2", "q3"}

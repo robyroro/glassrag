@@ -245,6 +245,11 @@ class GenerationSettings(_Section):
     max_tokens: int = Field(default=512, ge=1, le=32768)
     timeout_s: float = Field(default=120.0, gt=0)
     max_retries: int = Field(default=2, ge=0, le=10)
+    think: bool | None = Field(
+        default=None,
+        description="Ollama only: turn a thinking model's reasoning on or off. Unset keeps the "
+        "model's default.",
+    )
     allow_remote: bool = Field(
         default=False,
         description=(
@@ -272,6 +277,8 @@ class GenerationSettings(_Section):
     def _check(self) -> GenerationSettings:
         if self.provider != "none" and not self.model:
             raise ValueError(f"generation.model is required for provider '{self.provider}'")
+        if self.think is not None and self.provider != "ollama":
+            raise ValueError("generation.think is supported by the ollama provider only")
         return self
 
 

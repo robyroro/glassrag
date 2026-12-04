@@ -330,6 +330,25 @@ Rankings are identical to BM25 computed directly in SQL for all 300 queries (bit
 scores), also after 200 interleaved writes. A full rebuild happens only on the first query after
 start-up or after a write by another process.
 
+**Answer quality on Qasper** (`qasper-qa`, 300 test questions about NLP papers: 221
+answerable, 79 that every annotator marked unanswerable; each asked about its own paper; hybrid
+retrieval, the default context budget, temperature 0, through Ollama;
+[report](benchmarks/reports/20261204T112356Z_qasper-answers/summary.md)):
+
+| Model | Token F1 | Contains answer | False abstention | Correct abstention | Answers without citations | Entailed citations | Generation p50 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| qwen2.5:3b | 0.252 | 0.403 | 11.8% | 51.9% | 65.2% | 40.4% | 5.1 s |
+| qwen2.5:7b | 0.262 | 0.480 | 9.5% | 59.5% | 0.9% | 43.8% | 13.0 s |
+
+The 7B model contains the reference answer more often (+0.077 [+0.023, +0.131], paired
+randomization p = 0.010) and nearly always cites its sources, where the 3B model leaves the
+markers out of two answers in three. Token F1, the abstention rates and the entailed-citation
+rate do not differ measurably on this sample. Both models decline only about half of the
+unanswerable questions, and fewer than half of their citations are entailed by the cited
+passage. Token F1 against Qasper's free-form references is low for both and understates correct
+paraphrases; no model judges the answers. Generation ran on a consumer GPU (Radeon RX 6600 XT,
+8 GB); a rerun reproduced the 3B results exactly.
+
 The bundled **smoke corpus** (17 documents written for this project, 27 judged plus 3
 unanswerable queries) saturates — most variants score 1.0 — and only checks that the pipeline and
 metrics behave.
@@ -351,8 +370,12 @@ string-matching metrics are a coarse signal; see
   validly-cited answer.
 - **Evaluation coverage is limited.** Six public retrieval datasets (four English BEIR sets of
   short documents, MIRACL Swahili and Yoruba), passage-level retrieval on one long-document set
-  (Qasper, English NLP papers) and a toy corpus. Answer quality has only been measured on the toy
-  corpus, and no claims are made about quality relative to other systems.
+  (Qasper, English NLP papers) and a toy corpus. Answer quality has been measured on Qasper with
+  two small local models, using string-matching metrics only, and no claims are made about
+  quality relative to other systems.
+- **Small local models often answer unanswerable questions.** On Qasper, qwen2.5:3b and 7b
+  declined about half of the questions the paper does not answer, and qwen2.5:3b left citation
+  markers out of most answers.
 - **Indexing is slow on CPU**: about 10 chunks/s for SciFact abstracts with the default model on
   the test machine, almost entirely ONNX inference time.
 - **Token counts are approximate by default.** The default counter counts words and punctuation,
