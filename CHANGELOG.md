@@ -23,6 +23,15 @@ All notable changes to this project are documented here. The format follows
   within a token budget (`evidence_budgets`), located with the engine's own parser; `scopes`
   evaluates each variant within the query's document and across the corpus without re-indexing.
   Datasets may carry per-annotator `evidence` on queries and `"format"` on documents.
+- `retrieval.mode = "auto"`: each query goes to sparse, dense or hybrid retrieval by a rule on its
+  form (short identifier lookups to sparse, long queries to dense, the rest to hybrid); the trace
+  records a `routing` stage, and the CLI, API, SDK and web console accept the mode.
+- `retrieval.adaptive_depth`: return fewer than `top_k` hits when relevance (reranker score, dense
+  similarity or BM25 score, min-max normalized) drops below `ratio` of the best hit; traced as an
+  `adaptive_depth` stage. Off by default.
+- `scripts/routing_analysis.py` evaluates `auto` routing exactly on a suite report; the benchmark
+  key `evidence_returned` scores the hits a variant returns (count, tokens, evidence). Depth
+  report: `benchmarks/reports/20261204T004310Z_qasper-depth`.
 - Qasper in the dataset catalog (Markdown papers with evidence paragraphs) and the chunking suite
   `benchmarks/suites/chunking-v1.toml`: nine chunkings x three retrieval modes x two scopes. First
   report: `benchmarks/reports/20261203T214130Z_chunking-v1` (structure-aware chunks find the most evidence).
