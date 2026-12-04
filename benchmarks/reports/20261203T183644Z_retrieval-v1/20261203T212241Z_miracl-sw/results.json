@@ -1,0 +1,194 @@
+{
+  "bm25": {
+    "queries": 482,
+    "judged_queries": 482,
+    "retrieval": {
+      "hit_rate@1": 0.3154,
+      "hit_rate@10": 0.6743,
+      "hit_rate@5": 0.5913,
+      "mrr@1": 0.3154,
+      "mrr@10": 0.43,
+      "mrr@5": 0.4185,
+      "ndcg@1": 0.3154,
+      "ndcg@10": 0.422,
+      "ndcg@5": 0.3828,
+      "precision@1": 0.3154,
+      "precision@10": 0.0994,
+      "precision@5": 0.1552,
+      "recall@1": 0.2109,
+      "recall@10": 0.555,
+      "recall@5": 0.4542
+    },
+    "latency": {
+      "query_processing": {
+        "mean_ms": 0.02,
+        "p50_ms": 0.02,
+        "p95_ms": 0.022,
+        "max_ms": 0.048
+      },
+      "retrieval_total": {
+        "mean_ms": 143.111,
+        "p50_ms": 130.695,
+        "p95_ms": 141.424,
+        "max_ms": 5464.829
+      },
+      "sparse": {
+        "mean_ms": 13.023,
+        "p50_ms": 1.988,
+        "p95_ms": 3.497,
+        "max_ms": 5337.184
+      }
+    },
+    "warnings": [],
+    "indexing": {
+      "documents": 131924,
+      "failed_documents": 1,
+      "duplicate_documents": 7448,
+      "chunks": 125193,
+      "seconds": 640.4,
+      "documents_per_second": 206.0,
+      "chunks_per_second": 195.49,
+      "memory_before": {
+        "rss_mb": 433.5,
+        "peak_mb": 3784.5
+      },
+      "memory_after": {
+        "rss_mb": 1619.1,
+        "peak_mb": 3784.5
+      }
+    },
+    "index_group": 0
+  },
+  "dense": {
+    "queries": 482,
+    "judged_queries": 482,
+    "retrieval": {
+      "hit_rate@1": 0.1515,
+      "hit_rate@10": 0.4025,
+      "hit_rate@5": 0.2988,
+      "mrr@1": 0.1515,
+      "mrr@10": 0.2158,
+      "mrr@5": 0.2016,
+      "ndcg@1": 0.1515,
+      "ndcg@10": 0.2006,
+      "ndcg@5": 0.1697,
+      "precision@1": 0.1515,
+      "precision@10": 0.0544,
+      "precision@5": 0.0763,
+      "recall@1": 0.0853,
+      "recall@10": 0.2802,
+      "recall@5": 0.1998
+    },
+    "latency": {
+      "dense": {
+        "mean_ms": 56.727,
+        "p50_ms": 55.728,
+        "p95_ms": 62.195,
+        "max_ms": 172.43
+      },
+      "query_processing": {
+        "mean_ms": 0.02,
+        "p50_ms": 0.02,
+        "p95_ms": 0.028,
+        "max_ms": 0.049
+      },
+      "retrieval_total": {
+        "mean_ms": 187.991,
+        "p50_ms": 185.674,
+        "p95_ms": 199.709,
+        "max_ms": 302.413
+      }
+    },
+    "warnings": [],
+    "indexing": {
+      "documents": 131924,
+      "failed_documents": 1,
+      "duplicate_documents": 7448,
+      "chunks": 125193,
+      "seconds": 640.4,
+      "documents_per_second": 206.0,
+      "chunks_per_second": 195.49,
+      "memory_before": {
+        "rss_mb": 433.5,
+        "peak_mb": 3784.5
+      },
+      "memory_after": {
+        "rss_mb": 1619.1,
+        "peak_mb": 3784.5
+      }
+    },
+    "index_group": 0
+  },
+  "hybrid": {
+    "queries": 482,
+    "judged_queries": 482,
+    "retrieval": {
+      "hit_rate@1": 0.2676,
+      "hit_rate@10": 0.6515,
+      "hit_rate@5": 0.5228,
+      "mrr@1": 0.2676,
+      "mrr@10": 0.3751,
+      "mrr@5": 0.3574,
+      "ndcg@1": 0.2676,
+      "ndcg@10": 0.3681,
+      "ndcg@5": 0.3199,
+      "precision@1": 0.2676,
+      "precision@10": 0.0942,
+      "precision@5": 0.1415,
+      "recall@1": 0.1607,
+      "recall@10": 0.5196,
+      "recall@5": 0.3893
+    },
+    "latency": {
+      "dense": {
+        "mean_ms": 57.877,
+        "p50_ms": 57.077,
+        "p95_ms": 65.463,
+        "max_ms": 72.56
+      },
+      "fusion": {
+        "mean_ms": 0.286,
+        "p50_ms": 0.282,
+        "p95_ms": 0.341,
+        "max_ms": 0.539
+      },
+      "query_processing": {
+        "mean_ms": 0.02,
+        "p50_ms": 0.02,
+        "p95_ms": 0.023,
+        "max_ms": 0.046
+      },
+      "retrieval_total": {
+        "mean_ms": 200.089,
+        "p50_ms": 187.352,
+        "p95_ms": 200.351,
+        "max_ms": 5536.945
+      },
+      "sparse": {
+        "mean_ms": 17.038,
+        "p50_ms": 5.944,
+        "p95_ms": 8.259,
+        "max_ms": 5399.725
+      }
+    },
+    "warnings": [],
+    "indexing": {
+      "documents": 131924,
+      "failed_documents": 1,
+      "duplicate_documents": 7448,
+      "chunks": 125193,
+      "seconds": 640.4,
+      "documents_per_second": 206.0,
+      "chunks_per_second": 195.49,
+      "memory_before": {
+        "rss_mb": 433.5,
+        "peak_mb": 3784.5
+      },
+      "memory_after": {
+        "rss_mb": 1619.1,
+        "peak_mb": 3784.5
+      }
+    },
+    "index_group": 0
+  }
+}

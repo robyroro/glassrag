@@ -253,8 +253,11 @@ class RetrievalTrace(_Frozen):
         return next((s for s in self.stages if s.name == name), None)
 
 
+MAX_QUERY_CHARS = 4000
+
+
 class RetrievalRequest(_Frozen):
-    query: str = Field(min_length=1, max_length=4000)
+    query: str = Field(min_length=1, max_length=MAX_QUERY_CHARS)
     collection: str
     top_k: int | None = Field(default=None, ge=1, le=200)
     mode: RetrievalMode | None = None

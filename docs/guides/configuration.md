@@ -37,7 +37,7 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 | `api_key_env` | — | Environment variable holding the Qdrant API key |
 | `collection_prefix` | `rag_engine_` | Prefix for Qdrant collection names |
 | **chunking** | | |
-| `strategy` | `recursive` | `fixed`, `recursive`, `sentence`, `paragraph`, `structure` |
+| `strategy` | `recursive` | `fixed`, `recursive`, `sentence`, `paragraph`, `structure`; on long sectioned documents `structure` found the most evidence (see the experiment log, 2026-12-04) |
 | `max_tokens`, `overlap_tokens`, `min_tokens` | 256, 32, 16 | Sizes in counter tokens; small trailing fragments merge into the previous chunk |
 | `token_counter` | `regex` | `regex` (words + punctuation) or `hf:<tokenizer>` (Hugging Face `tokenizers`) |
 | `contextual_headers` | `true` | Prefix title and heading path to the embedded/indexed text |
@@ -52,7 +52,7 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 | `sparse.stopwords` | `none` | `none` or `english` |
 | `sparse.split_identifiers` | `true` | Index parts of identifiers such as `ERR_CONN_RESET` |
 | **reranking** | | |
-| `provider` | `none` | `none`, `fastembed` or `sentence_transformers` |
+| `provider` | `none` | `none`, `fastembed` or `sentence_transformers`. Measured: no consistent gain over hybrid on the short BEIR documents, +0.044 evidence recall within long papers (Qasper), about 0.7 s per query on CPU |
 | `model` | `Xenova/ms-marco-MiniLM-L-6-v2` | Any `fastembed` `TextCrossEncoder` model (e.g. `BAAI/bge-reranker-base`), or a sentence-transformers `CrossEncoder` repository |
 | `device`, `trust_remote_code` | auto, `false` | `sentence_transformers` only, as for embeddings |
 | `depth` | 20 | Candidates reranked (at least `top_k`) |
@@ -146,10 +146,11 @@ the candidates, and hits are kept while it stays at least `ratio` times the best
 `min_k` hits are always returned. The trace records an `adaptive_depth` stage with the signal
 used and the number of hits kept.
 
-Both are off by default. Whether they help depends on the collection: the measurements on the
-benchmark datasets are in the [experiment log](../research/experiment-log.md), and the benchmark
-runner can measure them on your own data (`evidence_returned` in
-[Evaluation](evaluation.md)).
+Both are off by default. On the benchmark datasets `auto` matched hybrid except on ArguAna, whose
+long queries it sends to dense retrieval (+0.051 nDCG@10), and adaptive depth found no more
+evidence per token than a fixed `top_k` of similar size. Details are in the
+[experiment log](../research/experiment-log.md) (2026-12-04); the benchmark runner can measure
+both on your own data (`evidence_returned` in [Evaluation](evaluation.md)).
 
 ## Context compression
 

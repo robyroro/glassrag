@@ -1,0 +1,1064 @@
+{
+  "suite": "chunking-v1",
+  "description": "Chunking strategies on Qasper: evidence recall within a 1,024-token budget.",
+  "config_file": "<tmp>/claude/s/883799898030/scratchpad/wt-chunking/benchmarks/suites/chunking-v1.toml",
+  "started_at": "2026-12-03T21:41:30.224578+00:00",
+  "finished_at": "2026-12-04T00:42:57.187538+00:00",
+  "git": {
+    "commit": "c07530a8adf826d7f540e0fb83f0a2f4ad083dda",
+    "dirty": false
+  },
+  "metric": "evidence_recall@1024",
+  "baseline": "recursive-256-hybrid@document",
+  "max_queries": null,
+  "allow_modified": false,
+  "benchmarks": [
+    {
+      "name": "qasper-chunking",
+      "config_file": "<tmp>/claude/s/883799898030/scratchpad/wt-chunking/benchmarks/configurations/chunking/qasper.toml",
+      "report": "20261203T214130Z_qasper-chunking"
+    }
+  ],
+  "variants": [
+    "fixed-128-bm25@document",
+    "fixed-128-bm25@corpus",
+    "fixed-128-dense@document",
+    "fixed-128-dense@corpus",
+    "fixed-128-hybrid@document",
+    "fixed-128-hybrid@corpus",
+    "fixed-256-bm25@document",
+    "fixed-256-bm25@corpus",
+    "fixed-256-dense@document",
+    "fixed-256-dense@corpus",
+    "fixed-256-hybrid@document",
+    "fixed-256-hybrid@corpus",
+    "fixed-512-bm25@document",
+    "fixed-512-bm25@corpus",
+    "fixed-512-dense@document",
+    "fixed-512-dense@corpus",
+    "fixed-512-hybrid@document",
+    "fixed-512-hybrid@corpus",
+    "recursive-256-bm25@document",
+    "recursive-256-bm25@corpus",
+    "recursive-256-dense@document",
+    "recursive-256-dense@corpus",
+    "recursive-256-hybrid@document",
+    "recursive-256-hybrid@corpus",
+    "recursive-256-noheaders-bm25@document",
+    "recursive-256-noheaders-bm25@corpus",
+    "recursive-256-noheaders-dense@document",
+    "recursive-256-noheaders-dense@corpus",
+    "recursive-256-noheaders-hybrid@document",
+    "recursive-256-noheaders-hybrid@corpus",
+    "sentence-256-bm25@document",
+    "sentence-256-bm25@corpus",
+    "sentence-256-dense@document",
+    "sentence-256-dense@corpus",
+    "sentence-256-hybrid@document",
+    "sentence-256-hybrid@corpus",
+    "paragraph-256-bm25@document",
+    "paragraph-256-bm25@corpus",
+    "paragraph-256-dense@document",
+    "paragraph-256-dense@corpus",
+    "paragraph-256-hybrid@document",
+    "paragraph-256-hybrid@corpus",
+    "structure-256-bm25@document",
+    "structure-256-bm25@corpus",
+    "structure-256-dense@document",
+    "structure-256-dense@corpus",
+    "structure-256-hybrid@document",
+    "structure-256-hybrid@corpus",
+    "structure-512-bm25@document",
+    "structure-512-bm25@corpus",
+    "structure-512-dense@document",
+    "structure-512-dense@corpus",
+    "structure-512-hybrid@document",
+    "structure-512-hybrid@corpus"
+  ],
+  "datasets": {
+    "qasper-chunking": {
+      "dataset": "qasper",
+      "split": "test",
+      "documents": 416,
+      "queries": 1310,
+      "fingerprint_sha256": "b318bd7499b41df6a669f0f63b0b0d37d638f281054776b32af8f635f687b46f",
+      "catalog": {
+        "name": "qasper",
+        "expected_fingerprint": "b318bd7499b41df6a669f0f63b0b0d37d638f281054776b32af8f635f687b46f",
+        "expected_split": "test",
+        "matches": true
+      },
+      "models": {
+        "fixed-128-bm25@document": "BAAI/bge-small-en-v1.5",
+        "fixed-128-bm25@corpus": "BAAI/bge-small-en-v1.5",
+        "fixed-128-dense@document": "BAAI/bge-small-en-v1.5",
+        "fixed-128-dense@corpus": "BAAI/bge-small-en-v1.5",
+        "fixed-128-hybrid@document": "BAAI/bge-small-en-v1.5",
+        "fixed-128-hybrid@corpus": "BAAI/bge-small-en-v1.5",
+        "fixed-256-bm25@document": "BAAI/bge-small-en-v1.5",
+        "fixed-256-bm25@corpus": "BAAI/bge-small-en-v1.5",
+        "fixed-256-dense@document": "BAAI/bge-small-en-v1.5",
+        "fixed-256-dense@corpus": "BAAI/bge-small-en-v1.5",
+        "fixed-256-hybrid@document": "BAAI/bge-small-en-v1.5",
+        "fixed-256-hybrid@corpus": "BAAI/bge-small-en-v1.5",
+        "fixed-512-bm25@document": "BAAI/bge-small-en-v1.5",
+        "fixed-512-bm25@corpus": "BAAI/bge-small-en-v1.5",
+        "fixed-512-dense@document": "BAAI/bge-small-en-v1.5",
+        "fixed-512-dense@corpus": "BAAI/bge-small-en-v1.5",
+        "fixed-512-hybrid@document": "BAAI/bge-small-en-v1.5",
+        "fixed-512-hybrid@corpus": "BAAI/bge-small-en-v1.5",
+        "recursive-256-bm25@document": "BAAI/bge-small-en-v1.5",
+        "recursive-256-bm25@corpus": "BAAI/bge-small-en-v1.5",
+        "recursive-256-dense@document": "BAAI/bge-small-en-v1.5",
+        "recursive-256-dense@corpus": "BAAI/bge-small-en-v1.5",
+        "recursive-256-hybrid@document": "BAAI/bge-small-en-v1.5",
+        "recursive-256-hybrid@corpus": "BAAI/bge-small-en-v1.5",
+        "recursive-256-noheaders-bm25@document": "BAAI/bge-small-en-v1.5",
+        "recursive-256-noheaders-bm25@corpus": "BAAI/bge-small-en-v1.5",
+        "recursive-256-noheaders-dense@document": "BAAI/bge-small-en-v1.5",
+        "recursive-256-noheaders-dense@corpus": "BAAI/bge-small-en-v1.5",
+        "recursive-256-noheaders-hybrid@document": "BAAI/bge-small-en-v1.5",
+        "recursive-256-noheaders-hybrid@corpus": "BAAI/bge-small-en-v1.5",
+        "sentence-256-bm25@document": "BAAI/bge-small-en-v1.5",
+        "sentence-256-bm25@corpus": "BAAI/bge-small-en-v1.5",
+        "sentence-256-dense@document": "BAAI/bge-small-en-v1.5",
+        "sentence-256-dense@corpus": "BAAI/bge-small-en-v1.5",
+        "sentence-256-hybrid@document": "BAAI/bge-small-en-v1.5",
+        "sentence-256-hybrid@corpus": "BAAI/bge-small-en-v1.5",
+        "paragraph-256-bm25@document": "BAAI/bge-small-en-v1.5",
+        "paragraph-256-bm25@corpus": "BAAI/bge-small-en-v1.5",
+        "paragraph-256-dense@document": "BAAI/bge-small-en-v1.5",
+        "paragraph-256-dense@corpus": "BAAI/bge-small-en-v1.5",
+        "paragraph-256-hybrid@document": "BAAI/bge-small-en-v1.5",
+        "paragraph-256-hybrid@corpus": "BAAI/bge-small-en-v1.5",
+        "structure-256-bm25@document": "BAAI/bge-small-en-v1.5",
+        "structure-256-bm25@corpus": "BAAI/bge-small-en-v1.5",
+        "structure-256-dense@document": "BAAI/bge-small-en-v1.5",
+        "structure-256-dense@corpus": "BAAI/bge-small-en-v1.5",
+        "structure-256-hybrid@document": "BAAI/bge-small-en-v1.5",
+        "structure-256-hybrid@corpus": "BAAI/bge-small-en-v1.5",
+        "structure-512-bm25@document": "BAAI/bge-small-en-v1.5",
+        "structure-512-bm25@corpus": "BAAI/bge-small-en-v1.5",
+        "structure-512-dense@document": "BAAI/bge-small-en-v1.5",
+        "structure-512-dense@corpus": "BAAI/bge-small-en-v1.5",
+        "structure-512-hybrid@document": "BAAI/bge-small-en-v1.5",
+        "structure-512-hybrid@corpus": "BAAI/bge-small-en-v1.5"
+      },
+      "report": "20261203T214130Z_qasper-chunking"
+    }
+  },
+  "results": {
+    "qasper-chunking": {
+      "fixed-128-bm25@document": 0.6187,
+      "fixed-128-bm25@corpus": 0.1812,
+      "fixed-128-dense@document": 0.6937,
+      "fixed-128-dense@corpus": 0.1644,
+      "fixed-128-hybrid@document": 0.6988,
+      "fixed-128-hybrid@corpus": 0.1992,
+      "fixed-256-bm25@document": 0.6017,
+      "fixed-256-bm25@corpus": 0.1747,
+      "fixed-256-dense@document": 0.6569,
+      "fixed-256-dense@corpus": 0.1567,
+      "fixed-256-hybrid@document": 0.6622,
+      "fixed-256-hybrid@corpus": 0.1976,
+      "fixed-512-bm25@document": 0.5479,
+      "fixed-512-bm25@corpus": 0.1657,
+      "fixed-512-dense@document": 0.5945,
+      "fixed-512-dense@corpus": 0.1261,
+      "fixed-512-hybrid@document": 0.6039,
+      "fixed-512-hybrid@corpus": 0.1704,
+      "recursive-256-bm25@document": 0.6511,
+      "recursive-256-bm25@corpus": 0.1944,
+      "recursive-256-dense@document": 0.7203,
+      "recursive-256-dense@corpus": 0.1921,
+      "recursive-256-hybrid@document": 0.7261,
+      "recursive-256-hybrid@corpus": 0.2408,
+      "recursive-256-noheaders-bm25@document": 0.6408,
+      "recursive-256-noheaders-bm25@corpus": 0.1818,
+      "recursive-256-noheaders-dense@document": 0.7131,
+      "recursive-256-noheaders-dense@corpus": 0.1927,
+      "recursive-256-noheaders-hybrid@document": 0.7247,
+      "recursive-256-noheaders-hybrid@corpus": 0.2292,
+      "sentence-256-bm25@document": 0.6043,
+      "sentence-256-bm25@corpus": 0.1837,
+      "sentence-256-dense@document": 0.6767,
+      "sentence-256-dense@corpus": 0.1663,
+      "sentence-256-hybrid@document": 0.6737,
+      "sentence-256-hybrid@corpus": 0.1973,
+      "paragraph-256-bm25@document": 0.6509,
+      "paragraph-256-bm25@corpus": 0.196,
+      "paragraph-256-dense@document": 0.7214,
+      "paragraph-256-dense@corpus": 0.1924,
+      "paragraph-256-hybrid@document": 0.7272,
+      "paragraph-256-hybrid@corpus": 0.2427,
+      "structure-256-bm25@document": 0.6769,
+      "structure-256-bm25@corpus": 0.2122,
+      "structure-256-dense@document": 0.7615,
+      "structure-256-dense@corpus": 0.2154,
+      "structure-256-hybrid@document": 0.7532,
+      "structure-256-hybrid@corpus": 0.2528,
+      "structure-512-bm25@document": 0.6314,
+      "structure-512-bm25@corpus": 0.1912,
+      "structure-512-dense@document": 0.7339,
+      "structure-512-dense@corpus": 0.1878,
+      "structure-512-hybrid@document": 0.7192,
+      "structure-512-hybrid@corpus": 0.2304
+    }
+  },
+  "macro_average": {
+    "fixed-128-bm25@document": {
+      "mean": 0.6187,
+      "datasets": 1
+    },
+    "fixed-128-bm25@corpus": {
+      "mean": 0.1812,
+      "datasets": 1
+    },
+    "fixed-128-dense@document": {
+      "mean": 0.6937,
+      "datasets": 1
+    },
+    "fixed-128-dense@corpus": {
+      "mean": 0.1644,
+      "datasets": 1
+    },
+    "fixed-128-hybrid@document": {
+      "mean": 0.6988,
+      "datasets": 1
+    },
+    "fixed-128-hybrid@corpus": {
+      "mean": 0.1992,
+      "datasets": 1
+    },
+    "fixed-256-bm25@document": {
+      "mean": 0.6017,
+      "datasets": 1
+    },
+    "fixed-256-bm25@corpus": {
+      "mean": 0.1747,
+      "datasets": 1
+    },
+    "fixed-256-dense@document": {
+      "mean": 0.6569,
+      "datasets": 1
+    },
+    "fixed-256-dense@corpus": {
+      "mean": 0.1567,
+      "datasets": 1
+    },
+    "fixed-256-hybrid@document": {
+      "mean": 0.6622,
+      "datasets": 1
+    },
+    "fixed-256-hybrid@corpus": {
+      "mean": 0.1976,
+      "datasets": 1
+    },
+    "fixed-512-bm25@document": {
+      "mean": 0.5479,
+      "datasets": 1
+    },
+    "fixed-512-bm25@corpus": {
+      "mean": 0.1657,
+      "datasets": 1
+    },
+    "fixed-512-dense@document": {
+      "mean": 0.5945,
+      "datasets": 1
+    },
+    "fixed-512-dense@corpus": {
+      "mean": 0.1261,
+      "datasets": 1
+    },
+    "fixed-512-hybrid@document": {
+      "mean": 0.6039,
+      "datasets": 1
+    },
+    "fixed-512-hybrid@corpus": {
+      "mean": 0.1704,
+      "datasets": 1
+    },
+    "recursive-256-bm25@document": {
+      "mean": 0.6511,
+      "datasets": 1
+    },
+    "recursive-256-bm25@corpus": {
+      "mean": 0.1944,
+      "datasets": 1
+    },
+    "recursive-256-dense@document": {
+      "mean": 0.7203,
+      "datasets": 1
+    },
+    "recursive-256-dense@corpus": {
+      "mean": 0.1921,
+      "datasets": 1
+    },
+    "recursive-256-hybrid@document": {
+      "mean": 0.7261,
+      "datasets": 1
+    },
+    "recursive-256-hybrid@corpus": {
+      "mean": 0.2408,
+      "datasets": 1
+    },
+    "recursive-256-noheaders-bm25@document": {
+      "mean": 0.6408,
+      "datasets": 1
+    },
+    "recursive-256-noheaders-bm25@corpus": {
+      "mean": 0.1818,
+      "datasets": 1
+    },
+    "recursive-256-noheaders-dense@document": {
+      "mean": 0.7131,
+      "datasets": 1
+    },
+    "recursive-256-noheaders-dense@corpus": {
+      "mean": 0.1927,
+      "datasets": 1
+    },
+    "recursive-256-noheaders-hybrid@document": {
+      "mean": 0.7247,
+      "datasets": 1
+    },
+    "recursive-256-noheaders-hybrid@corpus": {
+      "mean": 0.2292,
+      "datasets": 1
+    },
+    "sentence-256-bm25@document": {
+      "mean": 0.6043,
+      "datasets": 1
+    },
+    "sentence-256-bm25@corpus": {
+      "mean": 0.1837,
+      "datasets": 1
+    },
+    "sentence-256-dense@document": {
+      "mean": 0.6767,
+      "datasets": 1
+    },
+    "sentence-256-dense@corpus": {
+      "mean": 0.1663,
+      "datasets": 1
+    },
+    "sentence-256-hybrid@document": {
+      "mean": 0.6737,
+      "datasets": 1
+    },
+    "sentence-256-hybrid@corpus": {
+      "mean": 0.1973,
+      "datasets": 1
+    },
+    "paragraph-256-bm25@document": {
+      "mean": 0.6509,
+      "datasets": 1
+    },
+    "paragraph-256-bm25@corpus": {
+      "mean": 0.196,
+      "datasets": 1
+    },
+    "paragraph-256-dense@document": {
+      "mean": 0.7214,
+      "datasets": 1
+    },
+    "paragraph-256-dense@corpus": {
+      "mean": 0.1924,
+      "datasets": 1
+    },
+    "paragraph-256-hybrid@document": {
+      "mean": 0.7272,
+      "datasets": 1
+    },
+    "paragraph-256-hybrid@corpus": {
+      "mean": 0.2427,
+      "datasets": 1
+    },
+    "structure-256-bm25@document": {
+      "mean": 0.6769,
+      "datasets": 1
+    },
+    "structure-256-bm25@corpus": {
+      "mean": 0.2122,
+      "datasets": 1
+    },
+    "structure-256-dense@document": {
+      "mean": 0.7615,
+      "datasets": 1
+    },
+    "structure-256-dense@corpus": {
+      "mean": 0.2154,
+      "datasets": 1
+    },
+    "structure-256-hybrid@document": {
+      "mean": 0.7532,
+      "datasets": 1
+    },
+    "structure-256-hybrid@corpus": {
+      "mean": 0.2528,
+      "datasets": 1
+    },
+    "structure-512-bm25@document": {
+      "mean": 0.6314,
+      "datasets": 1
+    },
+    "structure-512-bm25@corpus": {
+      "mean": 0.1912,
+      "datasets": 1
+    },
+    "structure-512-dense@document": {
+      "mean": 0.7339,
+      "datasets": 1
+    },
+    "structure-512-dense@corpus": {
+      "mean": 0.1878,
+      "datasets": 1
+    },
+    "structure-512-hybrid@document": {
+      "mean": 0.7192,
+      "datasets": 1
+    },
+    "structure-512-hybrid@corpus": {
+      "mean": 0.2304,
+      "datasets": 1
+    }
+  },
+  "comparisons": [
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "fixed-128-bm25@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.61874,
+      "difference": -0.107366,
+      "ci_low": -0.128105,
+      "ci_high": -0.086223,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "fixed-128-bm25@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.181227,
+      "difference": -0.544879,
+      "ci_low": -0.570252,
+      "ci_high": -0.518507,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "fixed-128-dense@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.693664,
+      "difference": -0.032442,
+      "ci_low": -0.053581,
+      "ci_high": -0.010504,
+      "p_value": 0.005799,
+      "p_holm": 0.046392
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "fixed-128-dense@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.164399,
+      "difference": -0.561708,
+      "ci_low": -0.586919,
+      "ci_high": -0.535393,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "fixed-128-hybrid@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.698805,
+      "difference": -0.027301,
+      "ci_low": -0.045232,
+      "ci_high": -0.008347,
+      "p_value": 0.0048,
+      "p_holm": 0.0432
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "fixed-128-hybrid@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.199156,
+      "difference": -0.526951,
+      "ci_low": -0.552492,
+      "ci_high": -0.500853,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "fixed-256-bm25@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.601713,
+      "difference": -0.124393,
+      "ci_low": -0.146701,
+      "ci_high": -0.101675,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "fixed-256-bm25@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.174721,
+      "difference": -0.551385,
+      "ci_low": -0.577179,
+      "ci_high": -0.524763,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "fixed-256-dense@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.656943,
+      "difference": -0.069163,
+      "ci_low": -0.092009,
+      "ci_high": -0.046252,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "fixed-256-dense@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.156678,
+      "difference": -0.569429,
+      "ci_low": -0.595403,
+      "ci_high": -0.542422,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "fixed-256-hybrid@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.662232,
+      "difference": -0.063875,
+      "ci_low": -0.08304,
+      "ci_high": -0.044074,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "fixed-256-hybrid@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.19765,
+      "difference": -0.528457,
+      "ci_low": -0.554499,
+      "ci_high": -0.502297,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "fixed-512-bm25@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.547851,
+      "difference": -0.178255,
+      "ci_low": -0.204021,
+      "ci_high": -0.152405,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "fixed-512-bm25@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.165701,
+      "difference": -0.560406,
+      "ci_low": -0.586856,
+      "ci_high": -0.533602,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "fixed-512-dense@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.594549,
+      "difference": -0.131558,
+      "ci_low": -0.156496,
+      "ci_high": -0.105967,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "fixed-512-dense@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.126079,
+      "difference": -0.600028,
+      "ci_low": -0.625623,
+      "ci_high": -0.573453,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "fixed-512-hybrid@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.603897,
+      "difference": -0.12221,
+      "ci_low": -0.145962,
+      "ci_high": -0.098254,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "fixed-512-hybrid@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.170422,
+      "difference": -0.555684,
+      "ci_low": -0.581263,
+      "ci_high": -0.529633,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "recursive-256-bm25@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.65107,
+      "difference": -0.075036,
+      "ci_low": -0.094427,
+      "ci_high": -0.054948,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "recursive-256-bm25@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.194366,
+      "difference": -0.531741,
+      "ci_low": -0.55779,
+      "ci_high": -0.50536,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "recursive-256-dense@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.720265,
+      "difference": -0.005842,
+      "ci_low": -0.025173,
+      "ci_high": 0.013394,
+      "p_value": 0.555044,
+      "p_holm": 1.0
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "recursive-256-dense@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.192071,
+      "difference": -0.534036,
+      "ci_low": -0.56044,
+      "ci_high": -0.507606,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "recursive-256-hybrid@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.240791,
+      "difference": -0.485316,
+      "ci_low": -0.511029,
+      "ci_high": -0.459328,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "recursive-256-noheaders-bm25@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.640809,
+      "difference": -0.085298,
+      "ci_low": -0.105754,
+      "ci_high": -0.064806,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "recursive-256-noheaders-bm25@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.181784,
+      "difference": -0.544322,
+      "ci_low": -0.570266,
+      "ci_high": -0.518449,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "recursive-256-noheaders-dense@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.713118,
+      "difference": -0.012988,
+      "ci_low": -0.032664,
+      "ci_high": 0.006983,
+      "p_value": 0.20398,
+      "p_holm": 1.0
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "recursive-256-noheaders-dense@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.192675,
+      "difference": -0.533431,
+      "ci_low": -0.559287,
+      "ci_high": -0.506192,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "recursive-256-noheaders-hybrid@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.724708,
+      "difference": -0.001398,
+      "ci_low": -0.015498,
+      "ci_high": 0.012757,
+      "p_value": 0.847915,
+      "p_holm": 1.0
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "recursive-256-noheaders-hybrid@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.229205,
+      "difference": -0.496901,
+      "ci_low": -0.522541,
+      "ci_high": -0.470493,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "sentence-256-bm25@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.604307,
+      "difference": -0.121799,
+      "ci_low": -0.143639,
+      "ci_high": -0.099745,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "sentence-256-bm25@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.183658,
+      "difference": -0.542449,
+      "ci_low": -0.568199,
+      "ci_high": -0.516072,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "sentence-256-dense@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.676719,
+      "difference": -0.049388,
+      "ci_low": -0.071693,
+      "ci_high": -0.026578,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "sentence-256-dense@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.166263,
+      "difference": -0.559843,
+      "ci_low": -0.585803,
+      "ci_high": -0.533243,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "sentence-256-hybrid@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.673707,
+      "difference": -0.052399,
+      "ci_low": -0.070834,
+      "ci_high": -0.033597,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "sentence-256-hybrid@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.197319,
+      "difference": -0.528787,
+      "ci_low": -0.554416,
+      "ci_high": -0.502444,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "paragraph-256-bm25@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.650886,
+      "difference": -0.07522,
+      "ci_low": -0.094656,
+      "ci_high": -0.055129,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "paragraph-256-bm25@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.195983,
+      "difference": -0.530123,
+      "ci_low": -0.556025,
+      "ci_high": -0.503605,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "paragraph-256-dense@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.72144,
+      "difference": -0.004666,
+      "ci_low": -0.023869,
+      "ci_high": 0.014697,
+      "p_value": 0.631337,
+      "p_holm": 1.0
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "paragraph-256-dense@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.192411,
+      "difference": -0.533695,
+      "ci_low": -0.560207,
+      "ci_high": -0.507193,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "paragraph-256-hybrid@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.727208,
+      "difference": 0.001102,
+      "ci_low": -0.000842,
+      "ci_high": 0.003322,
+      "p_value": 0.354365,
+      "p_holm": 1.0
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "paragraph-256-hybrid@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.242702,
+      "difference": -0.483404,
+      "ci_low": -0.509561,
+      "ci_high": -0.457562,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "structure-256-bm25@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.676946,
+      "difference": -0.04916,
+      "ci_low": -0.07025,
+      "ci_high": -0.028462,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "structure-256-bm25@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.21217,
+      "difference": -0.513936,
+      "ci_low": -0.540587,
+      "ci_high": -0.486271,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "structure-256-dense@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.761539,
+      "difference": 0.035433,
+      "ci_low": 0.014884,
+      "ci_high": 0.056344,
+      "p_value": 0.0009,
+      "p_holm": 0.0099
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "structure-256-dense@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.215375,
+      "difference": -0.510731,
+      "ci_low": -0.537861,
+      "ci_high": -0.483126,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "structure-256-hybrid@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.753245,
+      "difference": 0.027139,
+      "ci_low": 0.011559,
+      "ci_high": 0.043131,
+      "p_value": 0.0012,
+      "p_holm": 0.012
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "structure-256-hybrid@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.252844,
+      "difference": -0.473263,
+      "ci_low": -0.500105,
+      "ci_high": -0.446033,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "structure-512-bm25@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.631364,
+      "difference": -0.094743,
+      "ci_low": -0.117014,
+      "ci_high": -0.071676,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "structure-512-bm25@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.191238,
+      "difference": -0.534868,
+      "ci_low": -0.56141,
+      "ci_high": -0.507394,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "structure-512-dense@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.733883,
+      "difference": 0.007776,
+      "ci_low": -0.01488,
+      "ci_high": 0.031861,
+      "p_value": 0.519448,
+      "p_holm": 1.0
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "structure-512-dense@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.187795,
+      "difference": -0.538312,
+      "ci_low": -0.565854,
+      "ci_high": -0.510378,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "structure-512-hybrid@document",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.71921,
+      "difference": -0.006896,
+      "ci_low": -0.027136,
+      "ci_high": 0.013331,
+      "p_value": 0.506749,
+      "p_holm": 1.0
+    },
+    {
+      "benchmark": "qasper-chunking",
+      "variant": "structure-512-hybrid@corpus",
+      "n": 1309,
+      "mean_a": 0.726106,
+      "mean_b": 0.230406,
+      "difference": -0.495701,
+      "ci_low": -0.522756,
+      "ci_high": -0.468153,
+      "p_value": 0.0001,
+      "p_holm": 0.0053
+    }
+  ]
+}
