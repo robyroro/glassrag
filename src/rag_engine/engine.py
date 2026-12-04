@@ -101,6 +101,7 @@ from rag_engine.observability.telemetry import (
     error_type,
 )
 from rag_engine.retrieval.lexical import build_tokenizer
+from rag_engine.retrieval.multistep import MultiStepRetriever
 from rag_engine.retrieval.pipeline import RetrievalPipeline
 from rag_engine.retrieval.retrievers import BM25Retriever, DenseRetriever
 from rag_engine.storage.metadata import MetadataStore
@@ -1073,12 +1074,19 @@ class RAGEngine:
         rerank: bool | None = None,
         candidate_k: int | None = None,
         access_groups: frozenset[str] | None = None,
+        multi_step: bool | None = None,
     ) -> RetrievalResult:
-        """Retrieve chunks; ``access_groups`` (a caller's) limits them to documents it may see."""
+        """Retrieve chunks; ``access_groups`` (a caller's) limits them to documents it may see.
+
+        With ``multi_step`` (default: ``retrieval.multi_step.enabled``) retrieval runs in rounds
+        whose follow-up queries the generation model writes (see ``retrieval.multistep``).
+        """
         if isinstance(query, RetrievalRequest):
             request = query
             if access_groups is not None:
                 request = request.model_copy(update={"access_groups": access_groups})
+            if multi_step is not None:
+                request = request.model_copy(update={"multi_step": multi_step})
         else:
             if collection is None:
                 raise InvalidInputError("collection is required")
@@ -1091,6 +1099,7 @@ class RAGEngine:
                     filters=filters,
                     rerank=rerank,
                     candidate_k=candidate_k,
+                    multi_step=multi_step,
                     access_groups=access_groups,
                 )
             except ValueError as exc:
@@ -1099,8 +1108,13 @@ class RAGEngine:
         attributes = {"rag.collection": request.collection}
         if request.top_k is not None:
             attributes["rag.retrieval.top_k"] = request.top_k  # type: ignore[assignment]
+        multi = self.uses_multi_step(request.multi_step)
+        generator = self._require_generator("multi-step retrieval") if multi else None
         with self.telemetry.span("rag.retrieve", attributes) as span:
-            result = self.pipeline.retrieve(request)
+            if generator is None:
+                result = self.pipeline.retrieve(request)
+            else:
+                result = self._multi_step(request, generator, span)
             mode = result.trace.mode.value
             span.set_many(
                 {
@@ -1115,8 +1129,40 @@ class RAGEngine:
         )
         return result
 
-    def _require_generator(self) -> GenerationProvider:
+    def uses_multi_step(self, requested: bool | None) -> bool:
+        """Whether a request with ``multi_step=requested`` retrieves in rounds."""
+        return self.settings.retrieval.multi_step.enabled if requested is None else requested
+
+    def _multi_step(
+        self, request: RetrievalRequest, generator: GenerationProvider, span: Span
+    ) -> RetrievalResult:
+        settings = self.settings.retrieval
+        options = GenerationOptions(
+            temperature=0.0, max_tokens=settings.multi_step.max_query_tokens
+        )
+        retriever = MultiStepRetriever(
+            retrieve=self.pipeline.retrieve,
+            ask=lambda messages: self._generate(generator, messages, options, span),
+            settings=settings.multi_step,
+            rrf_k=settings.rrf_k,
+        )
+        result = retriever.run(request, top_k=request.top_k or settings.top_k)
+        stage = result.trace.stage("multi_step")
+        if stage is not None:
+            span.set_many(
+                {
+                    "rag.retrieval.rounds": len(stage.detail["rounds"]),
+                    "rag.retrieval.stop_reason": stage.detail["stop_reason"],
+                }
+            )
+        return result
+
+    def _require_generator(self, purpose: str | None = None) -> GenerationProvider:
         if self.generator is None:
+            if purpose is not None:
+                raise ConfigurationError(
+                    f"{purpose} needs a generation provider; set [generation] in the config"
+                )
             raise ConfigurationError(
                 "no generation provider is configured; "
                 "use retrieve() or set [generation] in the config"
@@ -1184,6 +1230,7 @@ class RAGEngine:
         budget_tokens: int | None = None,
         options: GenerationOptions | None = None,
         access_groups: frozenset[str] | None = None,
+        multi_step: bool | None = None,
     ) -> Answer:
         """Retrieve evidence, assemble context, generate an answer and validate its citations."""
         generator = self._require_generator()
@@ -1198,6 +1245,7 @@ class RAGEngine:
                 filters=filters,
                 rerank=rerank,
                 access_groups=access_groups,
+                multi_step=multi_step,
             )
             context = self.assembler.assemble(
                 retrieval.hits, budget_tokens=budget_tokens, query=question
@@ -1259,6 +1307,7 @@ class RAGEngine:
         budget_tokens: int | None = None,
         options: GenerationOptions | None = None,
         access_groups: frozenset[str] | None = None,
+        multi_step: bool | None = None,
     ) -> Iterator[QueryEvent]:
         """Like :meth:`query` but yields retrieval, context, text deltas and the final answer.
 
@@ -1278,6 +1327,7 @@ class RAGEngine:
                     filters=filters,
                     rerank=rerank,
                     access_groups=access_groups,
+                    multi_step=multi_step,
                 )
             yield QueryEvent("retrieval", retrieval)
             context = self.assembler.assemble(

@@ -50,7 +50,7 @@ from rag_engine.evaluation.evidence import (
     locate_evidence,
     span_scores,
 )
-from rag_engine.evaluation.metrics import latency_summary, retrieval_metrics
+from rag_engine.evaluation.metrics import complete_at_k, latency_summary, retrieval_metrics
 from rag_engine.factory import build_generator, build_reranker
 from rag_engine.ingestion.detect import detect_format
 from rag_engine.ingestion.parsers import parse
@@ -476,6 +476,8 @@ class BenchmarkRunner:
                 "mrr@k": "1 / rank of the first relevant document within k, else 0",
                 "ndcg@k": "DCG (gain 2^grade-1, log2(rank+1) discount) / ideal DCG",
                 "hit_rate@k": "1 if any relevant document is in the top k, else 0",
+                "complete@k": "1 if every relevant document is in the top k, else 0 (multi-hop: "
+                "all supporting passages retrieved)",
                 "ranking_unit": "documents; each chunk hit maps to its document, first hit wins",
                 "truncated_queries": "queries longer than max_query_chars (the engine's limit) "
                 "are cut at the last space before it, identically for every variant",
@@ -637,12 +639,21 @@ class BenchmarkRunner:
                 "stage_latency_ms": {s.name: s.latency_ms for s in retrieval.trace.stages},
                 "retrieval_latency_ms": retrieval.trace.total_latency_ms,
             }
+            multi = retrieval.trace.stage("multi_step")
+            if multi is not None:
+                row["multi_step"] = {
+                    "queries": [r["query"] for r in multi.detail["rounds"]],
+                    "stop_reason": multi.detail["stop_reason"],
+                    "generation_ms": [r["generation_ms"] for r in multi.detail["rounds"][1:]],
+                }
             for stage in retrieval.trace.stages:
                 latencies[stage.name].append(stage.latency_ms)
             latencies["retrieval_total"].append(retrieval.trace.total_latency_ms)
             if qrels:
                 judged += 1
-                scores = retrieval_metrics(ranked, qrels, ks)
+                scores = retrieval_metrics(ranked, qrels, ks) | {
+                    f"complete@{k}": complete_at_k(ranked, qrels, k) for k in ks
+                }
                 for name, value in scores.items():
                     sums[name] += value
                 located = evidence.get(query.id)

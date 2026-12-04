@@ -84,6 +84,10 @@ def test_sync_client_end_to_end(tmp_path: Path) -> None:
 
         result = client.retrieve("What does ECONNRESET mean?", "docs", top_k=2, mode="sparse")
         assert result.hits and result.trace.mode == "sparse"
+        multi = client.retrieve("What does ECONNRESET mean?", "docs", multi_step=True)
+        assert any(stage.name == "multi_step" for stage in multi.trace.stages)
+        answer = client.query("What does ECONNRESET mean?", "docs", multi_step=False)
+        assert all(stage.name != "multi_step" for stage in answer.retrieval.trace.stages)
         answer = client.query("What does ECONNRESET mean?", "docs")
         assert answer.text == "Reset [1]." and answer.citations
         with client.query_stream("What does ECONNRESET mean?", "docs") as stream:
@@ -159,6 +163,8 @@ async def test_async_client_end_to_end(tmp_path: Path) -> None:
         assert (await client.ingestion.wait(job, interval=0.05)).status == "completed"
         answer = await client.query("What does ECONNRESET mean?", "docs")
         assert answer.text == "Reset [1]."
+        multi = await client.retrieve("ECONNRESET", "docs", multi_step=True)
+        assert any(stage.name == "multi_step" for stage in multi.trace.stages)
         async with client.query_stream("What does ECONNRESET mean?", "docs") as stream:
             kinds = [event.type async for event in stream]
         assert kinds[-1] == "answer" and stream.answer is not None

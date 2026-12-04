@@ -304,6 +304,11 @@ class RetrievalRequest(_Frozen):
     filters: MetadataFilter | None = None
     rerank: bool | None = None
     candidate_k: int | None = Field(default=None, ge=1, le=1000)
+    multi_step: bool | None = Field(
+        default=None,
+        description="Retrieve in rounds with model-written follow-up queries. None: the "
+        "configured default (retrieval.multi_step.enabled).",
+    )
     access_groups: frozenset[str] | None = Field(
         default=None,
         description="Groups of a restricted caller: only documents with no groups or a shared "

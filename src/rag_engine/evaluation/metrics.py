@@ -59,6 +59,12 @@ def ndcg_at_k(ranked: Sequence[str], qrels: Mapping[str, int], k: int) -> float:
     return dcg([qrels.get(doc, 0) for doc in ranked[:k]]) / ideal
 
 
+def complete_at_k(ranked: Sequence[str], qrels: Mapping[str, int], k: int) -> float:
+    """1 if every relevant document is in the top ``k`` (multi-hop: all supporting passages)."""
+    relevant = _relevant(qrels)
+    return 1.0 if relevant and relevant <= set(ranked[:k]) else 0.0
+
+
 RETRIEVAL_METRICS = {
     "recall": recall_at_k,
     "precision": precision_at_k,

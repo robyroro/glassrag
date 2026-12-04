@@ -524,6 +524,8 @@ export interface RetrieveOptions extends RequestOptions {
   filters?: MetadataFilter;
   rerank?: boolean;
   candidate_k?: number;
+  /** Retrieve in rounds with follow-up queries the generation model writes (server default when unset). */
+  multi_step?: boolean;
 }
 
 export interface QueryOptions extends RequestOptions {
@@ -534,6 +536,8 @@ export interface QueryOptions extends RequestOptions {
   budget_tokens?: number;
   temperature?: number;
   max_tokens?: number;
+  /** Retrieve in rounds with follow-up queries the generation model writes (server default when unset). */
+  multi_step?: boolean;
 }
 
 export interface ListOptions extends RequestOptions {

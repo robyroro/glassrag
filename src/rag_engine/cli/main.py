@@ -440,6 +440,13 @@ def retrieve(
     top_k: Annotated[int | None, typer.Option("--top-k", "-k")] = None,
     mode: Annotated[RetrievalMode | None, typer.Option(case_sensitive=False)] = None,
     rerank: Annotated[bool | None, typer.Option("--rerank/--no-rerank")] = None,
+    multi_step: Annotated[
+        bool | None,
+        typer.Option(
+            "--multi-step/--single-step",
+            help="Retrieve in rounds with follow-up queries the generation model writes.",
+        ),
+    ] = None,
     filter_: Annotated[
         list[str] | None, typer.Option("--filter", help="key=value (repeatable)")
     ] = None,
@@ -457,6 +464,7 @@ def retrieve(
                 mode=mode,
                 rerank=rerank,
                 filters=_parse_filters(filter_),
+                multi_step=multi_step,
             )
         if json_output:
             _print_json(result.model_dump(mode="json"))
@@ -479,6 +487,10 @@ def retrieve(
                     f"{stage.name:<17} {stage.latency_ms:>9.2f} ms  "
                     f"{len(stage.candidates)} candidates"
                 )
+                if stage.name == "multi_step":
+                    for number, step in enumerate(stage.detail["rounds"], start=1):
+                        typer.echo(f"  round {number}: {step['query']} ({step['new_hits']} new)")
+                    typer.echo(f"  stopped: {stage.detail['stop_reason']}")
             typer.echo(f"{'total':<17} {result.trace.total_latency_ms:>9.2f} ms")
         for warning in result.trace.warnings:
             _err(f"warning: {warning}")
@@ -505,6 +517,13 @@ def query(
     top_k: Annotated[int | None, typer.Option("--top-k", "-k")] = None,
     mode: Annotated[RetrievalMode | None, typer.Option(case_sensitive=False)] = None,
     rerank: Annotated[bool | None, typer.Option("--rerank/--no-rerank")] = None,
+    multi_step: Annotated[
+        bool | None,
+        typer.Option(
+            "--multi-step/--single-step",
+            help="Retrieve in rounds with follow-up queries the generation model writes.",
+        ),
+    ] = None,
     stream: Annotated[bool, typer.Option(help="Stream the answer as it is generated.")] = False,
     json_output: JsonOption = False,
 ) -> None:
@@ -515,7 +534,12 @@ def query(
             if stream and not json_output:
                 answer = None
                 for event in engine.stream_query(
-                    question, collection, top_k=top_k, mode=mode, rerank=rerank
+                    question,
+                    collection,
+                    top_k=top_k,
+                    mode=mode,
+                    rerank=rerank,
+                    multi_step=multi_step,
                 ):
                     if event.type == "delta":
                         typer.echo(event.data, nl=False)
@@ -523,7 +547,14 @@ def query(
                         answer = event.data
                 typer.echo("")
             else:
-                answer = engine.query(question, collection, top_k=top_k, mode=mode, rerank=rerank)
+                answer = engine.query(
+                    question,
+                    collection,
+                    top_k=top_k,
+                    mode=mode,
+                    rerank=rerank,
+                    multi_step=multi_step,
+                )
         if answer is None:
             return
         if json_output:

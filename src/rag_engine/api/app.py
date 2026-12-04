@@ -694,8 +694,18 @@ def create_app(
 
     @app.post(f"{API_PREFIX}/retrieval", response_model=RetrievalResult, tags=["retrieval"])
     def retrieval(body: RetrievalBody, who: Caller) -> RetrievalResult:
-        """Retrieve ranked evidence with a per-stage trace. No generative model is called."""
+        """Retrieve ranked evidence with a per-stage trace.
+
+        No generative model is called, unless multi-step retrieval is on (``multi_step``, or the
+        server default): then the model writes the follow-up queries, and the request counts
+        against the key's daily query quota like ``/query``.
+        """
         who.require(body.collection)
+        if rag.uses_multi_step(body.multi_step):
+            limits = key_limits(who)
+            quotas.charge(
+                who.name, "queries", 1, None if limits is None else limits.queries_per_day
+            )
         return rag.retrieve(
             body.query,
             body.collection,
@@ -705,6 +715,7 @@ def create_app(
             rerank=body.rerank,
             candidate_k=body.candidate_k,
             access_groups=who.groups,
+            multi_step=body.multi_step,
         )
 
     @app.post(
@@ -739,6 +750,7 @@ def create_app(
             "budget_tokens": body.budget_tokens,
             "options": options,
             "access_groups": who.groups,
+            "multi_step": body.multi_step,
         }
         if not body.stream:
             return rag.query(body.question, body.collection, **kwargs)

@@ -48,7 +48,13 @@ class SourceFile:
     sha256: str
     size: int
     role: Literal[
-        "beir_zip", "miracl_corpus", "miracl_topics", "miracl_qrels", "qasper_tgz", "scifact_claims"
+        "beir_zip",
+        "miracl_corpus",
+        "miracl_topics",
+        "miracl_qrels",
+        "qasper_tgz",
+        "scifact_claims",
+        "hotpotqa_json",
     ]
     member: str | None = None  # the archive member to read, for archives with several files
 
@@ -203,6 +209,36 @@ _QASPER_QA = replace(
     unanswerable_queries=True,
 )
 
+# The original host (curtis.ml.cmu.edu) serves the file over plain HTTP only, which the fetcher
+# refuses; this Hugging Face mirror is pinned to a commit and verified by hash. Its conversion
+# matches the published dev set: 7,405 questions, two supporting paragraphs each.
+_HOTPOTQA_REV = "7e54db4656209750ff487f6fdf8e39a66dba136b"
+_HOTPOTQA = DatasetSpec(
+    name="hotpotqa",
+    title="HotpotQA (distractor dev, pooled)",
+    task="multi-hop questions over the pooled context paragraphs of all dev questions",
+    language="en",
+    split="dev",
+    documents=66635,
+    queries=7405,
+    fingerprint="86f4099d1d61917bbcdfcaaa19c67c9f1151b652ced81aa822d3da8100ef7fa0",
+    license="CC BY-SA 4.0",
+    citation=(
+        "Yang et al., HotpotQA: A Dataset for Diverse, Explainable Multi-hop Question "
+        "Answering, EMNLP 2018"
+    ),
+    homepage="https://hotpotqa.github.io/",
+    files=(
+        SourceFile(
+            "https://huggingface.co/datasets/namlh2004/hotpotqa/resolve/"
+            f"{_HOTPOTQA_REV}/hotpot_dev_distractor_v1.json",
+            "e3da074df24e8369009918aa5cdbdd254dadcde4c63f7569d36afd6f2268caa8",
+            61065698,
+            "hotpotqa_json",
+        ),
+    ),
+)
+
 CATALOG: dict[str, DatasetSpec] = {
     spec.name: spec
     for spec in (
@@ -290,6 +326,7 @@ CATALOG: dict[str, DatasetSpec] = {
         ),
         _QASPER,
         _QASPER_QA,
+        _HOTPOTQA,
     )
 }
 

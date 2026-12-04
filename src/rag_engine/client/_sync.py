@@ -201,6 +201,7 @@ class Client:
         filters: MetadataFilter | None = None,
         rerank: bool | None = None,
         candidate_k: int | None = None,
+        multi_step: bool | None = None,
     ) -> RetrievalResult:
         options = {
             "top_k": top_k,
@@ -208,6 +209,7 @@ class Client:
             "filters": filters,
             "rerank": rerank,
             "candidate_k": candidate_k,
+            "multi_step": multi_step,
         }
         return self._run(ops.retrieve(query, collection, options))
 
@@ -223,9 +225,10 @@ class Client:
         budget_tokens: int | None = None,
         temperature: float | None = None,
         max_tokens: int | None = None,
+        multi_step: bool | None = None,
     ) -> Answer:
         options = _query_options(
-            top_k, mode, filters, rerank, budget_tokens, temperature, max_tokens
+            top_k, mode, filters, rerank, budget_tokens, temperature, max_tokens, multi_step
         )
         return self._run(ops.query(question, collection, options))
 
@@ -241,9 +244,10 @@ class Client:
         budget_tokens: int | None = None,
         temperature: float | None = None,
         max_tokens: int | None = None,
+        multi_step: bool | None = None,
     ) -> QueryStream:
         options = _query_options(
-            top_k, mode, filters, rerank, budget_tokens, temperature, max_tokens
+            top_k, mode, filters, rerank, budget_tokens, temperature, max_tokens, multi_step
         )
         return QueryStream(self, ops.query_body(question, collection, options, stream=True))
 
@@ -256,6 +260,7 @@ def _query_options(
     budget_tokens: int | None,
     temperature: float | None,
     max_tokens: int | None,
+    multi_step: bool | None,
 ) -> dict[str, Any]:
     return {
         "top_k": top_k,
@@ -265,6 +270,7 @@ def _query_options(
         "budget_tokens": budget_tokens,
         "temperature": temperature,
         "max_tokens": max_tokens,
+        "multi_step": multi_step,
     }
 
 

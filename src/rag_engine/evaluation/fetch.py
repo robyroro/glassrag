@@ -324,6 +324,57 @@ def _convert_qasper(spec: DatasetSpec, archive: Path, target: Path) -> None:
                 out.write(f"{query['_id']}\t{query['metadata']['paper']}\t1\n")
 
 
+def hotpot_paragraph_id(title: str, text: str) -> str:
+    """Corpus ID of a HotpotQA paragraph: a few titles occur with two different texts."""
+    digest = hashlib.sha256(f"{title}\n{text}".encode()).hexdigest()
+    return f"hp-{digest[:16]}"
+
+
+def _convert_hotpotqa(spec: DatasetSpec, path: Path, target: Path) -> None:
+    """Pool every question's context paragraphs into one corpus; supporting ones are judged."""
+    try:
+        records = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise FetchError(f"{path.name} is not valid JSON") from exc
+    if not isinstance(records, list):
+        raise FetchError(f"{path.name}: expected a list of questions")
+    corpus: dict[str, dict[str, Any]] = {}
+    queries: list[dict[str, Any]] = []
+    qrels: list[tuple[str, str]] = []
+    for number, record in enumerate(records, start=1):
+        try:
+            qid = str(record["_id"])
+            paragraphs: dict[str, str] = {}
+            for title, sentences in record["context"]:
+                text = "".join(str(s) for s in sentences).strip()
+                doc_id = hotpot_paragraph_id(str(title), text)
+                corpus.setdefault(doc_id, {"_id": doc_id, "title": str(title), "text": text})
+                paragraphs.setdefault(str(title), doc_id)
+            supporting = sorted({str(title) for title, _ in record["supporting_facts"]})
+            missing = [title for title in supporting if title not in paragraphs]
+            if missing or not supporting:
+                raise FetchError(f"question {number}: supporting paragraph not in its context")
+            queries.append(
+                {
+                    "_id": qid,
+                    "text": _one_line(record["question"]),
+                    "answers": [_one_line(record["answer"])],
+                    "metadata": {"type": str(record["type"]), "level": str(record["level"])},
+                }
+            )
+            qrels.extend((qid, paragraphs[title]) for title in supporting)
+        except (KeyError, TypeError, ValueError) as exc:
+            raise FetchError(f"question {number}: invalid record") from exc
+    target.mkdir(parents=True, exist_ok=True)
+    _write_jsonl(target / "corpus.jsonl", iter(corpus.values()))
+    _write_jsonl(target / "queries.jsonl", iter(queries))
+    (target / "qrels").mkdir(exist_ok=True)
+    with (target / "qrels" / f"{spec.split}.tsv").open("w", encoding="utf-8", newline="\n") as out:
+        out.write("query-id\tcorpus-id\tscore\n")
+        for qid, doc_id in qrels:
+            out.write(f"{qid}\t{doc_id}\t1\n")
+
+
 def convert(spec: DatasetSpec, downloads: Mapping[str, Path], target: Path) -> None:
     """Write ``spec``'s dataset in the BEIR layout into ``target`` (an empty directory)."""
     target.mkdir(parents=True, exist_ok=True)
@@ -331,6 +382,8 @@ def convert(spec: DatasetSpec, downloads: Mapping[str, Path], target: Path) -> N
         _convert_beir(spec, downloads["beir_zip"], target)
     elif "qasper_tgz" in downloads:
         _convert_qasper(spec, downloads["qasper_tgz"], target)
+    elif "hotpotqa_json" in downloads:
+        _convert_hotpotqa(spec, downloads["hotpotqa_json"], target)
     else:
         _convert_miracl(spec, downloads, target)
 
