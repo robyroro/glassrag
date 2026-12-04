@@ -90,11 +90,29 @@ class EvalDataset:
             queries.append(query)
         return replace(self, queries=tuple(queries)), cut
 
-    def sample(self, max_queries: int, seed: int) -> EvalDataset:
+    def sample(self, max_queries: int, seed: int, unanswerable: int | None = None) -> EvalDataset:
+        """A reproducible sample of ``max_queries`` queries.
+
+        Without unanswerable queries every query is equally likely. With some, the sample is
+        stratified: ``unanswerable`` of them (default: their share of the dataset, rounded) and
+        the rest answerable, each drawn at random.
+        """
         if max_queries <= 0 or max_queries >= len(self.queries):
             return self
         rng = random.Random(seed)  # noqa: S311 - reproducible sampling, not security
-        chosen = sorted(rng.sample(range(len(self.queries)), max_queries))
+        no_answer = [i for i, q in enumerate(self.queries) if not q.answerable]
+        if not no_answer:
+            chosen = sorted(rng.sample(range(len(self.queries)), max_queries))
+        else:
+            answer = [i for i, q in enumerate(self.queries) if q.answerable]
+            wanted = (
+                round(max_queries * len(no_answer) / len(self.queries))
+                if unanswerable is None
+                else unanswerable
+            )
+            take_no = min(wanted, len(no_answer), max_queries)
+            take_yes = min(max_queries - take_no, len(answer))
+            chosen = sorted(rng.sample(answer, take_yes) + rng.sample(no_answer, take_no))
         return EvalDataset(
             name=self.name,
             path=self.path,

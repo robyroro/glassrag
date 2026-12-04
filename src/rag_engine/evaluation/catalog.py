@@ -15,7 +15,7 @@ legal advice. Check the source before using or publishing results.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -73,6 +73,8 @@ class DatasetSpec:
     homepage: str
     files: tuple[SourceFile, ...]
     ignore_identical_ids: bool = False
+    # Keep questions every annotator marked unanswerable (answerable: false), for answer metrics.
+    unanswerable_queries: bool = False
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -88,6 +90,7 @@ class DatasetSpec:
             "citation": self.citation,
             "homepage": self.homepage,
             "ignore_identical_ids": self.ignore_identical_ids,
+            **({"unanswerable_queries": True} if self.unanswerable_queries else {}),
             "files": [
                 {"url": f.url, "sha256": f.sha256, "size": f.size, "role": f.role}
                 | ({"member": f.member} if f.member else {})
@@ -190,6 +193,16 @@ _QASPER = DatasetSpec(
     ),
 )
 
+_QASPER_QA = replace(
+    _QASPER,
+    name="qasper-qa",
+    title="Qasper (answers, with unanswerable questions)",
+    task="questions about NLP papers, answered from the paper or declined when it has no answer",
+    queries=1389,
+    fingerprint="96ac7cc9ee0664140303fe6db1e9adfaaf80bbe62fc028278795dafdcdded0a1",
+    unanswerable_queries=True,
+)
+
 CATALOG: dict[str, DatasetSpec] = {
     spec.name: spec
     for spec in (
@@ -276,6 +289,7 @@ CATALOG: dict[str, DatasetSpec] = {
             fingerprint="8e9441e70d9bcfc8dfffaa071a9b1a0b94089cb98b246f407d09dbda12149639",
         ),
         _QASPER,
+        _QASPER_QA,
     )
 }
 

@@ -13,11 +13,11 @@ Datasets use the BEIR layout: `corpus.jsonl`, `queries.jsonl` and `qrels/<split>
 ## Public datasets (not included)
 
 Public datasets are not redistributed. The catalog (`src/rag_engine/evaluation/catalog.py`) lists
-the six datasets of the retrieval suite and Qasper (the chunking suite); they are installed here
-with:
+the six datasets of the retrieval suite, Qasper (the chunking suite) and `qasper-qa` (answer
+quality); they are installed here with:
 
 ```bash
-rag-engine benchmark datasets fetch              # all seven, or name some: scifact qasper
+rag-engine benchmark datasets fetch              # all eight, or name some: scifact qasper
 rag-engine benchmark datasets verify
 ```
 
@@ -34,6 +34,7 @@ Everything here except the smoke set is git-ignored.
 | `miracl-sw` | Hugging Face `miracl/miracl` and `miracl/miracl-corpus` (pinned commits), dev split | Apache-2.0 (topics, judgments); Wikipedia passages CC BY-SA 3.0 | Zhang et al., TACL 2023 |
 | `miracl-yo` | as above | as above | as above |
 | `qasper` | AllenAI S3 `qasper-test-and-evaluator-v0.3.tgz`, test split | CC BY 4.0 | Dasigi et al., NAACL 2021 |
+| `qasper-qa` | the same archive; adds the 79 questions every annotator marked unanswerable (`answerable: false`, paper in `metadata.document`) | as above | as above |
 
 BEIR archives: Thakur et al., NeurIPS Datasets and Benchmarks 2021. The SciFact archive is the
 same file (SHA-256 `536e14446a0ba56ed1398ab1055f39fe852686ecad24a6306c80c490fa8e0165`) that the

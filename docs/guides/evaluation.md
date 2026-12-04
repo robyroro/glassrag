@@ -16,6 +16,7 @@ split = "test"
 k_values = [1, 3, 5, 10]
 seed = 13                           # used when max_queries samples a subset
 max_queries = 0                     # 0 = all queries
+# unanswerable_queries = 79         # how many of the sample are unanswerable (default: their share)
 
 [base.embedding]
 model = "BAAI/bge-small-en-v1.5"
@@ -151,6 +152,19 @@ how compressed contexts are scored. Variants differ in `context` settings (cap, 
 the same index; it cannot be combined with `evidence_budgets`.
 `benchmarks/configurations/context/qasper-context.toml` compares the cap and extractive
 compression this way.
+
+Answer quality: with `[generation] variants`, each answer is scored against the references
+(token F1, exact match, containment; an abstention on an answerable question scores 0), and the
+summary adds the false abstention rate (answerable questions), the correct abstention rate
+(questions marked `answerable: false`), citation validity and, with `grounding.entailment =
+"onnx"`, the entailed citation rate. When a dataset has unanswerable questions, `max_queries`
+samples them separately: `unanswerable_queries` of them and the rest answerable. A query without
+judged documents can name its document in `metadata.document`, which the document scope then
+restricts it to. Reports keep these scores per question, so `rag-engine benchmark compare
+--metric token_f1` (or `false_abstention`, `correct_abstention`, `exact_match`,
+`contains_answer`) compares two models with a paired test.
+`benchmarks/configurations/answers/qasper-answers.toml` compares two local models on `qasper-qa`
+this way.
 
 Query routing (`retrieval.mode = "auto"`) needs no new run: it picks one of the modes a suite
 already ran on the same index, so its per-query score is that mode's score.

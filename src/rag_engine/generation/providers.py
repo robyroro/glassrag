@@ -30,6 +30,10 @@ class OllamaProvider(HTTPProvider):
     provider = "ollama"
     DEFAULT_URL = "http://127.0.0.1:11434"
 
+    def __init__(self, *, think: bool | None = None, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self._think = think
+
     def _payload(
         self, messages: Sequence[ChatMessage], options: GenerationOptions, stream: bool
     ) -> dict[str, Any]:
@@ -43,6 +47,8 @@ class OllamaProvider(HTTPProvider):
             payload["options"]["stop"] = list(options.stop)
         if options.response_format == "json":
             payload["format"] = "json"
+        if self._think is not None:
+            payload["think"] = self._think
         return payload
 
     @staticmethod

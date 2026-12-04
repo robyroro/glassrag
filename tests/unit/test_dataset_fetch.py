@@ -8,6 +8,7 @@ import re
 import zipfile
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -102,8 +103,10 @@ def test_catalog_entries_are_well_formed() -> None:
         "miracl-sw",
         "miracl-yo",
         "qasper",
+        "qasper-qa",
     }
     filenames = set()
+    sources = set()
     for name, spec in CATALOG.items():
         assert spec.name == name
         assert re.fullmatch(r"[0-9a-f]{64}", spec.fingerprint), name
@@ -113,7 +116,12 @@ def test_catalog_entries_are_well_formed() -> None:
             assert re.fullmatch(r"[0-9a-f]{64}", source.sha256)
             assert source.size > 0
             filenames.add(source.filename)
-    assert len(filenames) == sum(len(s.files) for s in CATALOG.values())
+            sources.add((source.url, source.sha256))
+    # One local file per distinct download; qasper and qasper-qa convert the same archive.
+    assert len(filenames) == len(sources)
+    assert CATALOG["qasper-qa"].files == CATALOG["qasper"].files
+    assert CATALOG["qasper-qa"].as_dict()["unanswerable_queries"] is True
+    assert "unanswerable_queries" not in CATALOG["qasper"].as_dict()
     assert CATALOG["arguana"].ignore_identical_ids
     assert {s.split for s in CATALOG.values()} == {"test", "dev"}
     assert CATALOG["miracl-sw"].as_dict()["files"][0]["role"] == "miracl_corpus"
@@ -330,3 +338,61 @@ def test_qasper_conversion(tmp_path: Path) -> None:
     assert query.answers == ("data", "yes")
     assert dataset.qrels == {"q1": {"p1": 1}}
     assert not (tmp_path / "escape.json").exists()
+
+
+def test_qasper_qa_keeps_unanswerable_questions(tmp_path: Path) -> None:
+    import tarfile
+
+    def answered(evidence: list[str]) -> dict[str, Any]:
+        return {"answer": {"unanswerable": False, "extractive_spans": ["x"],
+                           "evidence": evidence}}  # fmt: skip
+
+    unanswerable = {"answer": {"unanswerable": True, "evidence": []}}
+    paper = {
+        "title": "P",
+        "abstract": "Text.",
+        "full_text": [{"section_name": "Intro", "paragraphs": ["Text."]}],
+        "qas": [
+            {"question_id": "q1", "question": "Answered?", "answers": [answered(["Text."])]},
+            {"question_id": "q2", "question": "Nobody knows?",
+             "answers": [unanswerable, unanswerable]},
+            {"question_id": "q3", "question": "Mixed?",
+             "answers": [unanswerable, answered(["FLOAT SELECTED: Table 1"])]},
+            {"question_id": "q4", "question": "No annotation?", "answers": []},
+        ],
+    }  # fmt: skip
+    payload = json.dumps({"p1": paper}).encode()
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+        info = tarfile.TarInfo("qasper-test-v0.3.json")
+        info.size = len(payload)
+        tar.addfile(info, io.BytesIO(payload))
+    archive = buffer.getvalue()
+    url = "https://example.org/qasper.tgz"
+    source = SourceFile(url, hashlib.sha256(archive).hexdigest(), len(archive), "qasper_tgz",
+                        member="qasper-test-v0.3.json")  # fmt: skip
+    for name, keep in (("qasper", False), ("qasper-qa", True)):
+        probe = replace(
+            _spec(name, (source,), fp="0" * 64),
+            documents=1,
+            queries=2 if keep else 1,
+            unanswerable_queries=keep,
+        )
+        with pytest.raises(FetchError, match=r"converted fingerprint ([0-9a-f]{64})") as info_:
+            fetch_dataset(probe, tmp_path / f"{name}-a", client=Server({url: archive}).client())
+        digest = re.search(r"fingerprint ([0-9a-f]{64})", str(info_.value))
+        assert digest is not None
+        target = fetch_dataset(
+            replace(probe, fingerprint=digest.group(1)),
+            tmp_path / name,
+            client=Server({url: archive}).client(),
+        )
+        dataset = load_beir(target)
+        assert dataset.qrels == {"q1": {"p1": 1}}
+        if not keep:
+            assert [q.id for q in dataset.queries] == ["q1"]
+            assert "document" not in dataset.queries[0].metadata
+            continue
+        assert [(q.id, q.answerable) for q in dataset.queries] == [("q1", True), ("q2", False)]
+        assert all(q.metadata["document"] == "p1" for q in dataset.queries)
+        assert dataset.queries[1].answers == ()

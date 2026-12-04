@@ -63,9 +63,27 @@ def load_report(path: str | Path) -> Report:
         if not line.strip():
             continue
         row = json.loads(line)
-        if "metrics" in row:
-            per_query.setdefault(row["variant"], {})[str(row["query_id"])] = row["metrics"]
+        scores = {**(row.get("metrics") or {}), **answer_scores(row.get("answer"))}
+        if scores:
+            per_query.setdefault(row["variant"], {})[str(row["query_id"])] = scores
     return Report(path=root, manifest=manifest, results=results, per_query=per_query)
+
+
+ANSWER_SCORES = ("exact_match", "token_f1", "contains_answer")
+
+
+def answer_scores(record: dict[str, Any] | None) -> dict[str, float]:
+    """Per-question answer scores for paired comparisons: the accuracy metrics where scored, and
+    ``correct_abstention`` (unanswerable) or ``false_abstention`` (answerable) as 0 or 1."""
+    if not record:
+        return {}
+    scores = {name: float(record[name]) for name in ANSWER_SCORES if name in record}
+    abstained = 1.0 if record.get("status") == "abstained" else 0.0
+    if record.get("answerable", True):
+        scores["false_abstention"] = abstained
+    else:
+        scores["correct_abstention"] = abstained
+    return scores
 
 
 def compare_scores(

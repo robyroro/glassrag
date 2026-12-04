@@ -261,6 +261,20 @@ def _qasper_query(qa: dict[str, Any], paper_id: str) -> dict[str, Any] | None:
     }
 
 
+def _qasper_unanswerable(qa: dict[str, Any], paper_id: str) -> dict[str, Any] | None:
+    """A query record for a question every annotator marked unanswerable; ``None`` otherwise."""
+    entries = [entry.get("answer") or {} for entry in qa.get("answers") or []]
+    if not entries or not all(answer.get("unanswerable") for answer in entries):
+        return None
+    return {
+        "_id": str(qa["question_id"]),
+        "text": _one_line(qa["question"]),
+        "answers": [],
+        "answerable": False,
+        "metadata": {"paper": paper_id, "document": paper_id},
+    }
+
+
 def _convert_qasper(spec: DatasetSpec, archive: Path, target: Path) -> None:
     member = spec.files[0].member
     if member is None:
@@ -278,12 +292,16 @@ def _convert_qasper(spec: DatasetSpec, archive: Path, target: Path) -> None:
         with handle:
             papers: dict[str, Any] = json.load(handle)
 
-    queries = [
-        query
-        for paper_id, paper in papers.items()
-        for qa in paper.get("qas") or []
-        if (query := _qasper_query(qa, paper_id)) is not None
-    ]
+    queries: list[dict[str, Any]] = []
+    for paper_id, paper in papers.items():
+        for qa in paper.get("qas") or []:
+            query = _qasper_query(qa, paper_id)
+            if query is None and spec.unanswerable_queries:
+                query = _qasper_unanswerable(qa, paper_id)
+            if query is not None:
+                if spec.unanswerable_queries:
+                    query["metadata"]["document"] = paper_id
+                queries.append(query)
     target.mkdir(parents=True, exist_ok=True)
     _write_jsonl(
         target / "corpus.jsonl",
@@ -302,7 +320,8 @@ def _convert_qasper(spec: DatasetSpec, archive: Path, target: Path) -> None:
     with (target / "qrels" / f"{spec.split}.tsv").open("w", encoding="utf-8", newline="\n") as out:
         out.write("query-id\tcorpus-id\tscore\n")
         for query in queries:
-            out.write(f"{query['_id']}\t{query['metadata']['paper']}\t1\n")
+            if query.get("answerable", True):
+                out.write(f"{query['_id']}\t{query['metadata']['paper']}\t1\n")
 
 
 def convert(spec: DatasetSpec, downloads: Mapping[str, Path], target: Path) -> None:

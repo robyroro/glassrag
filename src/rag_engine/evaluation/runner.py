@@ -91,6 +91,7 @@ class BenchmarkConfig:
     k_values: tuple[int, ...] = (1, 3, 5, 10)
     seed: int = 13
     max_queries: int = 0
+    unanswerable_queries: int | None = None
     base: dict[str, Any] = field(default_factory=dict)
     variants: tuple[Variant, ...] = ()
     generation_variants: tuple[str, ...] = ()
@@ -191,6 +192,9 @@ def load_benchmark_config(path: str | Path) -> BenchmarkConfig:
         k_values=tuple(sorted({int(k) for k in raw.get("k_values", (1, 3, 5, 10))})),
         seed=int(raw.get("seed", 13)),
         max_queries=int(raw.get("max_queries", 0)),
+        unanswerable_queries=(
+            int(raw["unanswerable_queries"]) if "unanswerable_queries" in raw else None
+        ),
         base=dict(raw.get("base", {})),
         variants=variants,
         generation_variants=tuple(generation.get("variants", ())),
@@ -356,7 +360,7 @@ class BenchmarkRunner:
     def run(self) -> Path:
         started_at = datetime.now(UTC)
         dataset = load_beir(self.config.dataset, self.config.split).sample(
-            self.config.max_queries, self.config.seed
+            self.config.max_queries, self.config.seed, self.config.unanswerable_queries
         )
         if not dataset.queries:
             raise InvalidInputError("the dataset has no evaluable queries")
@@ -443,6 +447,9 @@ class BenchmarkRunner:
                 "documents": len(dataset.corpus),
                 "queries_evaluated": len(dataset.queries),
                 "max_queries": self.config.max_queries,
+                "unanswerable_queries_evaluated": sum(
+                    1 for q in dataset.queries if not q.answerable
+                ),
                 "seed": self.config.seed,
                 "ignore_identical_ids": self.config.ignore_identical_ids,
                 "truncated_queries": truncated,
@@ -596,9 +603,13 @@ class BenchmarkRunner:
             qrels = dataset.qrels.get(query.id, {})
             filters: dict[str, Any] | None = None
             if scope == "document":
-                if not qrels:
-                    continue  # no judged document to restrict to
-                filters = {DOC_KEY: sorted(qrels)}
+                # The judged documents, else the one the query names (unanswerable questions).
+                restrict = sorted(qrels) or (
+                    [str(query.metadata["document"])] if query.metadata.get("document") else []
+                )
+                if not restrict:
+                    continue  # no document to restrict to
+                filters = {DOC_KEY: restrict}
             if generate:
                 answer = engine.query(
                     query.text,

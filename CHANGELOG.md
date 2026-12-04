@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Answer-quality benchmark: the `qasper-qa` dataset (Qasper test questions including the 79 that
+  every annotator marked unanswerable, from the same pinned archive) and
+  `benchmarks/configurations/answers/qasper-answers.toml`, which compares two local models on
+  answer token F1, abstention and entailed citations.
+- `unanswerable_queries` in benchmark configurations: `max_queries` samples answerable and
+  unanswerable questions separately. Datasets without unanswerable questions sample as before.
+- Queries may name their document in `metadata.document`; the document scope restricts queries
+  without judged documents to it.
+- Per-question answer scores (`token_f1`, `exact_match`, `contains_answer`, `false_abstention`,
+  `correct_abstention`) in `rag-engine benchmark compare`, for paired tests between models.
+- `generation.think` (Ollama): turn a thinking model's reasoning on or off.
+
 ## [0.3.0] - 2026-12-04
 
 ### Added
