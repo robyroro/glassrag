@@ -176,6 +176,10 @@ From Python, `rag_engine.client` wraps the API with `Client` and `AsyncClient`: 
 uploads, retrieval, streamed answers and live evaluation, with the same result types as the
 in-process engine. See [docs/guides/python-sdk.md](docs/guides/python-sdk.md).
 
+From JavaScript and TypeScript, `sdk/typescript` (`rag-engine-client`) covers the same API with
+`fetch` and no dependencies, in browsers, Node, Deno and Bun. See
+[docs/guides/typescript-sdk.md](docs/guides/typescript-sdk.md).
+
 The server refuses to listen on a non-loopback address unless API keys are configured or that is
 explicitly overridden.
 
