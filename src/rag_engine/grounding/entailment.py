@@ -103,7 +103,10 @@ class OnnxEntailment:
             from huggingface_hub import hf_hub_download
             from tokenizers import Tokenizer
         except ImportError as exc:  # pragma: no cover - fastembed brings all three
-            raise ConfigurationError(f"entailment checking needs {exc.name}") from exc
+            raise ConfigurationError(
+                f"entailment checking needs {exc.name}: install the fastembed extra"
+                " (pip install 'rag-engine[fastembed]')"
+            ) from exc
 
         def fetch(name: str) -> str:
             return hf_hub_download(

@@ -1,0 +1,110 @@
+{
+  "benchmark": "entailment-scifact",
+  "started_at": "2026-12-04T03:03:01.899704+00:00",
+  "finished_at": "2026-12-04T03:59:31.500115+00:00",
+  "hardware": {
+    "platform": "Windows-11-10.0.26320-SP0",
+    "machine": "AMD64",
+    "processor": "AMD64 Family 23 Model 113 Stepping 0, AuthenticAMD",
+    "logical_cpus": 12,
+    "python": "3.14.3",
+    "memory_total_gb": 31.9
+  },
+  "software": {
+    "rag-engine": "0.2.0",
+    "numpy": "2.5.5",
+    "pydantic": "2.14.4",
+    "fastembed": "0.9.1",
+    "onnxruntime": "1.32.0",
+    "qdrant-client": "1.20.0",
+    "pypdf": "7.2.0"
+  },
+  "git": {
+    "commit": "68790fe8661d94753ee2c76815a3a7f1c2c5860e",
+    "dirty": false
+  },
+  "data": {
+    "url": "https://scifact.s3-us-west-2.amazonaws.com/release/latest/data.tar.gz",
+    "sha256": "11c621288d41ac144d29b13b0f8503b3820b7d6e8b1f6ff24dff335c196d76be",
+    "license": "CC BY-NC 2.0",
+    "limit": 0
+  },
+  "pairs": {
+    "train": 919,
+    "dev": 339
+  },
+  "labels": {
+    "train": {
+      "SUPPORT": 370,
+      "CONTRADICT": 194,
+      "NEI": 355
+    },
+    "dev": {
+      "SUPPORT": 138,
+      "CONTRADICT": 71,
+      "NEI": 130
+    }
+  },
+  "models": {
+    "xsmall-passage": {
+      "model": "cross-encoder/nli-deberta-v3-xsmall",
+      "revision": "a150876415327c80daeff35ca6f68f5ed8cf5c24",
+      "premise_mode": "passage",
+      "premise_text": "abstract",
+      "onnx_file": "onnx/model.onnx",
+      "window_sentences": 2,
+      "max_length": 512,
+      "resolved_revision": "a150876415327c80daeff35ca6f68f5ed8cf5c24"
+    },
+    "xsmall-sentences": {
+      "model": "cross-encoder/nli-deberta-v3-xsmall",
+      "revision": "a150876415327c80daeff35ca6f68f5ed8cf5c24",
+      "premise_mode": "sentences",
+      "premise_text": "abstract",
+      "onnx_file": "onnx/model.onnx",
+      "window_sentences": 2,
+      "max_length": 512,
+      "resolved_revision": "a150876415327c80daeff35ca6f68f5ed8cf5c24"
+    },
+    "minilm-sentences": {
+      "model": "cross-encoder/nli-MiniLM2-L6-H768",
+      "revision": "b95119ce93d3e065de6214e38cd4a97b0f2f2c6d",
+      "premise_mode": "sentences",
+      "premise_text": "abstract",
+      "onnx_file": "onnx/model.onnx",
+      "window_sentences": 2,
+      "max_length": 512,
+      "resolved_revision": "b95119ce93d3e065de6214e38cd4a97b0f2f2c6d"
+    },
+    "small-sentences": {
+      "model": "cross-encoder/nli-deberta-v3-small",
+      "revision": "fa2804872c3b4bd748f38c0185cc85775361e735",
+      "premise_mode": "sentences",
+      "premise_text": "abstract",
+      "onnx_file": "onnx/model.onnx",
+      "window_sentences": 2,
+      "max_length": 512,
+      "resolved_revision": "fa2804872c3b4bd748f38c0185cc85775361e735"
+    },
+    "base-sentences": {
+      "model": "cross-encoder/nli-deberta-v3-base",
+      "revision": "6c749ce3425cd33b46d187e45b92bbf96ee12ec7",
+      "premise_mode": "sentences",
+      "premise_text": "abstract",
+      "onnx_file": "onnx/model.onnx",
+      "window_sentences": 2,
+      "max_length": 512,
+      "resolved_revision": "6c749ce3425cd33b46d187e45b92bbf96ee12ec7"
+    },
+    "xsmall-rationale": {
+      "model": "cross-encoder/nli-deberta-v3-xsmall",
+      "revision": "a150876415327c80daeff35ca6f68f5ed8cf5c24",
+      "premise_mode": "passage",
+      "premise_text": "rationale",
+      "onnx_file": "onnx/model.onnx",
+      "window_sentences": 2,
+      "max_length": 512,
+      "resolved_revision": "a150876415327c80daeff35ca6f68f5ed8cf5c24"
+    }
+  }
+}

@@ -42,7 +42,7 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 | `schema_name` | `rag_engine` | PostgreSQL schema for the tables, created if missing |
 | `connect_timeout_s` | 10 | Connection timeout |
 | **chunking** | | |
-| `strategy` | `recursive` | `fixed`, `recursive`, `sentence`, `paragraph`, `structure` |
+| `strategy` | `recursive` | `fixed`, `recursive`, `sentence`, `paragraph`, `structure`; on long sectioned documents `structure` found the most evidence (see the experiment log, 2026-12-04) |
 | `max_tokens`, `overlap_tokens`, `min_tokens` | 256, 32, 16 | Sizes in counter tokens; small trailing fragments merge into the previous chunk |
 | `token_counter` | `regex` | `regex` (words + punctuation) or `hf:<tokenizer>` (Hugging Face `tokenizers`) |
 | `contextual_headers` | `true` | Prefix title and heading path to the embedded/indexed text |
@@ -57,13 +57,13 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 | `sparse.stopwords` | `none` | `none` or `english` |
 | `sparse.split_identifiers` | `true` | Index parts of identifiers such as `ERR_CONN_RESET` |
 | **reranking** | | |
-| `provider` | `none` | `none`, `fastembed` or `sentence_transformers` |
+| `provider` | `none` | `none`, `fastembed` or `sentence_transformers`. Measured: no consistent gain over hybrid on the short BEIR documents, +0.044 evidence recall within long papers (Qasper), about 0.7 s per query on CPU |
 | `model` | `Xenova/ms-marco-MiniLM-L-6-v2` | Any `fastembed` `TextCrossEncoder` model (e.g. `BAAI/bge-reranker-base`), or a sentence-transformers `CrossEncoder` repository |
 | `device`, `trust_remote_code` | auto, `false` | `sentence_transformers` only, as for embeddings |
 | `depth` | 20 | Candidates reranked (at least `top_k`) |
 | **context** | | |
 | `budget_tokens` | 1500 | Maximum context tokens passed to the model |
-| `max_chunks_per_document` | 3 | Source diversity cap (`null` disables it) |
+| `max_chunks_per_document` | 3 | Source diversity cap, applied only when the hits come from more than one document (`null` disables it) |
 | `min_score` | — | Drop hits below this final score (score semantics depend on mode) |
 | `dedup_jaccard` | 0.85 | Token-set similarity at which a hit counts as a duplicate |
 | `ordering` | `rank` | `rank` or `document` (group by document, reading order) |
@@ -73,7 +73,7 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 | `entailment` | `none` | `onnx`: check each citation with a local natural language inference model |
 | `model`, `onnx_file`, `revision` | `cross-encoder/nli-deberta-v3-xsmall`, `onnx/model.onnx`, latest | Hugging Face repository of an NLI cross-encoder with an ONNX export and `config.json` labels |
 | `premise`, `window_sentences` | `sentences`, 2 | Score windows of consecutive sentences of the cited text and keep the best (`sentences`), or the whole text as one premise (`passage`) |
-| `threshold` | 0.5 | Entailment probability at which a citation counts as entailed |
+| `threshold` | 0.09 | Entailment probability at which a citation counts as entailed (chosen on SciFact for the default model; recalibrate for another model) |
 | `enforce` | `false` | Mark an answer `unsupported` when none of its citations is entailed |
 | `max_length`, `batch_size`, `threads`, `cache_dir` | 512, 16, auto, `<data_dir>/models` | Inference options |
 | **generation** | | |
@@ -191,10 +191,11 @@ the candidates, and hits are kept while it stays at least `ratio` times the best
 `min_k` hits are always returned. The trace records an `adaptive_depth` stage with the signal
 used and the number of hits kept.
 
-Both are off by default. Whether they help depends on the collection: the measurements on the
-benchmark datasets are in the [experiment log](../research/experiment-log.md), and the benchmark
-runner can measure them on your own data (`evidence_returned` in
-[Evaluation](evaluation.md)).
+Both are off by default. On the benchmark datasets `auto` matched hybrid except on ArguAna, whose
+long queries it sends to dense retrieval (+0.051 nDCG@10), and adaptive depth found no more
+evidence per token than a fixed `top_k` of similar size. Details are in the
+[experiment log](../research/experiment-log.md) (2026-12-04); the benchmark runner can measure
+both on your own data (`evidence_returned` in [Evaluation](evaluation.md)).
 
 ## Context compression
 
@@ -208,9 +209,22 @@ sentences are added while they fit. Each chunk that kept a sentence becomes one 
 its kept sentences verbatim, in reading order, with ` … ` between pieces that are not adjacent.
 
 Citations still point to the chunk, and each context item lists the character ranges of the
-chunk it contains (`spans`). Measurements are in the
-[experiment log](../research/experiment-log.md); the benchmark runner measures it on your data
-with `context_budgets` (see [Evaluation](evaluation.md)).
+chunk it contains (`spans`).
+
+Measured on Qasper (questions over one paper, budgets of 512 to 2,048 tokens), no compression
+setting put more evidence into the context than whole chunks: the lexical scorer with the default
+rank weight lost 0.07 evidence recall at 512 tokens and 0.04 at 1,024, the dense scorer lost
+0.01-0.04, and a rank weight of 0.6 was indistinguishable from whole chunks. Compression stays
+off by default; it may still suit documents where the relevant sentences are scattered rather
+than in whole paragraphs. Details are in the [experiment log](../research/experiment-log.md)
+(2026-12-04); the benchmark runner measures it on your data with `context_budgets` (see
+[Evaluation](evaluation.md)).
+
+The per-document cap keeps one document from filling the context when several are retrieved. It
+does not apply when every hit comes from the same document (a metadata filter on one document,
+or a one-document collection): there it would only cut the context short. On Qasper, a cap of 3
+within one paper held 0.59 of the evidence at 1,024 and 2,048 tokens, against 0.72 and 0.89
+without it.
 
 ## Citation checking
 
@@ -231,9 +245,23 @@ selected citation and flags citations that are not entailed or look contradicted
 NLI models are trained mostly on one-sentence premises, so by default the cited text is split
 into windows of `window_sentences` sentences and the best window counts. With `enforce = true`
 an answer none of whose citations is entailed gets the status `unsupported`; otherwise the scores
-are reported and the status is unchanged. How well the checks separate supported from unsupported
-citations, and the threshold, are measured in the
-[experiment log](../research/experiment-log.md) (`scripts/entailment_benchmark.py`).
+are reported and the status is unchanged. ONNX Runtime, `tokenizers` and `huggingface_hub` come
+with the `fastembed` extra (included in `all`).
+
+Measured on SciFact (scientific claims and the abstracts cited for them, judged as supporting,
+contradicting or giving no evidence; 339 held-out pairs), the default model with sentence windows
+separates supported citations from the others better than lexical support (AUROC 0.839 against
+0.753). At the default threshold it accepts 69% of supported citations and flags 78% of
+contradicted and 86% of no-evidence ones, for about 0.35 s per citation of a scientific
+abstract on a 12-thread CPU. The threshold is low because NLI models trained on short, everyday premises
+give small entailment probabilities to technical text; it was chosen on SciFact's training
+claims and is specific to the model, so measure it again if you change `model` or `premise`
+(`scripts/entailment_benchmark.py`). Whole-passage premises were no better than lexical support,
+and larger models (DeBERTa-v3 small and base) were not distinguishable from the default at 1.5 to
+3 times the cost. Details are in the [experiment log](../research/experiment-log.md)
+(2026-12-04). The check stays off by default because it downloads a model and adds latency to
+every answer; `enforce` stays off because about three in ten supported citations fall below the
+threshold.
 
 ## Changing models
 

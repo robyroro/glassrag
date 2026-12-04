@@ -8,12 +8,69 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Reproducible benchmark suite (`benchmarks/suites/retrieval-v1.toml`): BEIR SciFact, NFCorpus,
+  ArguAna and SCIDOCS, and MIRACL Swahili and Yoruba (full corpora, dev split), run with
+  `rag-engine benchmark suite run`. A preflight checks every dataset before indexing; the suite
+  report adds the primary metric per dataset and variant, a macro average, and each variant
+  against the baseline with a paired bootstrap interval and a paired randomization p-value
+  (Holm-adjusted).
+- Dataset catalog with pinned downloads (SHA-256, size) and converted-dataset fingerprints;
+  `rag-engine benchmark datasets list|fetch|verify` downloads, verifies and converts datasets
+  (MIRACL into the BEIR layout) and records their provenance in `dataset.json`.
+- `rag-engine benchmark compare` compares two reports, or two variants of one, query by query.
+- First suite report: `benchmarks/reports/20261203T183644Z_retrieval-v1` (results in the README).
+- Passage-level evidence metrics for long documents: `evidence_recall@B` and `evidence_hit@B`
+  within a token budget (`evidence_budgets`), located with the engine's own parser; `scopes`
+  evaluates each variant within the query's document and across the corpus without re-indexing.
+  Datasets may carry per-annotator `evidence` on queries and `"format"` on documents.
+- `retrieval.mode = "auto"`: each query goes to sparse, dense or hybrid retrieval by a rule on its
+  form (short identifier lookups to sparse, long queries to dense, the rest to hybrid); the trace
+  records a `routing` stage, and the CLI, API, SDK and web console accept the mode.
+- `retrieval.adaptive_depth`: return fewer than `top_k` hits when relevance (reranker score, dense
+  similarity or BM25 score, min-max normalized) drops below `ratio` of the best hit; traced as an
+  `adaptive_depth` stage. Off by default.
+- `scripts/routing_analysis.py` evaluates `auto` routing exactly on a suite report; the benchmark
+  key `evidence_returned` scores the hits a variant returns (count, tokens, evidence). Depth
+  report: `benchmarks/reports/20261204T004310Z_qasper-depth`.
+- `context.compression = "extractive"`: fill the budget with the query-relevant sentences of the
+  candidates instead of whole chunks, scored with BM25 over the candidate sentences
+  (`compression_scorer = "lexical"`) or the embedding model (`"dense"`) and mixed with the chunk's
+  retrieval rank (`compression_rank_weight`). Off by default. Context items carry `spans`, the
+  character ranges of the chunk they contain, also in the API's context event.
+- Benchmark key `context_budgets`: evidence recall and hit of the assembled context, and its
+  tokens and chunks, at each budget. Context report:
+  `benchmarks/reports/20261204T014009Z_qasper-context`.
+- Entailment citation checking (`grounding.entailment = "onnx"`): a local NLI cross-encoder
+  (default `cross-encoder/nli-deberta-v3-xsmall`, ONNX Runtime, no PyTorch; needs the `fastembed`
+  extra) scores each citation's `entailment`, `contradiction` and `entailed`, over windows of two
+  sentences by default; `grounding.enforce` marks answers with no entailed citation
+  `unsupported`. Evaluation runs report `entailed_citation_rate`; the web console shows a
+  citation's entailment. `scripts/entailment_benchmark.py` measures the checks on SciFact claims;
+  report: `benchmarks/reports/20261204T030301Z_entailment-scifact` (default threshold 0.09, chosen on the train
+  split).
+- Qasper in the dataset catalog (Markdown papers with evidence paragraphs) and the chunking suite
+  `benchmarks/suites/chunking-v1.toml`: nine chunkings x three retrieval modes x two scopes. First
+  report: `benchmarks/reports/20261203T214130Z_chunking-v1` (structure-aware chunks find the most evidence).
+- Benchmark configs can `extends` a parent config and set `ignore_identical_ids` (needed for
+  ArguAna). Manifests record the git commit and dirty state, and whether the dataset matches its
+  catalog entry.
 - PostgreSQL metadata store (`[metadata_store] provider = "postgres"`, extra `postgres`) for
   deployments where several processes or hosts share collections: the same tables, lexical index
   and evaluation storage as SQLite, the connection string read from an environment variable,
   schema migrations under an advisory lock, writers serialized across processes, and
   `rag-engine doctor` reporting the store in use. The store contract tests run against both
   stores (`RAG_ENGINE_TEST_POSTGRES_DSN`), and CI runs the whole suite on PostgreSQL.
+
+### Changed
+
+- `context.max_chunks_per_document` no longer applies when every hit comes from the same document:
+  on Qasper the cap of 3 cut the evidence in a 2,048-token context from 0.89 to 0.59.
+- Benchmark queries longer than the engine's query limit (4,000 characters) are truncated instead
+  of failing the run; the manifest and summary record how many were (6 of ArguAna's 1,406).
+- Benchmark `results.json` keeps aggregate metrics to six decimals (was four), so summary tables
+  printing three are not rounded twice (0.41753 was stored as 0.4175 and printed as 0.417).
+  Committed reports keep their values; the README and experiment log quote nDCG@10 computed from
+  their per-query output.
 
 ## [0.2.0] - 2026-12-03
 

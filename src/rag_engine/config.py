@@ -178,7 +178,11 @@ class RerankingSettings(_Section):
 
 class ContextSettings(_Section):
     budget_tokens: int = Field(default=1500, ge=64)
-    max_chunks_per_document: int | None = Field(default=3, ge=1)
+    max_chunks_per_document: int | None = Field(
+        default=3,
+        ge=1,
+        description="Source diversity cap; applies only when the hits come from several documents.",
+    )
     min_score: float | None = Field(
         default=None, description="Drop hits whose final retrieval score is below this value."
     )
@@ -204,7 +208,12 @@ class GroundingSettings(_Section):
     cache_dir: Path | None = None
     premise: Literal["sentences", "passage"] = "sentences"
     window_sentences: int = Field(default=2, ge=1, le=10)
-    threshold: float = Field(default=0.5, gt=0, lt=1)
+    threshold: float = Field(
+        default=0.09,
+        gt=0,
+        lt=1,
+        description="Chosen on SciFact train claims for the default model.",
+    )
     enforce: bool = Field(
         default=False,
         description="Mark an answer unsupported when none of its citations is entailed.",
