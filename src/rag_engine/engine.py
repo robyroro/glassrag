@@ -30,6 +30,7 @@ from rag_engine.config import Settings, load_settings
 from rag_engine.context.assembler import ContextAssembler
 from rag_engine.core import ids
 from rag_engine.core.errors import (
+    AccessDeniedError,
     CollectionNotFoundError,
     ConfigurationError,
     ConflictError,
@@ -61,6 +62,9 @@ from rag_engine.core.models import (
     RetrievalRequest,
     RetrievalResult,
     TokenUsage,
+    can_read,
+    can_write,
+    normalize_access_groups,
     utc_now,
     validate_collection_name,
     validate_metadata_keys,
@@ -108,7 +112,12 @@ ProgressCallback = Callable[[int, int, IngestionItemResult], None]
 
 @dataclass(frozen=True)
 class IngestionSource:
-    """One document to ingest. ``source_key`` identifies the document across versions."""
+    """One document to ingest. ``source_key`` identifies the document across versions.
+
+    ``access_groups`` sets the document's groups (empty: visible to every caller). ``None`` keeps
+    the groups of the version it replaces; a new document then gets the ingesting caller's groups,
+    or none for an unrestricted caller.
+    """
 
     data: bytes
     filename: str
@@ -117,6 +126,7 @@ class IngestionSource:
     source_uri: str | None = None
     mime_type: str | None = None
     metadata: Metadata = field(default_factory=dict)
+    access_groups: Sequence[str] | None = None
 
     @property
     def key(self) -> str:
@@ -143,9 +153,46 @@ MAX_BULK_DOCUMENTS = 500
 RESERVED_METADATA_KEYS = frozenset({"document_id"})
 
 
-def _payload(document_id: str, metadata: Metadata) -> dict[str, Any]:
-    """The vector payload of a document's chunks: what dense filtering reads."""
-    return {"document_id": document_id, "user": dict(metadata)}
+def _payload(
+    document_id: str, metadata: Metadata, access_groups: Sequence[str] = ()
+) -> dict[str, Any]:
+    """The vector payload of a document's chunks: what dense filtering reads. Public documents
+    carry no ``access`` key, so payloads written before access groups existed stay public."""
+    payload: dict[str, Any] = {"document_id": document_id, "user": dict(metadata)}
+    if access_groups:
+        payload["access"] = list(access_groups)
+    return payload
+
+
+def _document_groups(
+    requested: Sequence[str] | None, caller: frozenset[str] | None
+) -> tuple[str, ...] | None:
+    """Validate the groups a caller asks for; ``None`` means "not specified"."""
+    if requested is None:
+        return None
+    try:
+        groups = normalize_access_groups(requested)
+    except ValueError as exc:
+        raise InvalidInputError(str(exc)) from exc
+    if caller is not None and not can_write(groups, caller):
+        raise AccessDeniedError(
+            "access groups must be a non-empty subset of the groups of this API key"
+        )
+    return groups
+
+
+def _ingest_groups(
+    existing: Document | None, requested: tuple[str, ...] | None, caller: frozenset[str] | None
+) -> tuple[str, ...]:
+    """The groups an ingested version gets: the requested ones, else those of the version it
+    replaces, else the caller's (none for an unrestricted caller)."""
+    if existing is not None and not can_write(existing.access_groups, caller):
+        raise AccessDeniedError("this source key belongs to a document this API key may not change")
+    if requested is not None:
+        return requested
+    if existing is not None:
+        return existing.access_groups
+    return tuple(sorted(caller)) if caller is not None else ()
 
 
 def _bulk_ids(document_ids: Sequence[str]) -> list[str]:
@@ -412,14 +459,26 @@ class RAGEngine:
         source_uri: str | None = None,
         mime_type: str | None = None,
         metadata: Metadata | None = None,
+        access_groups: Sequence[str] | None = None,
+        caller_groups: frozenset[str] | None = None,
     ) -> IngestionItemResult:
+        """Ingest one document. ``access_groups`` are the document's groups (see
+        :class:`IngestionSource`); ``caller_groups`` restrict the caller (``None``: none)."""
         report = self.ingest_sources(
             collection,
             [
                 IngestionSource(
-                    data, filename, source_key, title, source_uri, mime_type, dict(metadata or {})
+                    data,
+                    filename,
+                    source_key,
+                    title,
+                    source_uri,
+                    mime_type,
+                    dict(metadata or {}),
+                    access_groups,
                 )
             ],
+            caller_groups=caller_groups,
         )
         return report.items[0]
 
@@ -430,6 +489,7 @@ class RAGEngine:
         *,
         recursive: bool = True,
         metadata: Metadata | None = None,
+        access_groups: Sequence[str] | None = None,
         progress: ProgressCallback | None = None,
     ) -> IngestionReport:
         """Ingest a file or every supported file under a directory.
@@ -463,6 +523,7 @@ class RAGEngine:
                     source_key=key,
                     source_uri=key,
                     metadata=dict(metadata or {}),
+                    access_groups=access_groups,
                 )
 
         return self.ingest_sources(collection, sources(), progress=progress, total=len(files))
@@ -493,14 +554,20 @@ class RAGEngine:
         *,
         progress: ProgressCallback | None = None,
         total: int | None = None,
+        caller_groups: frozenset[str] | None = None,
     ) -> IngestionReport:
         """Ingest documents with per-document error isolation.
 
         Embeddings are computed in batches spanning several documents for throughput; each document
         is then committed atomically. A failure affects only the documents involved.
+
+        A caller restricted to ``caller_groups`` gives documents a non-empty subset of its groups
+        and cannot replace a document it does not own (see :func:`can_write`).
         """
         with self.telemetry.span("rag.ingest", {"rag.collection": collection}) as span:
-            report = self._ingest_sources(collection, sources, progress=progress, total=total)
+            report = self._ingest_sources(
+                collection, sources, progress=progress, total=total, caller=caller_groups
+            )
             statuses = {status.value: report.count(status) for status in IngestionStatus}
             chunks = sum(item.chunk_count for item in report.items if item.status in _WRITTEN)
             span.set_many({f"rag.ingest.{name}": count for name, count in statuses.items()})
@@ -515,6 +582,7 @@ class RAGEngine:
         *,
         progress: ProgressCallback | None,
         total: int | None,
+        caller: frozenset[str] | None = None,
     ) -> IngestionReport:
         started = time.perf_counter()
         self._compatible_collection(collection)
@@ -554,7 +622,7 @@ class RAGEngine:
                 continue
             if any(p.source.key == source.key for p in pending):
                 flush()
-            outcome = self._prepare(collection, index, source, pending_fingerprints)
+            outcome = self._prepare(collection, index, source, pending_fingerprints, caller)
             if isinstance(outcome, IngestionItemResult):
                 finish(index, outcome)
                 continue
@@ -573,6 +641,7 @@ class RAGEngine:
         index: int,
         source: IngestionSource,
         pending_fingerprints: dict[str, str],
+        caller: frozenset[str] | None = None,
     ) -> _Prepared | IngestionItemResult:
         started = time.perf_counter()
         key = source.key
@@ -587,12 +656,19 @@ class RAGEngine:
             )
 
         try:
-            validate_metadata_keys(source.metadata)
-        except ValueError as exc:
-            return failed("invalid_input", str(exc))
+            try:
+                validate_metadata_keys(source.metadata)
+            except ValueError as exc:
+                raise InvalidInputError(str(exc)) from exc
+            requested = _document_groups(source.access_groups, caller)
+            existing = self.store.find_document_by_source(collection, key)
+            groups = _ingest_groups(existing, requested, caller)
+        except (InvalidInputError, AccessDeniedError) as exc:
+            return failed(exc.code, str(exc))
         fingerprint = ids.fingerprint(source.data)
-        existing = self.store.find_document_by_source(collection, key)
         if existing is not None and existing.fingerprint == fingerprint:
+            if groups != existing.access_groups:
+                self.set_access_groups(collection, [existing.id], groups)
             return IngestionItemResult(
                 source=key,
                 status=IngestionStatus.UNCHANGED,
@@ -606,7 +682,9 @@ class RAGEngine:
             duplicate = self.store.find_document_by_fingerprint(
                 collection, fingerprint, exclude_source_key=key
             )
-            duplicate_id = duplicate.id if duplicate else None
+            # A caller is never told the ID of a document it may not see; it gets its own copy.
+            visible = duplicate is not None and can_read(duplicate.access_groups, caller)
+            duplicate_id = duplicate.id if duplicate is not None and visible else None
         if duplicate_id is not None:
             return IngestionItemResult(
                 source=key,
@@ -641,6 +719,7 @@ class RAGEngine:
             size_bytes=len(source.data),
             chunk_count=0,
             metadata=metadata,
+            access_groups=groups,
             created_at=existing.created_at if existing else now,
             updated_at=now,
         )
@@ -693,7 +772,9 @@ class RAGEngine:
                 VectorRecord(
                     id=chunk.id,
                     vector=vector,
-                    payload={"document_id": item.document.id, "user": dict(item.document.metadata)},
+                    payload=_payload(
+                        item.document.id, item.document.metadata, item.document.access_groups
+                    ),
                 )
                 for chunk, vector in zip(item.chunks, item_vectors, strict=True)
             ]
@@ -758,38 +839,75 @@ class RAGEngine:
     # -- documents ----------------------------------------------------------
 
     def list_documents(
-        self, collection: str, limit: int = 100, offset: int = 0, query: str | None = None
+        self,
+        collection: str,
+        limit: int = 100,
+        offset: int = 0,
+        query: str | None = None,
+        access_groups: frozenset[str] | None = None,
     ) -> list[Document]:
         """List documents by source key; ``query`` keeps those whose title or source key contains
-        it (ASCII case ignored)."""
+        it (ASCII case ignored); ``access_groups`` (a caller's) keeps those the caller may see."""
         self.require_collection(collection)
-        return self.store.list_documents(collection, limit, offset, query or None)
+        return self.store.list_documents(collection, limit, offset, query or None, access_groups)
 
-    def get_document(self, collection: str, document_id: str) -> Document:
+    def get_document(
+        self, collection: str, document_id: str, access_groups: frozenset[str] | None = None
+    ) -> Document:
+        """Fetch a document; one the caller may not see is reported as not found."""
         self.require_collection(collection)
-        return self.store.get_document(collection, document_id)
+        document = self.store.get_document(collection, document_id)
+        if not can_read(document.access_groups, access_groups):
+            raise DocumentNotFoundError(document_id)
+        return document
 
-    def list_chunks(self, collection: str, document_id: str) -> list[DocumentChunk]:
-        self.get_document(collection, document_id)
+    def list_chunks(
+        self, collection: str, document_id: str, access_groups: frozenset[str] | None = None
+    ) -> list[DocumentChunk]:
+        self.get_document(collection, document_id, access_groups)
         return self.store.list_chunks(collection, document_id)
 
-    def delete_document(self, collection: str, document_id: str) -> int:
-        """Delete a document with its chunks, postings and vectors; return the chunk count."""
+    def _owned(
+        self, collection: str, document_ids: Sequence[str], caller: frozenset[str] | None
+    ) -> list[str]:
+        """The given IDs a caller may change (all of them for an unrestricted caller)."""
+        if caller is None:
+            return list(document_ids)
+        found = self.store.documents_by_ids(collection, document_ids)
+        return [i for i in document_ids if i in found and can_write(found[i].access_groups, caller)]
+
+    def delete_document(
+        self, collection: str, document_id: str, caller_groups: frozenset[str] | None = None
+    ) -> int:
+        """Delete a document with its chunks, postings and vectors; return the chunk count.
+
+        A document the caller may not change is reported as not found."""
         self.require_collection(collection)
-        with self.sparse.writing(collection) as record:
-            chunk_ids = self.store.delete_document(collection, document_id)
-            record(removed=chunk_ids)
+        with self._document_write_lock:
+            if not self._owned(collection, [document_id], caller_groups):
+                raise DocumentNotFoundError(document_id)
+            with self.sparse.writing(collection) as record:
+                chunk_ids = self.store.delete_document(collection, document_id)
+                record(removed=chunk_ids)
         self.vectors.delete(collection, chunk_ids)
         return len(chunk_ids)
 
-    def delete_documents(self, collection: str, document_ids: Sequence[str]) -> BulkDeleteReport:
-        """Delete several documents in one transaction. IDs not in the collection are reported
-        as missing, so repeating a request is safe."""
+    def delete_documents(
+        self,
+        collection: str,
+        document_ids: Sequence[str],
+        caller_groups: frozenset[str] | None = None,
+    ) -> BulkDeleteReport:
+        """Delete several documents in one transaction. IDs not in the collection, or of
+        documents the caller may not change, are reported as missing, so repeating a request is
+        safe."""
         self.require_collection(collection)
         ids = _bulk_ids(document_ids)
-        with self.sparse.writing(collection) as record:
-            deleted = self.store.delete_documents(collection, ids)
-            record(removed=[c for chunk_ids in deleted.values() for c in chunk_ids])
+        with self._document_write_lock:
+            owned = self._owned(collection, ids, caller_groups)
+            with self.sparse.writing(collection) as record:
+                deleted = self.store.delete_documents(collection, owned) if owned else {}
+                record(removed=[c for chunk_ids in deleted.values() for c in chunk_ids])
         stale = [c for chunk_ids in deleted.values() for c in chunk_ids]
         try:
             self.vectors.delete(collection, stale)
@@ -810,12 +928,16 @@ class RAGEngine:
         *,
         set: Metadata | None = None,
         remove: Sequence[str] | None = None,
+        caller_groups: frozenset[str] | None = None,
     ) -> Document:
         """Set and remove metadata keys of one document without re-indexing it.
 
-        Filters see the new values at once. Raises ``DocumentNotFoundError`` if it is missing.
+        Filters see the new values at once. Raises ``DocumentNotFoundError`` if it is missing or
+        the caller may not change it.
         """
-        report = self.update_documents_metadata(collection, [document_id], set=set, remove=remove)
+        report = self.update_documents_metadata(
+            collection, [document_id], set=set, remove=remove, caller_groups=caller_groups
+        )
         if not report.updated:
             raise DocumentNotFoundError(document_id)
         return report.updated[0]
@@ -827,17 +949,23 @@ class RAGEngine:
         *,
         set: Metadata | None = None,
         remove: Sequence[str] | None = None,
+        caller_groups: frozenset[str] | None = None,
     ) -> MetadataUpdateReport:
         """Apply one metadata patch to several documents without re-indexing them.
 
-        Vector payloads change first, then SQLite in one transaction; if SQLite fails, the old
-        payloads are put back. IDs not in the collection are reported as missing.
+        Vector payloads change first, then the metadata store in one transaction; if that fails,
+        the old payloads are put back. IDs not in the collection, or of documents the caller may
+        not change, are reported as missing.
         """
         self.require_collection(collection)
         to_set, to_remove = _metadata_patch(set, remove)
         ids = _bulk_ids(document_ids)
         with self._document_write_lock:
-            found = self.store.documents_by_ids(collection, ids)
+            found = {
+                i: d
+                for i, d in self.store.documents_by_ids(collection, ids).items()
+                if can_write(d.access_groups, caller_groups)
+            }
             chunk_ids = self.store.chunk_ids_by_document(collection, list(found))
             new_metadata: dict[str, Metadata] = {}
             for document_id, document in found.items():
@@ -848,7 +976,9 @@ class RAGEngine:
             try:
                 for document_id, metadata in new_metadata.items():
                     self.vectors.set_payload(
-                        collection, chunk_ids[document_id], _payload(document_id, metadata)
+                        collection,
+                        chunk_ids[document_id],
+                        _payload(document_id, metadata, found[document_id].access_groups),
                     )
                     changed.append(document_id)
                 self.store.update_documents_metadata(collection, new_metadata, utc_now())
@@ -856,6 +986,54 @@ class RAGEngine:
                 self._restore_payloads(collection, found, chunk_ids, changed)
                 raise
             updated = self.store.documents_by_ids(collection, list(new_metadata))
+        return MetadataUpdateReport(
+            updated=tuple(updated[i] for i in ids if i in updated),
+            missing=tuple(i for i in ids if i not in found),
+        )
+
+    def set_access_groups(
+        self,
+        collection: str,
+        document_ids: Sequence[str],
+        groups: Sequence[str],
+        *,
+        caller_groups: frozenset[str] | None = None,
+    ) -> MetadataUpdateReport:
+        """Replace the access groups of documents without re-indexing them.
+
+        An empty ``groups`` makes the documents visible to every caller. A restricted caller may
+        change only documents it owns, to a non-empty subset of its groups; other IDs, and IDs
+        not in the collection, are reported as missing.
+
+        Vector payloads change first, then the metadata store; if that fails, the old payloads
+        are put back. Retrieval also checks the metadata store, so it is the record that counts.
+        """
+        self.require_collection(collection)
+        ids = _bulk_ids(document_ids)
+        new_groups = _document_groups(groups, caller_groups) or ()
+        with self._document_write_lock:
+            found = {
+                i: d
+                for i, d in self.store.documents_by_ids(collection, ids).items()
+                if can_write(d.access_groups, caller_groups)
+            }
+            chunk_ids = self.store.chunk_ids_by_document(collection, list(found))
+            changed: list[str] = []
+            try:
+                for document_id, document in found.items():
+                    self.vectors.set_payload(
+                        collection,
+                        chunk_ids[document_id],
+                        _payload(document_id, document.metadata, new_groups),
+                    )
+                    changed.append(document_id)
+                self.store.set_access_groups(
+                    collection, dict.fromkeys(found, new_groups), utc_now()
+                )
+            except BaseException:
+                self._restore_payloads(collection, found, chunk_ids, changed)
+                raise
+            updated = self.store.documents_by_ids(collection, list(found))
         return MetadataUpdateReport(
             updated=tuple(updated[i] for i in ids if i in updated),
             missing=tuple(i for i in ids if i not in found),
@@ -873,7 +1051,11 @@ class RAGEngine:
                 self.vectors.set_payload(
                     collection,
                     chunk_ids[document_id],
-                    _payload(document_id, documents[document_id].metadata),
+                    _payload(
+                        document_id,
+                        documents[document_id].metadata,
+                        documents[document_id].access_groups,
+                    ),
                 )
             except Exception:  # best effort: the original error is what the caller needs
                 logger.exception("could not restore vector payloads of %s", document_id)
@@ -890,9 +1072,13 @@ class RAGEngine:
         filters: MetadataFilter | None = None,
         rerank: bool | None = None,
         candidate_k: int | None = None,
+        access_groups: frozenset[str] | None = None,
     ) -> RetrievalResult:
+        """Retrieve chunks; ``access_groups`` (a caller's) limits them to documents it may see."""
         if isinstance(query, RetrievalRequest):
             request = query
+            if access_groups is not None:
+                request = request.model_copy(update={"access_groups": access_groups})
         else:
             if collection is None:
                 raise InvalidInputError("collection is required")
@@ -905,6 +1091,7 @@ class RAGEngine:
                     filters=filters,
                     rerank=rerank,
                     candidate_k=candidate_k,
+                    access_groups=access_groups,
                 )
             except ValueError as exc:
                 raise InvalidInputError(str(exc)) from exc
@@ -996,6 +1183,7 @@ class RAGEngine:
         rerank: bool | None = None,
         budget_tokens: int | None = None,
         options: GenerationOptions | None = None,
+        access_groups: frozenset[str] | None = None,
     ) -> Answer:
         """Retrieve evidence, assemble context, generate an answer and validate its citations."""
         generator = self._require_generator()
@@ -1003,7 +1191,13 @@ class RAGEngine:
             "rag.query", {"rag.collection": collection, "rag.stream": False}
         ) as span:
             retrieval = self.retrieve(
-                question, collection, top_k=top_k, mode=mode, filters=filters, rerank=rerank
+                question,
+                collection,
+                top_k=top_k,
+                mode=mode,
+                filters=filters,
+                rerank=rerank,
+                access_groups=access_groups,
             )
             context = self.assembler.assemble(
                 retrieval.hits, budget_tokens=budget_tokens, query=question
@@ -1064,6 +1258,7 @@ class RAGEngine:
         rerank: bool | None = None,
         budget_tokens: int | None = None,
         options: GenerationOptions | None = None,
+        access_groups: frozenset[str] | None = None,
     ) -> Iterator[QueryEvent]:
         """Like :meth:`query` but yields retrieval, context, text deltas and the final answer.
 
@@ -1076,7 +1271,13 @@ class RAGEngine:
         try:
             with root.activate():
                 retrieval = self.retrieve(
-                    question, collection, top_k=top_k, mode=mode, filters=filters, rerank=rerank
+                    question,
+                    collection,
+                    top_k=top_k,
+                    mode=mode,
+                    filters=filters,
+                    rerank=rerank,
+                    access_groups=access_groups,
                 )
             yield QueryEvent("retrieval", retrieval)
             context = self.assembler.assemble(

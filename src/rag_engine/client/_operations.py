@@ -198,6 +198,19 @@ def update_documents_metadata(
     )
 
 
+def set_access_groups(
+    collection: str, document_id: str, groups: Sequence[str]
+) -> Operation[Document]:
+    if isinstance(groups, str):
+        raise TypeError("groups must be a list of group names, not a string")
+    return Operation(
+        "PUT",
+        _in(collection, f"/documents/{_seg(document_id)}/access"),
+        model(Document),
+        json={"access_groups": list(groups)},
+    )
+
+
 def delete_documents(collection: str, document_ids: Sequence[str]) -> Operation[BulkDeleteReport]:
     return Operation(
         "POST",
@@ -216,12 +229,17 @@ def upload(
     metadata: Mapping[str, Any] | None,
     *,
     wait: bool,
+    access_groups: Sequence[str] | None = None,
 ) -> Operation[IngestionJob]:
     if not files:
         raise ValueError("give at least one file to upload")
+    if isinstance(access_groups, str):
+        raise TypeError("access_groups must be a list of group names, not a string")
     data: dict[str, Any] = {"collection": collection}
     if metadata is not None:
         data["metadata"] = json.dumps(dict(metadata))
+    if access_groups is not None:
+        data["access_groups"] = json.dumps(list(access_groups))
     return Operation(
         "POST",
         "/ingestion",

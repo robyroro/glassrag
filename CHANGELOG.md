@@ -6,6 +6,27 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Per-document access control. Documents have `access_groups` (empty: visible to every key of
+  the collection, which is what existing documents get). An API key with `groups` sees only
+  documents without groups or sharing one with it, and changes only documents whose groups are a
+  subset of its own; collection and evaluation routes are refused to it. Retrieval applies the
+  groups inside the dense and lexical retrievers, before ranking, and checks each returned
+  chunk's document in the metadata store. New: `PUT /collections/{name}/documents/{id}/access`,
+  the `access_groups` ingestion form field, `rag-engine ingest --access-group` and `--public`,
+  `RAGEngine.set_access_groups`, `access_groups` on `retrieve`, `query`, `stream_query`,
+  `list_documents` and `get_document`, and the SDK's `documents.set_access_groups` and
+  `upload(access_groups=...)`. The web console shows a document's groups.
+
+### Changed
+
+- Metadata store schema version 4 (SQLite and PostgreSQL) adds `documents.access_groups`; it is
+  applied on open. Vector payloads of documents with groups gain an `access` list.
+- `VectorStore.search` and `Retriever.retrieve` take an `access_groups` argument; custom
+  implementations must accept it and return only points whose `access` list is missing, empty or
+  shares a group with it.
+
 ## [0.3.0] - 2026-12-04
 
 ### Added
