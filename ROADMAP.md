@@ -44,7 +44,7 @@ Release checklist:
 - [x] Entailment-based citation checking to complement lexical support
 - [x] PostgreSQL metadata store for multi-process deployments
 
-## v0.4.0 — Answer quality and access control
+## v0.4.0 — Answer quality and access control (released 2026-12-04)
 
 - [x] Answer-quality benchmark on public data (Qasper): answer F1, abstention on unanswerable
   questions and citation entailment, with two local generation models

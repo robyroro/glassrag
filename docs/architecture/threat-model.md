@@ -1,6 +1,6 @@
 # Threat model
 
-Scope: rag-engine 0.3.0 as a library, CLI and API server (one process, or several sharing a
+Scope: rag-engine 0.4.0 as a library, CLI and API server (one process, or several sharing a
 PostgreSQL metadata store). This document lists the assets, trust boundaries and threats we design
 against, what is implemented, and what is not.
 
@@ -20,7 +20,7 @@ against, what is implemented, and what is not.
 | Retrieved text placed in prompts | Untrusted | May contain adversarial instructions. |
 | Queries and API request bodies | Untrusted | Validated by Pydantic schemas. |
 | Model output | Untrusted | Rendered as text; citations validated. |
-| Model weights from the Hugging Face Hub | Trusted publisher, verified by the hub client | Downloaded on first use (embedding, reranking and, when enabled, entailment models); `grounding.revision` pins the entailment model's files. |
+| Model weights from the Hugging Face Hub | Trusted publisher, verified by the hub client | Downloaded on first use (embedding, reranking and, when enabled, entailment models); `grounding.revision` pins the entailment model's files. With `embedding.pooling`, the ONNX export of the repository named in `embedding.model` is loaded as weights only (no repository code runs). |
 | PostgreSQL metadata store | Trusted (operator) | Shared by every process; whoever can write to its schema controls what every process retrieves. |
 | Benchmark datasets | Verified by pinned SHA-256 | Downloaded only by the benchmark tooling, never at query time. |
 
