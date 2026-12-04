@@ -1,0 +1,214 @@
+{
+  "suite": "multilingual-v2",
+  "description": "MIRACL Swahili and Yoruba: BM25, potion-multilingual-128M and multilingual-e5-small.",
+  "config_file": "./benchmarks/suites/multilingual-v2.toml",
+  "started_at": "2026-12-04T05:45:10.827306+00:00",
+  "finished_at": "2026-12-04T08:42:15.309009+00:00",
+  "git": {
+    "commit": "5a490aa7444387d6c9a06eec83c6d13613ea0e8a",
+    "dirty": false
+  },
+  "metric": "ndcg@10",
+  "baseline": "bm25",
+  "max_queries": null,
+  "allow_modified": false,
+  "benchmarks": [
+    {
+      "name": "miracl-sw-e5",
+      "config_file": "./benchmarks/configurations/multilingual/miracl-sw.toml",
+      "report": "20261204T054510Z_miracl-sw-e5"
+    },
+    {
+      "name": "miracl-yo-e5",
+      "config_file": "./benchmarks/configurations/multilingual/miracl-yo.toml",
+      "report": "20261204T074135Z_miracl-yo-e5"
+    }
+  ],
+  "variants": [
+    "bm25",
+    "dense-potion",
+    "hybrid-potion",
+    "dense-e5",
+    "hybrid-e5"
+  ],
+  "datasets": {
+    "miracl-sw-e5": {
+      "dataset": "miracl-sw",
+      "split": "dev",
+      "documents": 131924,
+      "queries": 482,
+      "fingerprint_sha256": "e7419730b9d4ce96cfe2f00bce7e97171a25a3082a252d941a58f60c0e22a9e4",
+      "catalog": {
+        "name": "miracl-sw",
+        "expected_fingerprint": "e7419730b9d4ce96cfe2f00bce7e97171a25a3082a252d941a58f60c0e22a9e4",
+        "expected_split": "dev",
+        "matches": true
+      },
+      "models": {
+        "bm25": "minishlab/potion-multilingual-128M",
+        "dense-potion": "minishlab/potion-multilingual-128M",
+        "hybrid-potion": "minishlab/potion-multilingual-128M",
+        "dense-e5": "intfloat/multilingual-e5-small",
+        "hybrid-e5": "intfloat/multilingual-e5-small"
+      },
+      "report": "20261204T054510Z_miracl-sw-e5"
+    },
+    "miracl-yo-e5": {
+      "dataset": "miracl-yo",
+      "split": "dev",
+      "documents": 49043,
+      "queries": 119,
+      "fingerprint_sha256": "8e9441e70d9bcfc8dfffaa071a9b1a0b94089cb98b246f407d09dbda12149639",
+      "catalog": {
+        "name": "miracl-yo",
+        "expected_fingerprint": "8e9441e70d9bcfc8dfffaa071a9b1a0b94089cb98b246f407d09dbda12149639",
+        "expected_split": "dev",
+        "matches": true
+      },
+      "models": {
+        "bm25": "minishlab/potion-multilingual-128M",
+        "dense-potion": "minishlab/potion-multilingual-128M",
+        "hybrid-potion": "minishlab/potion-multilingual-128M",
+        "dense-e5": "intfloat/multilingual-e5-small",
+        "hybrid-e5": "intfloat/multilingual-e5-small"
+      },
+      "report": "20261204T074135Z_miracl-yo-e5"
+    }
+  },
+  "results": {
+    "miracl-sw-e5": {
+      "bm25": 0.422025,
+      "dense-potion": 0.200622,
+      "hybrid-potion": 0.368088,
+      "dense-e5": 0.681494,
+      "hybrid-e5": 0.609651
+    },
+    "miracl-yo-e5": {
+      "bm25": 0.505161,
+      "dense-potion": 0.286142,
+      "hybrid-potion": 0.422035,
+      "dense-e5": 0.460422,
+      "hybrid-e5": 0.633089
+    }
+  },
+  "macro_average": {
+    "bm25": {
+      "mean": 0.463593,
+      "datasets": 2
+    },
+    "dense-potion": {
+      "mean": 0.243382,
+      "datasets": 2
+    },
+    "hybrid-potion": {
+      "mean": 0.395062,
+      "datasets": 2
+    },
+    "dense-e5": {
+      "mean": 0.570958,
+      "datasets": 2
+    },
+    "hybrid-e5": {
+      "mean": 0.62137,
+      "datasets": 2
+    }
+  },
+  "comparisons": [
+    {
+      "benchmark": "miracl-sw-e5",
+      "variant": "dense-potion",
+      "n": 482,
+      "mean_a": 0.422025,
+      "mean_b": 0.200622,
+      "difference": -0.221403,
+      "ci_low": -0.254486,
+      "ci_high": -0.189245,
+      "p_value": 0.0001,
+      "p_holm": 0.0008
+    },
+    {
+      "benchmark": "miracl-sw-e5",
+      "variant": "hybrid-potion",
+      "n": 482,
+      "mean_a": 0.422025,
+      "mean_b": 0.368088,
+      "difference": -0.053936,
+      "ci_low": -0.077702,
+      "ci_high": -0.030194,
+      "p_value": 0.0001,
+      "p_holm": 0.0008
+    },
+    {
+      "benchmark": "miracl-sw-e5",
+      "variant": "dense-e5",
+      "n": 482,
+      "mean_a": 0.422025,
+      "mean_b": 0.681494,
+      "difference": 0.259469,
+      "ci_low": 0.22419,
+      "ci_high": 0.295002,
+      "p_value": 0.0001,
+      "p_holm": 0.0008
+    },
+    {
+      "benchmark": "miracl-sw-e5",
+      "variant": "hybrid-e5",
+      "n": 482,
+      "mean_a": 0.422025,
+      "mean_b": 0.609651,
+      "difference": 0.187627,
+      "ci_low": 0.166572,
+      "ci_high": 0.209674,
+      "p_value": 0.0001,
+      "p_holm": 0.0008
+    },
+    {
+      "benchmark": "miracl-yo-e5",
+      "variant": "dense-potion",
+      "n": 119,
+      "mean_a": 0.505161,
+      "mean_b": 0.286142,
+      "difference": -0.219019,
+      "ci_low": -0.30858,
+      "ci_high": -0.129114,
+      "p_value": 0.0001,
+      "p_holm": 0.0008
+    },
+    {
+      "benchmark": "miracl-yo-e5",
+      "variant": "hybrid-potion",
+      "n": 119,
+      "mean_a": 0.505161,
+      "mean_b": 0.422035,
+      "difference": -0.083126,
+      "ci_low": -0.147388,
+      "ci_high": -0.020305,
+      "p_value": 0.011899,
+      "p_holm": 0.023798
+    },
+    {
+      "benchmark": "miracl-yo-e5",
+      "variant": "dense-e5",
+      "n": 119,
+      "mean_a": 0.505161,
+      "mean_b": 0.460422,
+      "difference": -0.044739,
+      "ci_low": -0.134221,
+      "ci_high": 0.045018,
+      "p_value": 0.326667,
+      "p_holm": 0.326667
+    },
+    {
+      "benchmark": "miracl-yo-e5",
+      "variant": "hybrid-e5",
+      "n": 119,
+      "mean_a": 0.505161,
+      "mean_b": 0.633089,
+      "difference": 0.127928,
+      "ci_low": 0.076362,
+      "ci_high": 0.182101,
+      "p_value": 0.0001,
+      "p_holm": 0.0008
+    }
+  ]
+}
