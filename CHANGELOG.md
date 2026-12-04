@@ -24,6 +24,11 @@ All notable changes to this project are documented here. The format follows
   (429 `quota_exceeded`; migration 5 adds the `api_usage` table). `GET /api/v1/usage` and the
   SDK's `usage()` return the caller's limits and today's usage. Every 429 and 503 from these
   limits carries `Retry-After`.
+- A TypeScript client for the REST API in `sdk/typescript` (package `rag-engine-client`): ESM,
+  no runtime dependencies (the platform's `fetch`), for browsers, Node 20.3+, Deno and Bun. It
+  covers every endpoint, streams answers as typed events, retries reads (honouring
+  `Retry-After`) and never repeats writes. A server test fails when an API path has no client
+  method. Not on npm yet; see `docs/guides/typescript-sdk.md`.
 
 ### Changed
 
@@ -35,6 +40,8 @@ All notable changes to this project are documented here. The format follows
 
 - The Qdrant store raised an error when counting or deleting points of a collection that does not
   exist; it now returns 0 and does nothing, as the in-memory store does.
+- CORS now allows `PATCH` and `PUT`, so browser clients on another origin can edit metadata
+  and access groups, and exposes `X-Request-ID` and `Retry-After` to scripts.
 - Format detection no longer rejects plain text that starts with `MZ`, `GIF8` or `Rar!` as a
   binary file. A Windows executable is now recognised only by a real PE header (the `e_lfanew`
   offset at 0x3C points at the `PE` signature), GIF only by `GIF87a`/`GIF89a`, and RAR only by

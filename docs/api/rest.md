@@ -5,6 +5,7 @@ documentation is served at `/docs` and the schema at `/openapi.json`. All endpoi
 `/api/v1`.
 
 From Python, use the client in `rag_engine.client` ([guide](../guides/python-sdk.md)).
+From JavaScript or TypeScript, use `sdk/typescript` ([guide](../guides/typescript-sdk.md)).
 
 ## Conventions
 

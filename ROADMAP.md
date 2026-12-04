@@ -57,7 +57,7 @@ Release checklist:
 
 - [x] Vectors in PostgreSQL (pgvector), so that a shared deployment needs one database
 - [x] Server limits: request timeouts, a bounded ingestion queue and per-key quotas
-- [ ] JavaScript/TypeScript SDK for the REST API
+- [x] JavaScript/TypeScript SDK for the REST API
 
 ## Later
 

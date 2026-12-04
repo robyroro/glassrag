@@ -46,6 +46,37 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  typescript-sdk:
+    name: TypeScript SDK
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk/typescript
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: sdk/typescript/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Integration test against the offline test server
+        run: |
+          uv sync --locked
+          uv run python tests/e2e/serve_console.py --port 8766 > "$RUNNER_TEMP/server.log" 2>&1 &
+          for _ in $(seq 60); do curl -sf http://127.0.0.1:8766/api/v1/health > /dev/null && break; sleep 1; done
+          RAG_ENGINE_URL=http://127.0.0.1:8766 npm --prefix sdk/typescript test -- test/integration.test.ts
+        working-directory: .
+      - if: failure()
+        run: cat "$RUNNER_TEMP/server.log" || true
+
   e2e:
     name: End-to-end (Chromium)
     runs-on: ubuntu-latest
