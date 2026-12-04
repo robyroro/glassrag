@@ -128,9 +128,16 @@ def _storage_checks(settings: Settings) -> list[Check]:
             store.close()
     try:
         vectors = build_vector_store(settings)
+        version = getattr(vectors, "version", None)
         vectors.close()
-        where = settings.vector_store.url or settings.qdrant_path
-        checks.append(Check("vector store", "ok", f"{settings.vector_store.provider} ({where})"))
+        cfg = settings.vector_store
+        if cfg.provider == "pgvector":
+            where = f"schema {cfg.schema_name}, pgvector {version}, index {cfg.index}"
+        elif cfg.provider == "memory":
+            where = "not persisted"
+        else:
+            where = str(cfg.url or settings.qdrant_path)
+        checks.append(Check("vector store", "ok", f"{cfg.provider} ({where})"))
     except RagEngineError as exc:
         checks.append(Check("vector store", "fail", str(exc)))
     return checks

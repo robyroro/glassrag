@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- pgvector vector store (`[vector_store] provider = "pgvector"`): vectors in PostgreSQL, one table
+  per collection in their own schema, with an HNSW index (or `index = "exact"`) and iterative
+  index scans for filtered searches. A shared deployment can now run on PostgreSQL alone. Needs
+  the `postgres` extra and pgvector 0.8.0 or later; `rag-engine doctor` reports the version.
+- A vector store contract test suite that runs against the in-memory store, embedded Qdrant and
+  pgvector. CI runs the whole test suite with metadata and vectors in PostgreSQL.
 - Server limits. A request deadline (`api.request_timeout_s`, 300 s by default; 504
   `request_timeout`), a limit on requests in progress per key or client address
   (`api.max_concurrent_requests_per_key`, per key `max_concurrent_requests`; 429
@@ -27,6 +33,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The Qdrant store raised an error when counting or deleting points of a collection that does not
+  exist; it now returns 0 and does nothing, as the in-memory store does.
 - Format detection no longer rejects plain text that starts with `MZ`, `GIF8` or `Rar!` as a
   binary file. A Windows executable is now recognised only by a real PE header (the `e_lfanew`
   offset at 0x3C points at the `PE` signature), GIF only by `GIF87a`/`GIF89a`, and RAR only by

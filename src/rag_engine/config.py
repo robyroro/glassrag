@@ -78,7 +78,7 @@ class EmbeddingSettings(_Section):
 
 
 class VectorStoreSettings(_Section):
-    provider: Literal["qdrant", "memory"] = "qdrant"
+    provider: Literal["qdrant", "pgvector", "memory"] = "qdrant"
     path: Path | None = Field(
         default=None, description="Embedded Qdrant storage directory (default: <data_dir>/qdrant)."
     )
@@ -86,6 +86,22 @@ class VectorStoreSettings(_Section):
     api_key_env: str | None = None
     collection_prefix: str = Field(default="rag_engine_", pattern=r"^[a-z0-9_]{0,32}$")
     timeout_s: float = Field(default=10.0, gt=0)
+    dsn_env: str = Field(
+        default="RAG_ENGINE_POSTGRES_DSN",
+        description="pgvector: environment variable holding the PostgreSQL connection string.",
+    )
+    schema_name: str = Field(
+        default="rag_engine_vectors",
+        pattern=r"^[a-z_][a-z0-9_]{0,62}$",
+        description="pgvector: schema for the vector tables (created if missing).",
+    )
+    index: Literal["hnsw", "exact"] = Field(
+        default="hnsw",
+        description="pgvector: an HNSW index (approximate) or none (every search is exact).",
+    )
+    hnsw_m: int = Field(default=16, ge=2, le=100)
+    hnsw_ef_construction: int = Field(default=64, ge=4, le=1000)
+    hnsw_ef_search: int = Field(default=100, ge=1, le=1000)
 
 
 class MetadataStoreSettings(_Section):

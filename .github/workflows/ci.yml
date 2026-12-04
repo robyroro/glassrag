@@ -101,11 +101,12 @@ jobs:
       - run: uv run pytest --cov --cov-report=term-missing:skip-covered
 
   test-postgres:
-    name: Tests (PostgreSQL metadata store)
+    name: Tests (PostgreSQL metadata and vector stores)
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17
+        # PostgreSQL 17 with the pgvector extension available.
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_USER: rag
           POSTGRES_PASSWORD: rag
@@ -124,11 +125,13 @@ jobs:
           python-version: "3.12"
           enable-cache: true
       - run: uv sync --locked
-      # Every engine the tests build uses PostgreSQL; SQLite-specific tests still use SQLite.
+      # Every engine the tests build keeps metadata and vectors in PostgreSQL; SQLite-specific
+      # tests still use SQLite, and the vector store contract runs against pgvector too.
       - run: uv run pytest
         env:
           RAG_ENGINE_TEST_POSTGRES_DSN: postgresql://rag:rag@127.0.0.1:5432/rag_test
           RAG_ENGINE_TEST_STORE: postgres
+          RAG_ENGINE_TEST_VECTORS: pgvector
 
   build:
     name: Build and install
