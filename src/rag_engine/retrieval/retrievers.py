@@ -42,10 +42,15 @@ class DenseRetriever:
         self.score_kind = score_kind_for_metric(metric)
 
     def retrieve(
-        self, query: str, collection: str, limit: int, filters: MetadataFilter | None = None
+        self,
+        query: str,
+        collection: str,
+        limit: int,
+        filters: MetadataFilter | None = None,
+        access_groups: frozenset[str] | None = None,
     ) -> list[Candidate]:
         vector = self._embedder.embed_query(query)
-        hits = self._vectors.search(collection, vector, limit, filters)
+        hits = self._vectors.search(collection, vector, limit, filters, access_groups)
         return rank_candidates(hits, higher_is_better=self._metric is not DistanceMetric.EUCLIDEAN)
 
 
@@ -134,11 +139,20 @@ class BM25Retriever:
             yield record
 
     def retrieve(
-        self, query: str, collection: str, limit: int, filters: MetadataFilter | None = None
+        self,
+        query: str,
+        collection: str,
+        limit: int,
+        filters: MetadataFilter | None = None,
+        access_groups: frozenset[str] | None = None,
     ) -> list[Candidate]:
         terms = list(dict.fromkeys(self._tokenizer.tokenize(query)))
         if not terms:
             return []
         index = self.index(collection)
-        allowed = self._store.filtered_chunk_ids(collection, filters) if filters else None
+        allowed = (
+            self._store.filtered_chunk_ids(collection, filters, access_groups)
+            if filters or access_groups is not None
+            else None
+        )
         return rank_candidates(index.search(terms, limit, allowed))[:limit]

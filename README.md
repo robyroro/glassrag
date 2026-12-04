@@ -38,7 +38,7 @@ only for well-defined jobs such as PDF parsing, ONNX inference and vector storag
 | Storage | SQLite for metadata and the lexical index, or PostgreSQL to share them between processes and hosts; Qdrant embedded (no server) or Qdrant server; in-memory store for tests |
 | Generation | Ollama, vLLM, llama.cpp, OpenAI, Anthropic, Gemini and other OpenAI-compatible servers; streaming; retries; normalized errors |
 | Grounding | Token-budgeted context assembly with deduplication and per-document caps; delimited, injection-resistant prompts; citation validation; abstention |
-| Interfaces | Python API, CLI, versioned REST API with API keys, collection scopes, request IDs, rate limiting and SSE streaming |
+| Interfaces | Python API, CLI, versioned REST API with API keys, collection scopes, per-document access groups, request IDs, rate limiting and SSE streaming |
 | Observability | Structured logs, in-process request metrics, and opt-in OpenTelemetry traces and metrics over OTLP/HTTP (HTTP requests, ingestion, retrieval stages, generation with token usage; no document text) |
 | Evaluation | Recall/Precision/MRR/nDCG/Hit@k, EM, token F1, answer containment, citation validity, abstention rates, latency percentiles, indexing throughput, memory |
 
@@ -147,7 +147,7 @@ rag-engine init                         create rag-engine.toml
 rag-engine doctor [--json]              diagnose configuration, storage, models, providers
 rag-engine config validate | show       validate or print the effective configuration
 rag-engine collections create|list|delete|verify
-rag-engine ingest PATH... -C NAME       ingest files or directories (recursive)
+rag-engine ingest PATH... -C NAME [--access-group G]  ingest files or directories (recursive)
 rag-engine documents list [-q TEXT] | tag ID... --set k=v --remove k | delete ID... -C NAME
 rag-engine retrieve QUERY -C NAME [--mode dense|sparse|hybrid|auto] [--filter k=v] [--trace] [--json]
 rag-engine query QUESTION -C NAME [--stream] [--json]

@@ -25,6 +25,7 @@ from rag_engine.core.models import (
     RetrievalTrace,
     RetrievedChunk,
     StageTrace,
+    can_read,
 )
 from rag_engine.core.protocols import Reranker
 from rag_engine.observability.telemetry import NOOP, Telemetry
@@ -124,6 +125,7 @@ class RetrievalPipeline:
         candidate_k = max(request.candidate_k or self._settings.candidate_k, top_k)
         collection = request.collection
         filters = request.filters
+        access = request.access_groups
 
         stage_scores: dict[str, dict[str, float]] = {}
         ranked: list[Candidate]
@@ -132,21 +134,22 @@ class RetrievalPipeline:
         if mode is RetrievalMode.DENSE:
             dense = self._dense
             ranked, latency = self._timed(
-                "dense", lambda: dense.retrieve(query, collection, candidate_k, filters)
+                "dense", lambda: dense.retrieve(query, collection, candidate_k, filters, access)
             )
             stages.append(self._stage("dense", latency, dense.score_kind, ranked))
             stage_scores["dense"] = {c.chunk_id: c.score for c in ranked}
             score_kind = dense.score_kind
         elif mode is RetrievalMode.SPARSE:
             ranked, latency = self._timed(
-                "sparse", lambda: self._sparse.retrieve(query, collection, candidate_k, filters)
+                "sparse",
+                lambda: self._sparse.retrieve(query, collection, candidate_k, filters, access),
             )
             stages.append(self._stage("sparse", latency, self._sparse.score_kind, ranked))
             stage_scores["sparse"] = {c.chunk_id: c.score for c in ranked}
             score_kind = self._sparse.score_kind
         else:
             ranked, score_kind = self._hybrid(
-                query, collection, candidate_k, filters, stages, stage_scores, warnings
+                query, collection, candidate_k, filters, access, stages, stage_scores, warnings
             )
 
         use_reranker = request.rerank if request.rerank is not None else self._reranker is not None
@@ -164,6 +167,24 @@ class RetrievalPipeline:
                 f"ignored {len(missing)} candidates with no stored chunk (index inconsistency)"
             )
             ranked = [c for i, c in enumerate(ranked) if i >= hydrate_n or c.chunk_id in chunks]
+        if access is not None and chunks:
+            # The retrievers filter already; this catches a vector payload left stale by an
+            # interrupted access change, so a chunk is returned only if its document is visible.
+            documents = self._store.documents_by_ids(
+                collection, list({chunk.metadata.document_id for chunk in chunks.values()})
+            )
+            hidden = {
+                chunk_id
+                for chunk_id, chunk in chunks.items()
+                if (document := documents.get(chunk.metadata.document_id)) is None
+                or not can_read(document.access_groups, access)
+            }
+            if hidden:
+                logger.warning(
+                    "dropping %d candidates the caller may not see in '%s'", len(hidden), collection
+                )
+                chunks = {k: v for k, v in chunks.items() if k not in hidden}
+                ranked = [c for c in ranked if c.chunk_id not in hidden]
 
         if use_reranker:
             if self._reranker is None:
@@ -255,6 +276,7 @@ class RetrievalPipeline:
         collection: str,
         candidate_k: int,
         filters: MetadataFilter | None,
+        access: frozenset[str] | None,
         stages: list[StageTrace],
         stage_scores: dict[str, dict[str, float]],
         warnings: list[str],
@@ -265,10 +287,11 @@ class RetrievalPipeline:
             contextvars.copy_context().run,
             self._timed,
             "dense",
-            lambda: dense.retrieve(query, collection, candidate_k, filters),
+            lambda: dense.retrieve(query, collection, candidate_k, filters, access),
         )
         sparse_ranked, sparse_latency = self._timed(
-            "sparse", lambda: self._sparse.retrieve(query, collection, candidate_k, filters)
+            "sparse",
+            lambda: self._sparse.retrieve(query, collection, candidate_k, filters, access),
         )
         stages.append(self._stage("sparse", sparse_latency, self._sparse.score_kind, sparse_ranked))
         stage_scores["sparse"] = {c.chunk_id: c.score for c in sparse_ranked}

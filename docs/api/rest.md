@@ -42,6 +42,7 @@ From Python, use the client in `rag_engine.client` ([guide](../guides/python-sdk
   name = "reader"
   sha256 = "<hex sha256 of the key>"   # python -c "import hashlib;print(hashlib.sha256(b'KEY').hexdigest())"
   collections = ["handbook"]           # omit for all collections
+  groups = ["legal"]                   # omit to see every document; see "Access groups"
   ```
 
   Liveness (`/health`) and readiness (`/health/ready`) do not require a key.
@@ -64,6 +65,7 @@ From Python, use the client in `rag_engine.client` ([guide](../guides/python-sdk
 | GET | `/collections/{name}/documents/{id}/chunks` | Chunks with provenance |
 | PATCH | `/collections/{name}/documents/{id}` | Set and remove metadata keys without re-indexing |
 | PATCH | `/collections/{name}/documents` | The same patch on up to 500 documents |
+| PUT | `/collections/{name}/documents/{id}/access` | Replace a document's access groups `{"access_groups": [...]}` |
 | DELETE | `/collections/{name}/documents/{id}` | Delete a document and its chunks |
 | POST | `/collections/{name}/documents/delete` | Delete up to 500 documents |
 | POST | `/ingestion` | Upload documents (multipart); `?wait=true` to ingest synchronously |
@@ -106,6 +108,30 @@ Evaluation sets and runs are described in [the evaluation guide](../guides/evalu
   A single-document patch on a missing document is 404 `document_not_found`.
 - **Search.** `GET .../documents?q=guide` matches titles and source keys by substring, ignoring
   ASCII case; results stay ordered by source key.
+
+### Access groups
+
+Within a collection, documents can be limited to groups of API keys. A document has
+`access_groups` (names of 1–128 characters from `A-Za-z0-9_.:@-`, at most 32); an empty list,
+the default and the value of every document indexed before 0.4.0, makes it visible to every key
+of the collection. A key with `groups` set is *restricted*: it sees documents with no groups and
+documents sharing at least one group with it. It *owns* the documents whose groups are a
+non-empty subset of its own. A key without `groups` is unrestricted, as before. The Python
+library and the CLI act as unrestricted callers.
+
+| Route | A restricted key |
+|---|---|
+| `/retrieval`, `/query` (also streamed) | Retrieves only visible documents; the filter runs inside the dense and lexical retrievers, before ranking, so hits, traces, contexts and answers hold nothing else |
+| `GET .../documents` | Lists visible documents (filtered in the store, so pages stay full) |
+| `GET .../documents/{id}`, `.../chunks` | 404 `document_not_found` for a document it cannot see |
+| `PATCH`, `DELETE` and the bulk forms | Change only owned documents; others are 404 (single) or listed in `missing` (bulk) |
+| `PUT .../documents/{id}/access` | Owned documents only (404 otherwise); the new groups must be a non-empty subset of the key's (403 `forbidden`) |
+| `POST /ingestion` | Form field `access_groups` (a JSON list) must be a non-empty subset of the key's groups (403); without it a new document gets all of the key's groups and a replaced one keeps its groups. A file whose name is the source key of a document the key does not own fails with `forbidden` instead of replacing it; a duplicate of a document it cannot see is indexed as its own copy |
+| `POST`/`DELETE /collections`, evaluation routes | 403 `forbidden`: they read or change every document of the collection |
+
+An unrestricted key sets any groups, including `[]`; uploading unchanged content with an
+`access_groups` field changes only the groups. Collection details (`document_count`,
+`chunk_count`) still count every document.
 
 ### Evaluation sets and runs
 

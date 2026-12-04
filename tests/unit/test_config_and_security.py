@@ -130,3 +130,35 @@ class TestRedaction:
         )
         RedactingFilter().filter(record)
         assert "tok123" not in record.getMessage()
+
+
+class TestAccessGroups:
+    def key(self, **extra: object) -> dict[str, object]:
+        return {"name": "k", "sha256": hash_key("secret"), **extra}
+
+    def test_key_groups_are_validated_and_sorted(self) -> None:
+        api = ApiSettings.model_validate({"api_keys": [self.key(groups=["b", "a", "a"])]})
+        assert api.api_keys[0].groups == ["a", "b"]
+        assert ApiSettings.model_validate({"api_keys": [self.key()]}).api_keys[0].groups is None
+        for bad in ([], ["no spaces"], "legal"):
+            with pytest.raises(ValueError, match="group"):
+                ApiSettings.model_validate({"api_keys": [self.key(groups=bad)]})
+
+    def test_principal_carries_groups(self) -> None:
+        settings = ApiSettings.model_validate(
+            {
+                "api_keys": [
+                    self.key(groups=["legal"]),
+                    {"name": "admin", "sha256": hash_key("admin")},
+                ]
+            }
+        )
+        auth = Authenticator(settings)
+        restricted = auth.authenticate(None, "secret")
+        assert restricted.groups == frozenset({"legal"})
+        restricted.require("docs")
+        with pytest.raises(AccessDeniedError, match="access groups"):
+            restricted.require("docs", whole_collection=True)
+        admin = auth.authenticate(None, "admin")
+        assert admin.groups is None
+        admin.require("docs", whole_collection=True)

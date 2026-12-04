@@ -96,3 +96,40 @@ def test_engine_metadata_update_with_embedded_qdrant(tmp_path: Path) -> None:
         rag.update_document_metadata("docs", item.document_id or "", set={"t": "b"})
         assert rag.retrieve("dense vectors", "docs", mode="dense", filters={"t": "b"}).hits
         assert not rag.retrieve("dense vectors", "docs", mode="dense", filters={"t": "a"}).hits
+
+
+def test_access_filter(tmp_path: Path) -> None:
+    store = QdrantVectorStore(path=tmp_path / "qdrant", prefix="t_")
+    try:
+        store.create_collection("a", 2, DistanceMetric.COSINE)
+        store.upsert(
+            "a",
+            [
+                VectorRecord(IDS[0], vec(1, 0), {"document_id": "d1", "user": {"lang": "en"}}),
+                VectorRecord(IDS[1], vec(1, 0.1), {"document_id": "d2", "user": {}, "access": []}),
+                VectorRecord(
+                    IDS[2],
+                    vec(1, 0.2),
+                    {"document_id": "d3", "user": {"lang": "en"}, "access": ["legal"]},
+                ),
+                VectorRecord(
+                    IDS[3], vec(1, 0.3), {"document_id": "d4", "user": {}, "access": ["hr", "x"]}
+                ),
+            ],
+        )
+
+        def found(**kwargs: object) -> list[str]:
+            return [i for i, _ in store.search("a", vec(1, 0), 10, **kwargs)]  # type: ignore[arg-type]
+
+        assert found() == IDS
+        assert found(access_groups=frozenset()) == IDS[:2]
+        assert found(access_groups=frozenset({"legal"})) == IDS[:3]
+        assert found(access_groups=frozenset({"hr", "legal"})) == IDS
+        assert found(access_groups=frozenset({"x"})) == [IDS[0], IDS[1], IDS[3]]
+        assert found(filters={"lang": "en"}, access_groups=frozenset({"hr"})) == [IDS[0]]
+        assert found(filters={"lang": "en"}, access_groups=frozenset({"legal"})) == [
+            IDS[0],
+            IDS[2],
+        ]
+    finally:
+        store.close()

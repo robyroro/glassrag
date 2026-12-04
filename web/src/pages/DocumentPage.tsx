@@ -47,6 +47,10 @@ export function DocumentPage() {
     ["Version", String(doc.version)],
     ["Size", formatBytes(doc.size_bytes)],
     ["Chunks", formatCount(doc.chunk_count)],
+    [
+      "Access",
+      doc.access_groups.length ? doc.access_groups.join(", ") : "All keys of the collection",
+    ],
     ["Created", formatDateTime(doc.created_at)],
     ["Updated", formatDateTime(doc.updated_at)],
     ["Fingerprint", doc.fingerprint],

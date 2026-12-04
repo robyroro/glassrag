@@ -161,3 +161,26 @@ retrieval = {{ mode = "sparse" }}
     code, out = run("benchmark", "run", str(bench), "--output", str(tmp_path / "reports"))
     assert code == 0, out
     assert "| sparse |" in out
+
+
+def test_ingest_sets_access_groups(config: Path, tmp_path: Path) -> None:
+    doc = tmp_path / "memo.md"
+    doc.write_text("# Memo\n\nA legal memo.", encoding="utf-8")
+    base = ("ingest", str(doc), "-C", "docs", "--config", str(config))
+    code, out = run(*base, "--access-group", "legal", "--access-group", "hr")
+    assert code == 0, out
+
+    def groups() -> list[str]:
+        code, out = run("documents", "list", "-C", "docs", "--config", str(config), "--json")
+        assert code == 0, out
+        return json.loads(out)[0]["access_groups"]
+
+    assert groups() == ["hr", "legal"]
+    assert run(*base)[0] == 0  # unchanged content, no groups given: they stay
+    assert groups() == ["hr", "legal"]
+    assert run(*base, "--public")[0] == 0
+    assert groups() == []
+    code, out = run(*base, "--public", "--access-group", "x")
+    assert code != 0
+    code, out = run(*base, "--access-group", "not valid")
+    assert code == 2 and "invalid access group" in out
