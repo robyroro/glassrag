@@ -519,3 +519,42 @@ def test_an_unreachable_server_is_a_configuration_error(
 def test_schema_names_are_validated(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="schema_name"):
         make_settings(tmp_path, metadata_store={"schema_name": "Bad-Name"})
+
+
+@needs_postgres
+def test_access_groups_match_sqlite(pair: tuple[SQLiteStore, PostgresStore]) -> None:
+    for store in pair:
+        fill(store)
+    when = utc_now()
+    found = same(
+        pair,
+        "set_access_groups",
+        "docs",
+        {"d1": ["legal"], "d2": ["legal", "hr"], "d4": ["hr"], "o1": ["hr"], "zz": ["x"]},
+        when,
+    )
+    assert found == ["d1", "d2", "d4"]
+    same(pair, "get_document", "docs", "d2")
+    callers: list[frozenset[str] | None] = [
+        None,
+        frozenset(),
+        frozenset({"legal"}),
+        frozenset({"hr"}),
+        frozenset({"hr", "legal"}),
+        frozenset({"nobody"}),
+        frozenset({"a'b", 'c"d'}),
+    ]
+    for caller in callers:
+        for query in (None, "notes", "install"):
+            same(pair, "list_documents", "docs", 100, 0, query, caller)
+        for filters in (None, {"team": "ops"}, {"year": [2024, 2025]}):
+            assert sorted(pair[0].filtered_chunk_ids("docs", filters, caller)) == sorted(
+                pair[1].filtered_chunk_ids("docs", filters, caller)
+            ), (filters, caller)
+    visible = {d.id for d in pair[1].list_documents("docs", access_groups=frozenset({"legal"}))}
+    assert visible == {"d1", "d2", "d3", "d5"}
+    same(pair, "set_access_groups", "docs", {"d2": []}, when)
+    assert pair[1].get_document("docs", "d2").access_groups == ()
+    # Reopening reads the groups back.
+    pg_schema_store = pair[1]
+    assert pg_schema_store.documents_by_ids("docs", ["d1"])["d1"].access_groups == ("legal",)

@@ -94,6 +94,12 @@ class BulkDelete(_Body):
     document_ids: list[str] = Field(min_length=1, max_length=500)
 
 
+class AccessGroupsUpdate(_Body):
+    """The document's new access groups; an empty list makes it visible to every API key."""
+
+    access_groups: list[str] = Field(max_length=32, examples=[["legal", "hr"]])
+
+
 class RetrievalBody(_Body):
     query: str = Field(min_length=1, max_length=4000, examples=["How are API keys rotated?"])
     collection: str = Field(examples=["handbook"])

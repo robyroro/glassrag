@@ -62,6 +62,11 @@ rag.documents.delete_many("handbook", guides[1:])
 Metadata patches and bulk deletes take at most 500 IDs; IDs not in the collection come back in
 `missing`.
 
+Documents can be limited to [access groups](../api/rest.md#access-groups):
+`upload(..., access_groups=["legal"])` sets them at ingestion (`[]` for none) and
+`rag.documents.set_access_groups("handbook", document_id, ["legal", "hr"])` changes them without
+re-indexing. A key restricted to groups sees and changes only its documents.
+
 Files are given as paths, `(name, bytes)`, `(name, file)` or open binary files with a name.
 Bare `bytes` are refused because the server picks the parser from the file name.
 `upload(..., wait=True)` asks the server to ingest before answering. A job interrupted by a

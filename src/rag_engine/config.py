@@ -26,7 +26,7 @@ from pydantic_settings import (
 )
 
 from rag_engine.core.errors import ConfigurationError
-from rag_engine.core.models import DistanceMetric, RetrievalMode
+from rag_engine.core.models import DistanceMetric, RetrievalMode, normalize_access_groups
 
 DEFAULT_CONFIG_FILENAME = "rag-engine.toml"
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]"})
@@ -295,6 +295,20 @@ class ApiKeySettings(_Section):
     name: str
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="Hex SHA-256 of the API key.")
     collections: list[str] = Field(default_factory=lambda: ["*"])
+    groups: list[str] | None = Field(
+        default=None,
+        description="Access groups. Unset: every document of its collections. Set: only "
+        "documents without groups or sharing one; it changes only documents it owns.",
+    )
+
+    @field_validator("groups")
+    @classmethod
+    def _valid_groups(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        if not value:
+            raise ValueError("groups must name at least one group; leave it unset for none")
+        return list(normalize_access_groups(value))
 
 
 class ApiSettings(_Section):

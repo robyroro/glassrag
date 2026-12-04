@@ -170,3 +170,22 @@ def test_finish_parses_or_raises() -> None:
     assert ops.finish(ops.delete_collection("h"), httpx.Response(204), "req") is None
     chunks = httpx.Response(200, json={"items": []})
     assert ops.finish(ops.list_chunks("h", "d1"), chunks, "req") == []
+
+
+def test_access_group_operations() -> None:
+    op = ops.upload("h", [("a.md", b"a")], None, wait=False, access_groups=["legal"])
+    assert op.data == {"collection": "h", "access_groups": json.dumps(["legal"])}
+    assert ops.upload("h", [("a.md", b"a")], None, wait=False, access_groups=[]).data == {
+        "collection": "h",
+        "access_groups": "[]",
+    }
+    with pytest.raises(TypeError):
+        ops.upload("h", [("a.md", b"a")], None, wait=False, access_groups="legal")
+    put = ops.set_access_groups("h", "d/1", ["hr"])
+    assert (put.method, put.path, put.json) == (
+        "PUT",
+        "/collections/h/documents/d%2F1/access",
+        {"access_groups": ["hr"]},
+    )
+    with pytest.raises(TypeError):
+        ops.set_access_groups("h", "d", "hr")

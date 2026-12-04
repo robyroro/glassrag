@@ -8,6 +8,7 @@ than mutating shared state.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -21,6 +22,8 @@ FilterValue = str | int | float | bool | list[str] | list[int]
 MetadataFilter = dict[str, FilterValue]
 
 COLLECTION_NAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
+ACCESS_GROUP_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$")
+MAX_ACCESS_GROUPS = 32
 METADATA_KEY_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]{0,63}$")
 
 
@@ -41,6 +44,37 @@ def validate_metadata_keys(metadata: dict[str, Any]) -> None:
     for key in metadata:
         if not METADATA_KEY_PATTERN.fullmatch(key):
             raise ValueError(f"invalid metadata key {key!r}")
+
+
+def normalize_access_groups(groups: Iterable[str]) -> tuple[str, ...]:
+    """Validate access group names and return them sorted and unique."""
+    if isinstance(groups, str):
+        raise ValueError("access groups must be a list of names, not a string")  # noqa: TRY004 - pydantic wants ValueError
+    unique: set[str] = set()
+    for group in groups:
+        if not isinstance(group, str) or not ACCESS_GROUP_PATTERN.fullmatch(group):
+            raise ValueError(f"invalid access group {group!r}")
+        unique.add(group)
+    if len(unique) > MAX_ACCESS_GROUPS:
+        raise ValueError(f"at most {MAX_ACCESS_GROUPS} access groups per document")
+    return tuple(sorted(unique))
+
+
+def can_read(document_groups: Iterable[str], caller: frozenset[str] | None) -> bool:
+    """Whether a caller with ``caller`` groups (``None``: unrestricted) sees a document."""
+    if caller is None:
+        return True
+    groups = set(document_groups)
+    return not groups or bool(groups & caller)
+
+
+def can_write(document_groups: Iterable[str], caller: frozenset[str] | None) -> bool:
+    """Whether a caller may change a document: unrestricted, or the document's groups are a
+    non-empty subset of the caller's."""
+    if caller is None:
+        return True
+    groups = set(document_groups)
+    return bool(groups) and groups <= caller
 
 
 class _Frozen(BaseModel):
@@ -124,8 +158,14 @@ class Document(_Frozen):
     size_bytes: int = Field(ge=0)
     chunk_count: int = Field(ge=0)
     metadata: Metadata = Field(default_factory=dict)
+    access_groups: tuple[str, ...] = ()
     created_at: datetime
     updated_at: datetime
+
+    @field_validator("access_groups", mode="before")
+    @classmethod
+    def _check_access_groups(cls, value: Any) -> tuple[str, ...]:
+        return normalize_access_groups(value or ())
 
 
 class DeletedDocumentInfo(_Frozen):
@@ -264,6 +304,11 @@ class RetrievalRequest(_Frozen):
     filters: MetadataFilter | None = None
     rerank: bool | None = None
     candidate_k: int | None = Field(default=None, ge=1, le=1000)
+    access_groups: frozenset[str] | None = Field(
+        default=None,
+        description="Groups of a restricted caller: only documents with no groups or a shared "
+        "group are retrieved. None: unrestricted.",
+    )
 
     @field_validator("collection")
     @classmethod

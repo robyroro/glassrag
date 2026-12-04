@@ -5,8 +5,9 @@
 * :class:`QdrantVectorStore` – Qdrant, either embedded (local directory, no server process) or a
   Qdrant server. Embedded mode allows a single process at a time to open the directory.
 
-Payloads carry only ``document_id`` and user metadata (for filtering). Chunk text lives in the
-SQLite store.
+Payloads carry ``document_id``, user metadata (``user``) and the document's access groups
+(``access``, absent for public documents), all for filtering. Chunk text lives in the metadata
+store.
 """
 
 from __future__ import annotations
@@ -27,7 +28,21 @@ from rag_engine.core.models import DistanceMetric, MetadataFilter
 from rag_engine.core.protocols import FloatArray, VectorRecord
 
 
-def payload_matches(payload: dict[str, Any], filters: MetadataFilter | None) -> bool:
+def payload_visible(payload: dict[str, Any], access_groups: frozenset[str] | None) -> bool:
+    """Whether a caller with ``access_groups`` (``None``: unrestricted) may see a point."""
+    if access_groups is None:
+        return True
+    groups = payload.get("access") or ()
+    return not groups or not access_groups.isdisjoint(groups)
+
+
+def payload_matches(
+    payload: dict[str, Any],
+    filters: MetadataFilter | None,
+    access_groups: frozenset[str] | None = None,
+) -> bool:
+    if not payload_visible(payload, access_groups):
+        return False
     if not filters:
         return True
     user = payload.get("user", {})
@@ -120,7 +135,12 @@ class InMemoryVectorStore:
                     store.payloads[pos] = dict(payload)
 
     def search(
-        self, collection: str, vector: FloatArray, limit: int, filters: MetadataFilter | None = None
+        self,
+        collection: str,
+        vector: FloatArray,
+        limit: int,
+        filters: MetadataFilter | None = None,
+        access_groups: frozenset[str] | None = None,
     ) -> list[tuple[str, float]]:
         with self._lock:
             store = self._get(collection)
@@ -143,7 +163,7 @@ class InMemoryVectorStore:
             order = np.argsort(scores, kind="stable")
         results: list[tuple[str, float]] = []
         for index in order:
-            if payload_matches(payloads[index], filters):
+            if payload_matches(payloads[index], filters, access_groups):
                 results.append((ids[index], float(scores[index])))
                 if len(results) >= limit:
                     break
@@ -226,11 +246,12 @@ class QdrantVectorStore:
             )
             # Payload indexes speed up filtered search on a server; embedded mode ignores them.
             if not self._embedded:
-                self._client.create_payload_index(
-                    name,
-                    field_name="document_id",
-                    field_schema=self._models.PayloadSchemaType.KEYWORD,
-                )
+                for field_name in ("document_id", "access"):
+                    self._client.create_payload_index(
+                        name,
+                        field_name=field_name,
+                        field_schema=self._models.PayloadSchemaType.KEYWORD,
+                    )
         except Exception as exc:
             raise VectorStoreError(self.name, f"could not create collection: {exc}") from exc
 
@@ -309,12 +330,22 @@ class QdrantVectorStore:
                 self.name, f"payload update failed: {exc}", retryable=True
             ) from exc
 
-    def _filter(self, filters: MetadataFilter | None) -> Any:
-        if not filters:
+    def _filter(
+        self, filters: MetadataFilter | None, access_groups: frozenset[str] | None = None
+    ) -> Any:
+        if not filters and access_groups is None:
             return None
         m = self._models
-        conditions = []
-        for key, value in filters.items():
+        conditions: list[Any] = []
+        if access_groups is not None:
+            # Missing, null and empty ``access`` all count as empty: public documents.
+            public = m.IsEmptyCondition(is_empty=m.PayloadField(key="access"))
+            if access_groups:
+                shared = m.FieldCondition(key="access", match=m.MatchAny(any=sorted(access_groups)))
+                conditions.append(m.Filter(should=[public, shared]))
+            else:
+                conditions.append(public)
+        for key, value in (filters or {}).items():
             field_name = "document_id" if key == "document_id" else f"user.{key}"
             match = (
                 m.MatchAny(any=list(value))
@@ -326,14 +357,19 @@ class QdrantVectorStore:
 
     @_locked
     def search(
-        self, collection: str, vector: FloatArray, limit: int, filters: MetadataFilter | None = None
+        self,
+        collection: str,
+        vector: FloatArray,
+        limit: int,
+        filters: MetadataFilter | None = None,
+        access_groups: frozenset[str] | None = None,
     ) -> list[tuple[str, float]]:
         try:
             response = self._client.query_points(
                 self._name(collection),
                 query=np.asarray(vector).tolist(),
                 limit=limit,
-                query_filter=self._filter(filters),
+                query_filter=self._filter(filters, access_groups),
                 with_payload=False,
             )
         except Exception as exc:

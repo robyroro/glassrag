@@ -70,8 +70,18 @@ against, what is implemented, and what is not.
   mode.
 - API keys can be limited to a list of collections; the check happens server-side on every
   request. Collection listing is filtered by scope.
-- **Not implemented:** per-document access control within a collection; multi-tenant isolation
-  beyond collections.
+- Within a collection, API keys can be restricted to access groups. Documents carry their groups
+  in the metadata store and in the vector payload of their chunks; both retrievers filter by
+  them before ranking, and retrieval then checks every returned chunk's document in the metadata
+  store, so a vector payload left stale by an interrupted change cannot widen access. Document
+  reads answer 404 for documents the key cannot see; writes apply only to documents it owns;
+  routes that read or change the whole collection (creating or deleting it, evaluation) are 403
+  for restricted keys. Tests cover each retrieval mode and route.
+- **Residual risk:** a restricted key can learn that a source key is taken (re-uploading it fails
+  with `forbidden`) and still sees collection-wide counts. Groups are labels in the server
+  configuration: there are no users, roles, group hierarchies or deny rules.
+- **Not implemented:** identity providers and per-user tokens; multi-tenant isolation beyond
+  collections and groups.
 
 ### Server-side request forgery
 

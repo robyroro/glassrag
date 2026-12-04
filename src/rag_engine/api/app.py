@@ -35,6 +35,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from rag_engine import __version__
 from rag_engine.api.evaluation import add_evaluation_routes
 from rag_engine.api.schemas import (
+    AccessGroupsUpdate,
     BulkDelete,
     BulkMetadataPatch,
     ChunkList,
@@ -64,6 +65,7 @@ from rag_engine.core.errors import (
     AccessDeniedError,
     ConfigurationError,
     ConflictError,
+    DocumentNotFoundError,
     DocumentRejectedError,
     EvalSetRejectedError,
     GenerationError,
@@ -83,6 +85,8 @@ from rag_engine.core.models import (
     IngestionItemResult,
     MetadataUpdateReport,
     RetrievalResult,
+    can_write,
+    normalize_access_groups,
 )
 from rag_engine.engine import IngestionSource, RAGEngine
 from rag_engine.evaluation.live import LiveEvaluator
@@ -140,6 +144,27 @@ def _safe_filename(name: str | None) -> str:
     base = PurePath((name or "upload").replace("\\", "/")).name
     base = _UNSAFE_FILENAME_RE.sub("", base).strip() or "upload"
     return base[:255]
+
+
+def _access_groups_form(raw: str | None, caller: frozenset[str] | None) -> tuple[str, ...] | None:
+    """Parse the ``access_groups`` form field: a JSON list, checked against the caller's groups."""
+    if raw is None:
+        return None
+    try:
+        value = json.loads(raw)
+    except ValueError as exc:
+        raise InvalidInputError("access_groups must be a JSON list of group names") from exc
+    if not isinstance(value, list):
+        raise InvalidInputError("access_groups must be a JSON list of group names")
+    try:
+        groups = normalize_access_groups(value)
+    except ValueError as exc:
+        raise InvalidInputError(str(exc)) from exc
+    if caller is not None and not can_write(groups, caller):
+        raise AccessDeniedError(
+            "access groups must be a non-empty subset of the groups of this API key"
+        )
+    return groups
 
 
 def _page_offset(count: int, limit: int, offset: int) -> int | None:
@@ -349,7 +374,7 @@ def create_app(
         tags=["collections"],
     )
     def create_collection(body: CollectionCreate, who: Caller) -> CollectionInfo:
-        who.require(body.name)
+        who.require(body.name, whole_collection=True)
         return rag.create_collection(body.name)
 
     @app.get(
@@ -362,7 +387,7 @@ def create_app(
     @app.delete(f"{API_PREFIX}/collections/{{name}}", status_code=204, tags=["collections"])
     def delete_collection(name: str, who: Caller) -> Response:
         """Delete the collection with all documents, chunks, lexical postings and vectors."""
-        who.require(name)
+        who.require(name, whole_collection=True)
         rag.delete_collection(name)
         return Response(status_code=204)
 
@@ -381,9 +406,9 @@ def create_app(
         q: Annotated[str | None, Query(max_length=200)] = None,
     ) -> DocumentPage:
         """List documents by source key; ``q`` keeps those whose title or source key contains
-        it (ASCII case ignored)."""
+        it (ASCII case ignored). A key restricted to access groups sees only its documents."""
         who.require(name)
-        items = rag.list_documents(name, limit, offset, q)
+        items = rag.list_documents(name, limit, offset, q, who.groups)
         return DocumentPage(
             items=items,
             limit=limit,
@@ -398,7 +423,7 @@ def create_app(
     )
     def get_document(name: str, document_id: str, who: Caller) -> Document:
         who.require(name)
-        return rag.get_document(name, document_id)
+        return rag.get_document(name, document_id, who.groups)
 
     @app.get(
         f"{API_PREFIX}/collections/{{name}}/documents/{{document_id}}/chunks",
@@ -407,7 +432,7 @@ def create_app(
     )
     def list_chunks(name: str, document_id: str, who: Caller) -> ChunkList:
         who.require(name)
-        return ChunkList(items=rag.list_chunks(name, document_id))
+        return ChunkList(items=rag.list_chunks(name, document_id, who.groups))
 
     @app.delete(
         f"{API_PREFIX}/collections/{{name}}/documents/{{document_id}}",
@@ -418,7 +443,8 @@ def create_app(
         """Delete a document and remove its chunks from the lexical and vector indexes."""
         who.require(name)
         return DeletedDocument(
-            document_id=document_id, chunks_removed=rag.delete_document(name, document_id)
+            document_id=document_id,
+            chunks_removed=rag.delete_document(name, document_id, who.groups),
         )
 
     @app.patch(
@@ -431,11 +457,12 @@ def create_app(
     ) -> MetadataUpdateReport:
         """Apply one metadata patch to several documents without re-indexing them.
 
-        IDs not in the collection are listed in ``missing``.
+        IDs not in the collection, or of documents the key may not change, are listed in
+        ``missing``.
         """
         who.require(name)
         return rag.update_documents_metadata(
-            name, body.document_ids, set=body.set, remove=body.remove
+            name, body.document_ids, set=body.set, remove=body.remove, caller_groups=who.groups
         )
 
     @app.patch(
@@ -448,7 +475,27 @@ def create_app(
     ) -> Document:
         """Set and remove metadata keys without re-indexing; filters see the change at once."""
         who.require(name)
-        return rag.update_document_metadata(name, document_id, set=body.set, remove=body.remove)
+        return rag.update_document_metadata(
+            name, document_id, set=body.set, remove=body.remove, caller_groups=who.groups
+        )
+
+    @app.put(
+        f"{API_PREFIX}/collections/{{name}}/documents/{{document_id}}/access",
+        response_model=Document,
+        tags=["documents"],
+    )
+    def set_access_groups(
+        name: str, document_id: str, body: AccessGroupsUpdate, who: Caller
+    ) -> Document:
+        """Replace the document's access groups without re-indexing it. A key restricted to
+        access groups may change only documents it owns, to a non-empty subset of its groups."""
+        who.require(name)
+        report = rag.set_access_groups(
+            name, [document_id], body.access_groups, caller_groups=who.groups
+        )
+        if not report.updated:
+            raise DocumentNotFoundError(document_id)
+        return report.updated[0]
 
     @app.post(
         f"{API_PREFIX}/collections/{{name}}/documents/delete",
@@ -456,13 +503,19 @@ def create_app(
         tags=["documents"],
     )
     def delete_documents(name: str, body: BulkDelete, who: Caller) -> BulkDeleteReport:
-        """Delete several documents. IDs not in the collection are listed in ``missing``."""
+        """Delete several documents. IDs not in the collection, or of documents the key may
+        not change, are listed in ``missing``."""
         who.require(name)
-        return rag.delete_documents(name, body.document_ids)
+        return rag.delete_documents(name, body.document_ids, who.groups)
 
     # -- ingestion -----------------------------------------------------------
 
-    def _run_job(job_id: str, collection: str, sources: list[IngestionSource]) -> None:
+    def _run_job(
+        job_id: str,
+        collection: str,
+        sources: list[IngestionSource],
+        caller_groups: frozenset[str] | None = None,
+    ) -> None:
         done: list[dict[str, Any]] = []
 
         def progress(processed: int, total: int, item: IngestionItemResult) -> None:
@@ -470,7 +523,13 @@ def create_app(
             rag.store.save_job(job_id, collection, "running", total, processed, done)
 
         try:
-            rag.ingest_sources(collection, sources, progress=progress, total=len(sources))
+            rag.ingest_sources(
+                collection,
+                sources,
+                progress=progress,
+                total=len(sources),
+                caller_groups=caller_groups,
+            )
             rag.store.save_job(job_id, collection, "completed", len(sources), len(done), done)
         except Exception:
             logger.exception("ingestion job %s failed", job_id)
@@ -491,6 +550,13 @@ def create_app(
         metadata: Annotated[
             str | None, Form(description="JSON object applied to every document.")
         ] = None,
+        access_groups: Annotated[
+            str | None,
+            Form(
+                description="JSON list of access groups for every document ([] for none). "
+                "Unset: a replaced document keeps its groups; a new one gets those of the key."
+            ),
+        ] = None,
         wait: Annotated[
             bool, Query(description="Ingest synchronously and return the final job.")
         ] = False,
@@ -508,6 +574,7 @@ def create_app(
             isinstance(v, str | int | float | bool) or v is None for v in meta.values()
         ):
             raise InvalidInputError("metadata must be a flat JSON object of scalar values")
+        groups = _access_groups_form(access_groups, who.groups)
         sources: list[IngestionSource] = []
         for upload in files:
             data = await upload.read(api.max_upload_bytes + 1)
@@ -524,15 +591,16 @@ def create_app(
                     source_uri=name,
                     mime_type=upload.content_type,
                     metadata=meta,
+                    access_groups=groups,
                 )
             )
         job_id = uuid.uuid4().hex
         rag.store.save_job(job_id, collection, "queued", len(sources), 0, [])
         if wait:
-            _run_job(job_id, collection, sources)
+            _run_job(job_id, collection, sources, who.groups)
             status = 200
         else:
-            background.add_task(_run_job, job_id, collection, sources)
+            background.add_task(_run_job, job_id, collection, sources, who.groups)
             status = 202
         job = rag.store.get_job(job_id)
         return JSONResponse(job, status_code=status)
@@ -558,6 +626,7 @@ def create_app(
             filters=body.filters,
             rerank=body.rerank,
             candidate_k=body.candidate_k,
+            access_groups=who.groups,
         )
 
     @app.post(
@@ -589,6 +658,7 @@ def create_app(
             "rerank": body.rerank,
             "budget_tokens": body.budget_tokens,
             "options": options,
+            "access_groups": who.groups,
         }
         if not body.stream:
             return rag.query(body.question, body.collection, **kwargs)
