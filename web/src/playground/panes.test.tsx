@@ -136,6 +136,32 @@ describe("TracePane", () => {
     expect(screen.getByRole("region", { name: "Trace" })).not.toHaveTextContent("1 chunks");
   });
 
+  test("explains a routed query and an adaptive cut", () => {
+    const trace = RETRIEVAL.trace;
+    const stage = (name: string, detail: Record<string, unknown>) => ({
+      name,
+      score_kind: null,
+      candidates: [],
+      latency_ms: 0,
+      detail,
+    });
+    const routed = {
+      ...RETRIEVAL,
+      trace: {
+        ...trace,
+        stages: [
+          stage("routing", { requested: "auto", chosen: "sparse", reason: "short query with identifiers or quoted text" }),
+          ...trace.stages,
+          stage("adaptive_depth", { signal: "dense", kept: 3, top_k: 8, ratio: 0.5, min_k: 1 }),
+        ],
+      },
+    };
+    render(<TracePane state={{ ...done, retrieval: routed }} />);
+    const pane = screen.getByRole("region", { name: "Trace" });
+    expect(pane).toHaveTextContent("Routed to sparse: short query with identifiers or quoted text");
+    expect(pane).toHaveTextContent("Adaptive depth kept 3 of 8 hits (signal: dense)");
+  });
+
   test("invites a query before the first run", () => {
     render(<TracePane state={initialState} />);
     expect(screen.getByText("Run a query to see how it was retrieved.")).toBeInTheDocument();

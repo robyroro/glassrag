@@ -57,6 +57,7 @@ class RetrievalMode(StrEnum):
     DENSE = "dense"
     SPARSE = "sparse"
     HYBRID = "hybrid"
+    AUTO = "auto"  # chosen per query by the router; traces record the mode that ran
 
 
 class SegmentKind(StrEnum):

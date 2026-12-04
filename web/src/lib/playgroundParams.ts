@@ -95,7 +95,7 @@ export function parseFilters(text: string): { filters: MetadataFilter | null; er
   return { filters: value as Record<string, FilterValue>, error: null };
 }
 
-const MODES: readonly RetrievalModeValue[] = ["hybrid", "dense", "sparse"];
+const MODES: readonly RetrievalModeValue[] = ["hybrid", "dense", "sparse", "auto"];
 
 function boundedNumber(text: string | null, min: number, max: number, integer = true): number | null {
   if (text === null || text.trim() === "") {

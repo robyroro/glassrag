@@ -97,6 +97,7 @@ class BenchmarkConfig:
     ignore_identical_ids: bool = False
     scopes: tuple[str, ...] = ("corpus",)
     evidence_budgets: tuple[int, ...] = ()
+    evidence_returned: bool = False
     source: Path | None = None
 
     def result_name(self, variant: str, scope: str) -> str:
@@ -163,6 +164,12 @@ def load_benchmark_config(path: str | Path) -> BenchmarkConfig:
     budgets = tuple(sorted({int(b) for b in raw.get("evidence_budgets", ())}))
     if any(b <= 0 for b in budgets):
         raise ConfigurationError("evidence_budgets must be positive token counts")
+    evidence_returned = bool(raw.get("evidence_returned", False))
+    if evidence_returned and budgets:
+        raise ConfigurationError(
+            "evidence_returned measures the hits a variant returns (its top_k and adaptive depth);"
+            " evidence_budgets fill a budget from the candidates: choose one"
+        )
     return BenchmarkConfig(
         name=str(raw.get("name", path.stem)),
         dataset=dataset,
@@ -177,6 +184,7 @@ def load_benchmark_config(path: str | Path) -> BenchmarkConfig:
         ignore_identical_ids=bool(raw.get("ignore_identical_ids", False)),
         scopes=scopes,
         evidence_budgets=budgets,
+        evidence_returned=evidence_returned,
         source=path.resolve(),
     )
 
@@ -436,8 +444,9 @@ class BenchmarkRunner:
                 "passages": sum(e.passages for e in evidence.values()),
                 "unlocated_passages": sum(e.unlocated for e in evidence.values()),
             }
-            if self.config.evidence_budgets
+            if self.config.evidence_budgets or self.config.evidence_returned
             else None,
+            "evidence_returned": self.config.evidence_returned,
             "metric_definitions": {
                 "recall@k": "relevant documents in top k / all relevant documents",
                 "precision@k": "relevant documents in top k / k",
@@ -454,6 +463,8 @@ class BenchmarkRunner:
                 "evidence_recall@B": "chunks in rank order fill B tokens (the last one cut "
                 "proportionally); mean fraction of evidence characters covered, best annotator",
                 "evidence_hit@B": "1 if some evidence passage is at least half covered within B",
+                "returned_*": "with evidence_returned: the hits the variant returns (top_k, "
+                "adaptive depth): their number, tokens, evidence recall and hit with no budget",
                 "answer_metrics": "EM, token F1, containment (SQuAD normalization)",
                 "abstentions": "an abstention on an answerable query scores 0 on answer metrics",
                 "judging": "all metrics are deterministic; no model-judged metrics are computed",
@@ -506,7 +517,7 @@ class BenchmarkRunner:
         self, dataset: EvalDataset, settings: Settings
     ) -> dict[str, LocatedEvidence]:
         """Evidence spans per query, in the extracted text that chunk offsets refer to."""
-        if not self.config.evidence_budgets:
+        if not self.config.evidence_budgets and not self.config.evidence_returned:
             return {}
         wanted = {doc for q in dataset.queries if q.evidence for doc in dataset.qrels.get(q.id, {})}
         texts: dict[str, str] = {}
@@ -556,9 +567,11 @@ class BenchmarkRunner:
             )
         answer_records: list[dict[str, Any]] = []
         warnings: set[str] = set()
-        top_k = min(max_k * 3, engine.settings.retrieval.candidate_k)
+        top_k: int | None = min(max_k * 3, engine.settings.retrieval.candidate_k)
         if budgets:
             top_k = engine.settings.retrieval.candidate_k
+        if self.config.evidence_returned:
+            top_k = None  # the variant's own top_k and adaptive depth decide
 
         for query in dataset.queries:
             qrels = dataset.qrels.get(query.id, {})
@@ -603,7 +616,7 @@ class BenchmarkRunner:
                 for name, value in scores.items():
                     sums[name] += value
                 located = evidence.get(query.id)
-                if budgets and located is not None:
+                if (budgets or self.config.evidence_returned) and located is not None:
                     chunks = [
                         SelectedChunk(
                             document=doc_map.get(hit.chunk.metadata.document_id, ""),
@@ -613,7 +626,16 @@ class BenchmarkRunner:
                         )
                         for hit in retrieval.hits
                     ]
-                    passage_scores = evidence_metrics(chunks, located, budgets)
+                    if self.config.evidence_returned:
+                        returned = evidence_metrics(chunks, located, [10**9])
+                        passage_scores = {
+                            "returned_chunks": float(len(chunks)),
+                            "returned_tokens": float(sum(c.token_count for c in chunks)),
+                            "returned_evidence_recall": returned["evidence_recall@1000000000"],
+                            "returned_evidence_hit": returned["evidence_hit@1000000000"],
+                        }
+                    else:
+                        passage_scores = evidence_metrics(chunks, located, budgets)
                     for name, value in passage_scores.items():
                         evidence_sums[name] += value
                     scores = {**scores, **passage_scores}
@@ -643,7 +665,7 @@ class BenchmarkRunner:
         summary: dict[str, Any] = {
             "queries": len(rows),
             "judged_queries": judged,
-            "evidence_queries": evaluated if budgets else None,
+            "evidence_queries": evaluated if budgets or self.config.evidence_returned else None,
             "retrieval": retrieval_summary,
             "latency": {
                 name: latency_summary(values) for name, values in sorted(latencies.items())
@@ -769,6 +791,27 @@ def render_summary(manifest: dict[str, Any], results: dict[str, Any]) -> str:
             "Recall@B: chunks in rank order fill B tokens (the last one cut proportionally); mean "
             "fraction of the evidence characters they contain, best annotator. Hit@B: some "
             "passage at least half covered.",
+        ]
+    if manifest.get("evidence_returned"):
+        lines += [
+            "",
+            "## Evidence in the returned hits",
+            "",
+            "| Variant | Hits | Tokens | Evidence recall | Evidence hit |",
+            "|---|---:|---:|---:|---:|",
+        ]
+        for name, result in results.items():
+            r = result["retrieval"]
+            if "returned_tokens" not in r:
+                continue
+            lines.append(
+                f"| {name} | {r['returned_chunks']:.2f} | {r['returned_tokens']:.0f} "
+                f"| {r['returned_evidence_recall']:.3f} | {r['returned_evidence_hit']:.3f} |"
+            )
+        lines += [
+            "",
+            "Means over the queries with evidence: hits and tokens returned, and the fraction of "
+            "evidence characters inside them (best annotator), with no budget.",
         ]
     generation = {n: r["generation"] for n, r in results.items() if "generation" in r}
     if generation:

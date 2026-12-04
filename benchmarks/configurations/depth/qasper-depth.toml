@@ -1,0 +1,66 @@
+# Adaptive retrieval depth on Qasper, within the question's paper (scope 'document').
+# Fetch the dataset with: rag-engine benchmark datasets fetch qasper
+#
+# Every variant searches the same index (recursive chunks of 256 tokens). Fixed depths return
+# exactly top_k hits; the adaptive variants return up to 12 and stop when relevance drops below
+# `ratio` of the best hit. evidence_returned measures how much of the annotated evidence the
+# returned hits contain and how many tokens they cost, so a depth policy is judged on both.
+
+name = "qasper-depth"
+dataset = "../../datasets/qasper"
+split = "test"
+k_values = [1, 5, 10]
+seed = 13
+scopes = ["document"]
+evidence_returned = true
+
+[base.embedding]
+provider = "fastembed"
+model = "BAAI/bge-small-en-v1.5"
+
+[base.chunking]
+strategy = "recursive"
+max_tokens = 256
+overlap_tokens = 32
+
+[base.retrieval]
+mode = "hybrid"
+candidate_k = 50
+
+[[variants]]
+name = "top3"
+retrieval = { top_k = 3 }
+
+[[variants]]
+name = "top5"
+retrieval = { top_k = 5 }
+
+[[variants]]
+name = "top8"
+retrieval = { top_k = 8 }
+
+[[variants]]
+name = "top12"
+retrieval = { top_k = 12 }
+
+[[variants]]
+name = "adaptive-0.3"
+retrieval = { top_k = 12, adaptive_depth = { enabled = true, min_k = 2, ratio = 0.3 } }
+
+[[variants]]
+name = "adaptive-0.5"
+retrieval = { top_k = 12, adaptive_depth = { enabled = true, min_k = 2, ratio = 0.5 } }
+
+[[variants]]
+name = "adaptive-0.7"
+retrieval = { top_k = 12, adaptive_depth = { enabled = true, min_k = 2, ratio = 0.7 } }
+
+[[variants]]
+name = "rerank-top5"
+retrieval = { top_k = 5 }
+reranking = { provider = "fastembed", model = "Xenova/ms-marco-MiniLM-L-6-v2", depth = 30 }
+
+[[variants]]
+name = "rerank-adaptive-0.5"
+retrieval = { top_k = 12, adaptive_depth = { enabled = true, min_k = 2, ratio = 0.5 } }
+reranking = { provider = "fastembed", model = "Xenova/ms-marco-MiniLM-L-6-v2", depth = 30 }

@@ -139,7 +139,7 @@ export interface MetricsSnapshot {
 
 export type FilterValue = string | number | boolean | string[] | number[];
 export type MetadataFilter = Record<string, FilterValue>;
-export type RetrievalModeValue = "hybrid" | "dense" | "sparse";
+export type RetrievalModeValue = "hybrid" | "dense" | "sparse" | "auto";
 
 export interface Candidate {
   chunk_id: string;

@@ -333,6 +333,71 @@ the short BEIR documents.
 Notes: indexing took 613-1,036 s per chunking (416 documents, 4,229-16,475 chunks). The suite's
 own summary prints the 54 results as columns of one row; read `suite.json` or this table instead.
 
+## 2026-12-04 — Query routing, offline (`20261203T183644Z_retrieval-v1`)
+
+`scripts/routing_analysis.py` on the retrieval-v1 suite report, router thresholds at their defaults
+(fixed before this evaluation: lookups of at most 4 words with an identifier or quotes go to
+sparse, queries of at least 32 words to dense, the rest to hybrid). Each query is scored by the
+mode the router picks, which is exact because all modes ran on the same index. nDCG@10:
+
+| Benchmark | Routed sparse / dense / hybrid | hybrid | auto | auto - hybrid [95% CI] | p (Holm) | oracle |
+|---|---|---:|---:|---|---:|---:|
+| SciFact | 0 / 0 / 300 | 0.712 | 0.712 | +0.000 | 1.000 | 0.805 |
+| NFCorpus | 1 / 0 / 322 | 0.359 | 0.358 | -0.000 [-0.001, +0.000] | 1.000 | 0.399 |
+| ArguAna | 0 / 1406 / 0 | 0.548 | 0.599 | +0.051 [+0.038, +0.066] | <0.001 | 0.676 |
+| SCIDOCS | 3 / 0 / 997 | 0.190 | 0.189 | -0.000 [-0.000, +0.000] | 1.000 | 0.242 |
+| MIRACL sw | 1 / 0 / 481 | 0.368 | 0.368 | +0.000 | 1.000 | 0.492 |
+| MIRACL yo | 0 / 0 / 119 | 0.422 | 0.422 | +0.000 | 1.000 | 0.623 |
+
+- Only ArguAna changes: every query is a whole argument (long), so all go to dense, the best mode
+  there. Nowhere does routing lose measurably.
+- The rules almost never fire elsewhere: these benchmarks have few identifier lookups and few long
+  queries. The large gap to the oracle (for example 0.805 against 0.712 on SciFact) shows that the
+  best mode varies from query to query, but not in a way the query's form predicts.
+- BM25 is the best mode on MIRACL Swahili and Yoruba, and the router does not pick it: what makes
+  BM25 win there is the weak embedding model, not the query.
+
+Decision: `hybrid` stays the default; `auto` is available and helps where queries are long
+paragraphs (as in ArguAna) or identifier lookups.
+
+## 2026-12-04 — Adaptive retrieval depth (`20261204T004310Z_qasper-depth`)
+
+Config: `benchmarks/configurations/depth/qasper-depth.toml`, commit 85c21bd (clean tree). Qasper,
+document scope, one index (recursive 256-token chunks, bge-small-en-v1.5), hybrid retrieval,
+1,309 questions with evidence. `evidence_returned`: the share of the evidence text inside the hits
+each variant returns, and what those hits cost in tokens.
+
+| Variant | Hits | Tokens | Evidence recall | Evidence hit |
+|---|---:|---:|---:|---:|
+| top 3 | 3.00 | 613 | 0.593 | 0.653 |
+| top 5 | 5.00 | 1,018 | 0.728 | 0.784 |
+| top 8 | 7.95 | 1,618 | 0.849 | 0.886 |
+| top 12 | 11.76 | 2,383 | 0.929 | 0.953 |
+| adaptive, ratio 0.7 | 3.71 | 755 | 0.649 | 0.701 |
+| adaptive, ratio 0.5 | 6.35 | 1,287 | 0.767 | 0.814 |
+| adaptive, ratio 0.3 | 9.21 | 1,867 | 0.869 | 0.901 |
+| rerank, top 5 | 5.00 | 1,011 | 0.772 | 0.826 |
+| rerank, adaptive 0.5 | 3.55 | 710 | 0.626 | 0.688 |
+
+Adaptive variants return up to 12 hits, at least 2. Paired comparisons of evidence recall
+(`benchmark compare`, unadjusted):
+
+- Adaptive depth lies on the fixed-depth curve. Each adaptive variant finds more than the fixed
+  depth below it and less than the one above, in proportion to the tokens it returns: ratio 0.5
+  against top 5 gains +0.039 [+0.022, +0.057] for +268 tokens (+0.14 per 1,000 tokens), while
+  going from top 5 to top 8 gains +0.20 per 1,000 tokens. Ratio 0.7 against top 3 (+0.39 per
+  1,000) is close to the top 3 → top 5 step (+0.33), and ratio 0.3 against top 8 (+0.08) is below
+  top 8 → top 12 (+0.10). The relevance signals (dense similarity, or the reranker score) do not
+  say where the evidence stops any better than rank does.
+- The reranker (MiniLM-L6, depth 30) helps here: at five hits, +0.044 [+0.024, +0.066] evidence
+  recall for the same tokens (p < 0.001), at about 0.73 s more per query (p50 784 against 58 ms).
+  On the BEIR suite it mostly did not; within one long document, ordering passages matters more
+  than finding documents.
+
+Decision: adaptive depth stays off by default; `top_k` is the better control of the
+evidence/cost trade-off. Reranking stays opt-in for its latency, with this result noted in the
+configuration guide.
+
 ## Next experiments
 
 1. Persist the BM25 arrays across restarts if start-up rebuilds matter for large collections.

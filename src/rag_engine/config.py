@@ -109,6 +109,32 @@ class SparseSettings(_Section):
     )
 
 
+class RoutingSettings(_Section):
+    """Rules of ``mode = "auto"`` (see ``rag_engine.retrieval.routing``)."""
+
+    lookup_max_words: int = Field(
+        default=4,
+        ge=0,
+        description="Queries this short that contain identifiers or quoted text use sparse.",
+    )
+    long_query_words: int = Field(
+        default=32, ge=1, description="Queries at least this long use dense."
+    )
+
+
+class AdaptiveDepthSettings(_Section):
+    """Return fewer than ``top_k`` hits when relevance drops off."""
+
+    enabled: bool = False
+    min_k: int = Field(default=1, ge=1, description="Always return at least this many hits.")
+    ratio: float = Field(
+        default=0.5,
+        ge=0.0,
+        le=1.0,
+        description="Keep hits whose normalized relevance is at least this fraction of the best.",
+    )
+
+
 class RetrievalSettings(_Section):
     mode: RetrievalMode = RetrievalMode.HYBRID
     top_k: int = Field(default=5, ge=1, le=200)
@@ -118,6 +144,8 @@ class RetrievalSettings(_Section):
     dense_weight: float = Field(default=1.0, ge=0)
     sparse_weight: float = Field(default=1.0, ge=0)
     sparse: SparseSettings = Field(default_factory=SparseSettings)
+    routing: RoutingSettings = Field(default_factory=RoutingSettings)
+    adaptive_depth: AdaptiveDepthSettings = Field(default_factory=AdaptiveDepthSettings)
 
 
 class RerankingSettings(_Section):

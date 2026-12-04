@@ -348,6 +348,51 @@ def test_scope_and_budget_validation(tmp_path: Path) -> None:
     assert cfg.result_name("a", "document") == "a@document"
 
 
+def test_evidence_in_returned_hits_with_adaptive_depth(tmp_path: Path) -> None:
+    dataset = _long_documents(tmp_path / "long")
+    config = BenchmarkConfig(
+        name="returned",
+        dataset=dataset,
+        k_values=(1,),
+        base={
+            "embedding": {"provider": "hashing", "dimension": 64},
+            "chunking": {"max_tokens": 48, "overlap_tokens": 0},
+            "retrieval": {"mode": "dense"},
+        },
+        variants=(
+            Variant("top2", {"retrieval": {"top_k": 2}}),
+            Variant("top8", {"retrieval": {"top_k": 8}}),
+            Variant(
+                "adaptive",
+                {"retrieval": {"top_k": 8, "adaptive_depth": {"enabled": True, "ratio": 0.6}}},
+            ),
+        ),
+        scopes=("document",),
+        evidence_returned=True,
+    )
+    report = BenchmarkRunner(config, output_root=tmp_path / "r").run()
+    results = json.loads((report / "results.json").read_text(encoding="utf-8"))
+    top2, top8, adaptive = (results[f"{n}@document"]["retrieval"] for n in ("top2", "top8",
+                                                                            "adaptive"))  # fmt: skip
+    assert top2["returned_chunks"] <= 2 < top8["returned_chunks"]
+    assert top2["returned_tokens"] < top8["returned_tokens"]
+    assert top2["returned_evidence_recall"] <= top8["returned_evidence_recall"]
+    assert 1 <= adaptive["returned_chunks"] <= top8["returned_chunks"]
+    summary = (report / "summary.md").read_text(encoding="utf-8")
+    assert "## Evidence in the returned hits" in summary and "| adaptive@document |" in summary
+
+
+def test_evidence_returned_excludes_budgets(tmp_path: Path) -> None:
+    path = tmp_path / "b.toml"
+    path.write_text(
+        'dataset = "x"\nevidence_returned = true\nevidence_budgets = [64]\n'
+        '[[variants]]\nname = "a"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigurationError, match="choose one"):
+        load_benchmark_config(path)
+
+
 def test_aggregate_metrics_keep_six_decimals(tmp_path: Path) -> None:
     config = BenchmarkConfig(
         name="decimals",

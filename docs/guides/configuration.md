@@ -42,15 +42,17 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 | `token_counter` | `regex` | `regex` (words + punctuation) or `hf:<tokenizer>` (Hugging Face `tokenizers`) |
 | `contextual_headers` | `true` | Prefix title and heading path to the embedded/indexed text |
 | **retrieval** | | |
-| `mode` | `hybrid` | `dense`, `sparse`, `hybrid` |
-| `top_k`, `candidate_k` | 5, 50 | Results returned; candidates per first-stage retriever |
+| `mode` | `hybrid` | `dense`, `sparse`, `hybrid`, or `auto` (routed per query; see [Query routing and adaptive depth](#query-routing-and-adaptive-depth)) |
+| `top_k`, `candidate_k` | 5, 50 | Results returned (at most, with adaptive depth); candidates per first-stage retriever |
+| `routing.lookup_max_words`, `routing.long_query_words` | 4, 32 | `auto` mode: a query of at most this many words with identifiers or quoted text goes to `sparse`; one of at least this many words goes to `dense` |
+| `adaptive_depth.enabled`, `.ratio`, `.min_k` | `false`, 0.5, 1 | Return fewer than `top_k` hits when relevance drops below `ratio` of the best hit, never fewer than `min_k` |
 | `fusion` | `rrf` | `rrf` or `convex` (min-max normalized weighted sum) |
 | `rrf_k`, `dense_weight`, `sparse_weight` | 60, 1.0, 1.0 | Fusion parameters |
 | `sparse.k1`, `sparse.b` | 1.2, 0.75 | BM25 parameters |
 | `sparse.stopwords` | `none` | `none` or `english` |
 | `sparse.split_identifiers` | `true` | Index parts of identifiers such as `ERR_CONN_RESET` |
 | **reranking** | | |
-| `provider` | `none` | `none`, `fastembed` or `sentence_transformers` |
+| `provider` | `none` | `none`, `fastembed` or `sentence_transformers`. Measured: no consistent gain over hybrid on the short BEIR documents, +0.044 evidence recall within long papers (Qasper), about 0.7 s per query on CPU |
 | `model` | `Xenova/ms-marco-MiniLM-L-6-v2` | Any `fastembed` `TextCrossEncoder` model (e.g. `BAAI/bge-reranker-base`), or a sentence-transformers `CrossEncoder` repository |
 | `device`, `trust_remote_code` | auto, `false` | `sentence_transformers` only, as for embeddings |
 | `depth` | 20 | Candidates reranked (at least `top_k`) |
@@ -118,6 +120,35 @@ never replaces the application's global ones.
 
 Exports are batched. On shutdown rag-engine flushes what is pending; an unreachable collector
 delays shutdown by at most `timeout_s` per signal. Telemetry settings take effect at startup.
+
+## Query routing and adaptive depth
+
+With `retrieval.mode = "auto"` each query is sent to one retriever chosen from its surface form,
+with no model call:
+
+- a short lookup (at most `routing.lookup_max_words` words, containing an identifier such as
+  `ERR_CONN_RESET`, `v1.2.3` or `getUserById`, or quoted text) goes to `sparse`, which matches
+  it exactly;
+- a long query (at least `routing.long_query_words` words, such as a pasted paragraph) goes to
+  `dense`;
+- everything else goes to `hybrid`.
+
+The trace records the decision as a `routing` stage (`detail.chosen`, `detail.reason`,
+`detail.features`), and the web console shows it in the playground's trace pane. A mode given
+explicitly in a request is used as is.
+
+With `retrieval.adaptive_depth.enabled = true` a query returns up to `top_k` hits and stops early
+when relevance drops off: the relevance of each candidate is taken from the reranker score when
+reranking is on, else the dense similarity, else the BM25 score; it is min-max normalized over
+the candidates, and hits are kept while it stays at least `ratio` times the best one. At least
+`min_k` hits are always returned. The trace records an `adaptive_depth` stage with the signal
+used and the number of hits kept.
+
+Both are off by default. On the benchmark datasets `auto` matched hybrid except on ArguAna, whose
+long queries it sends to dense retrieval (+0.051 nDCG@10), and adaptive depth found no more
+evidence per token than a fixed `top_k` of similar size. Details are in the
+[experiment log](../research/experiment-log.md) (2026-12-04); the benchmark runner can measure
+both on your own data (`evidence_returned` in [Evaluation](evaluation.md)).
 
 ## Changing models
 

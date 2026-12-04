@@ -149,7 +149,7 @@ rag-engine config validate | show       validate or print the effective configur
 rag-engine collections create|list|delete|verify
 rag-engine ingest PATH... -C NAME       ingest files or directories (recursive)
 rag-engine documents list [-q TEXT] | tag ID... --set k=v --remove k | delete ID... -C NAME
-rag-engine retrieve QUERY -C NAME [--mode dense|sparse|hybrid] [--filter k=v] [--trace] [--json]
+rag-engine retrieve QUERY -C NAME [--mode dense|sparse|hybrid|auto] [--filter k=v] [--trace] [--json]
 rag-engine query QUESTION -C NAME [--stream] [--json]
 rag-engine serve [--host 127.0.0.1 --port 8000]
 rag-engine benchmark run CONFIG.toml
@@ -263,6 +263,14 @@ within 256 tokens, hybrid). Fixed and sentence chunks are worse; paragraph chunk
 default. Searching all 416 papers instead, the right paper is in the top 10 for only about half of
 the questions (they ask about "their model" or "the dataset" without naming the paper), and
 evidence recall drops to between 0.13 and 0.25.
+
+**Query routing and retrieval depth.** `retrieval.mode = "auto"` (a rule on the query's form)
+matches hybrid on five suite datasets and beats it on ArguAna (+0.051 nDCG@10), whose long queries
+it sends to dense retrieval. It routes almost no queries to BM25 (one in Swahili), although BM25
+is best on Swahili and Yoruba. On Qasper, adaptive depth returns fewer hits when relevance drops
+but finds no more evidence per token than a fixed `top_k`
+([report](benchmarks/reports/20261204T004310Z_qasper-depth/summary.md)); the reranker adds +0.044 evidence recall at five hits.
+Both features stay off by default.
 
 **BEIR SciFact, earlier detailed run** (test split, 5,183 abstracts, 300 queries; dataset
 downloaded separately, CC BY-NC 2.0). 95% bootstrap intervals over queries:

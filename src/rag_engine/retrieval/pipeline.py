@@ -31,6 +31,7 @@ from rag_engine.observability.telemetry import NOOP, Telemetry
 from rag_engine.retrieval.fusion import convex_combination, reciprocal_rank_fusion
 from rag_engine.retrieval.query import QueryProcessor
 from rag_engine.retrieval.retrievers import BM25Retriever, DenseRetriever
+from rag_engine.retrieval.routing import QueryRouter, adaptive_cut, relevance_signal
 from rag_engine.storage.sqlite import SQLiteStore
 
 logger = logging.getLogger(__name__)
@@ -99,6 +100,26 @@ class RetrievalPipeline:
         query = processed.text
 
         mode = request.mode or self._settings.mode
+        if mode is RetrievalMode.AUTO:
+            routing = self._settings.routing
+            router = QueryRouter(
+                lookup_max_words=routing.lookup_max_words,
+                long_query_words=routing.long_query_words,
+            )
+            decision, latency = self._timed("routing", lambda: router.route(query))
+            mode = decision.mode
+            stages.append(
+                StageTrace(
+                    name="routing",
+                    latency_ms=latency,
+                    detail={
+                        "requested": "auto",
+                        "chosen": decision.mode.value,
+                        "reason": decision.reason,
+                        **decision.features,
+                    },
+                )
+            )
         top_k = request.top_k or self._settings.top_k
         candidate_k = max(request.candidate_k or self._settings.candidate_k, top_k)
         collection = request.collection
@@ -158,6 +179,28 @@ class RetrievalPipeline:
                     warnings,
                     score_kind,
                 )
+
+        adaptive = self._settings.adaptive_depth
+        if adaptive.enabled:
+            present = [c.chunk_id for c in ranked if c.chunk_id in chunks]
+            signal = relevance_signal(present, stage_scores)
+            if signal is not None:
+                stage_name, values = signal
+                keep = adaptive_cut(values, ratio=adaptive.ratio, min_k=adaptive.min_k, max_k=top_k)
+                stages.append(
+                    StageTrace(
+                        name="adaptive_depth",
+                        latency_ms=0.0,
+                        detail={
+                            "signal": stage_name,
+                            "kept": keep,
+                            "top_k": top_k,
+                            "ratio": adaptive.ratio,
+                            "min_k": adaptive.min_k,
+                        },
+                    )
+                )
+                top_k = keep
 
         hits: list[RetrievedChunk] = []
         for candidate in ranked:

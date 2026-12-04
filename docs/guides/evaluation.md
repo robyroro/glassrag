@@ -135,6 +135,19 @@ scopes = ["document", "corpus"]              # default ["corpus"]
   `corpus` searches the whole collection. Each variant runs once per scope without re-indexing,
   and result names get a `@scope` suffix when more than one scope runs.
 
+`evidence_returned = true` scores the hits a variant actually returns instead of filling a fixed
+budget, so that a depth policy (a different `top_k`, or adaptive depth) is judged on both what it
+finds and what it costs: `returned_chunks`, `returned_tokens`, `returned_evidence_recall` and
+`returned_evidence_hit` per query. It cannot be combined with `evidence_budgets`, because a budget
+would hide the depth policy. `benchmarks/configurations/depth/qasper-depth.toml` compares fixed
+and adaptive depths this way.
+
+Query routing (`retrieval.mode = "auto"`) needs no new run: it picks one of the modes a suite
+already ran on the same index, so its per-query score is that mode's score.
+`scripts/routing_analysis.py SUITE_REPORT` routes every query of a suite report with `bm25`,
+`dense` and `hybrid` variants and compares the result with hybrid (paired bootstrap interval,
+Holm-adjusted randomization test) and with the per-query oracle.
+
 Corpus documents may set `"format": "md"` so that the Markdown parser keeps headings, which the
 structure strategy and contextual headers use. `benchmarks/suites/chunking-v1.toml` runs nine
 chunkings on Qasper with BM25, dense and hybrid retrieval in both scopes, compared with the

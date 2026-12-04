@@ -14,6 +14,8 @@ export function TracePane({ state }: { state: PlaygroundState }) {
   const trace = state.retrieval?.trace;
   const context = state.context;
   const generation = state.answer?.generation;
+  const routing = trace?.stages.find((stage) => stage.name === "routing");
+  const depth = trace?.stages.find((stage) => stage.name === "adaptive_depth");
   return (
     <section className="pane" aria-labelledby="trace-title">
       <div className="pane-header">
@@ -29,6 +31,18 @@ export function TracePane({ state }: { state: PlaygroundState }) {
           {trace.processed_query !== trace.original_query && (
             <p className="hint">
               Searched for <code className="mono">{trace.processed_query}</code>
+            </p>
+          )}
+          {routing && (
+            <p className="hint">
+              Routed to <span className="mono">{String(routing.detail.chosen)}</span>:{" "}
+              {String(routing.detail.reason)}
+            </p>
+          )}
+          {depth && (
+            <p className="hint">
+              Adaptive depth kept {String(depth.detail.kept)} of {String(depth.detail.top_k)} hits
+              (signal: <span className="mono">{String(depth.detail.signal)}</span>)
             </p>
           )}
           {trace.warnings.length > 0 && (
