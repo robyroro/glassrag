@@ -94,6 +94,24 @@ def build_vector_store(settings: Settings) -> VectorStore:
     cfg = settings.vector_store
     if cfg.provider == "memory":
         return InMemoryVectorStore()
+    if cfg.provider == "pgvector":
+        from rag_engine.storage.pgvector import PgVectorStore
+
+        dsn = os.environ.get(cfg.dsn_env)
+        if not dsn:
+            raise ConfigurationError(
+                f"the pgvector vector store needs a connection string in {cfg.dsn_env}"
+            )
+        return PgVectorStore(
+            dsn,
+            schema=cfg.schema_name,
+            prefix=cfg.collection_prefix,
+            index=cfg.index,
+            hnsw_m=cfg.hnsw_m,
+            hnsw_ef_construction=cfg.hnsw_ef_construction,
+            hnsw_ef_search=cfg.hnsw_ef_search,
+            connect_timeout=cfg.timeout_s,
+        )
     api_key = _secret(cfg.api_key_env, None, required=False, what="Qdrant")
     return QdrantVectorStore(
         path=None if cfg.url else settings.qdrant_path,

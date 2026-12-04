@@ -59,7 +59,8 @@ This is pre-alpha software. Before using it with sensitive data:
 
 Several API processes or hosts can share one deployment when the metadata store is PostgreSQL
 (`[metadata_store] provider = "postgres"`, see the configuration guide) and vectors live in a
-Qdrant server; multiple workers sharing one SQLite file are not supported. Background work
+Qdrant server or in the same PostgreSQL database (`[vector_store] provider = "pgvector"`);
+multiple workers sharing one SQLite file are not supported. Background work
 (ingestion jobs and evaluation runs) runs in the process that accepted the request, and an
 evaluation run interrupted by a restart is recovered by the next process that starts.
 
@@ -78,7 +79,9 @@ State lives in two places that must be backed up together:
    `pg_dump --schema=rag_engine --format=custom "$RAG_ENGINE_POSTGRES_DSN" > metadata.dump`.
 
 2. **Vectors**: for embedded Qdrant, stop the process and copy `<data_dir>/qdrant/`. For a Qdrant
-   server, use its snapshot API (`POST /collections/{name}/snapshots`).
+   server, use its snapshot API (`POST /collections/{name}/snapshots`). With pgvector, dump both
+   schemas in one consistent snapshot:
+   `pg_dump --schema=rag_engine --schema=rag_engine_vectors --format=custom "$RAG_ENGINE_POSTGRES_DSN" > rag.dump`.
 
 Restore both from the same point in time. If they diverge, `rag-engine collections verify <name>`
 reports the mismatch; vectors without chunk rows are ignored by retrieval, and missing vectors can

@@ -8,8 +8,9 @@ explicitly selected with ``-m``.
 The metadata store is SQLite. With ``RAG_ENGINE_TEST_POSTGRES_DSN`` set, the PostgreSQL store
 tests run against that database (each test in its own schema, dropped at the end of the session),
 and ``RAG_ENGINE_TEST_STORE=postgres`` makes every engine built by ``make_engine`` use PostgreSQL.
-Both variables are read once at import, before the hermetic environment fixture clears
-``RAG_ENGINE_*`` variables.
+``RAG_ENGINE_TEST_VECTORS=pgvector`` makes those engines keep their vectors in that database too
+(it needs the pgvector extension). The variables are read once at import, before the hermetic
+environment fixture clears ``RAG_ENGINE_*`` variables.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ from rag_engine.core.models import (
 )
 from rag_engine.embeddings.providers import HashingEmbedder
 from rag_engine.storage.metadata import MetadataStore, PostgresStore, SQLiteStore
+from rag_engine.storage.pgvector import PgVectorStore
 from rag_engine.storage.vectors import InMemoryVectorStore
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -44,6 +46,11 @@ if TEST_STORE not in ("sqlite", "postgres"):
     raise RuntimeError("RAG_ENGINE_TEST_STORE must be 'sqlite' or 'postgres'")
 if TEST_STORE == "postgres" and TEST_POSTGRES_DSN is None:
     raise RuntimeError("RAG_ENGINE_TEST_STORE=postgres needs RAG_ENGINE_TEST_POSTGRES_DSN")
+TEST_VECTORS = os.environ.get("RAG_ENGINE_TEST_VECTORS", "memory")
+if TEST_VECTORS not in ("memory", "pgvector"):
+    raise RuntimeError("RAG_ENGINE_TEST_VECTORS must be 'memory' or 'pgvector'")
+if TEST_VECTORS == "pgvector" and TEST_POSTGRES_DSN is None:
+    raise RuntimeError("RAG_ENGINE_TEST_VECTORS=pgvector needs RAG_ENGINE_TEST_POSTGRES_DSN")
 
 
 def new_postgres_schema() -> str:
@@ -55,6 +62,28 @@ def make_postgres_store(schema: str | None = None) -> PostgresStore:
     if TEST_POSTGRES_DSN is None:
         raise RuntimeError("RAG_ENGINE_TEST_POSTGRES_DSN is not set")
     return PostgresStore(TEST_POSTGRES_DSN, schema=schema or new_postgres_schema())
+
+
+def pgvector_available() -> bool:
+    """Whether the test database can provide the pgvector extension."""
+    if TEST_POSTGRES_DSN is None:
+        return False
+    import psycopg
+
+    with psycopg.connect(TEST_POSTGRES_DSN, autocommit=True) as conn:
+        row = conn.execute("SELECT 1 FROM pg_available_extensions WHERE name = 'vector'").fetchone()
+    return row is not None
+
+
+def make_pgvector_store(index: str = "hnsw", schema: str | None = None) -> PgVectorStore:
+    """A pgvector store in a fresh schema (dropped with the other test schemas)."""
+    if TEST_POSTGRES_DSN is None:
+        raise RuntimeError("RAG_ENGINE_TEST_POSTGRES_DSN is not set")
+    return PgVectorStore(
+        TEST_POSTGRES_DSN,
+        schema=schema or new_postgres_schema(),
+        index=index,  # type: ignore[arg-type]
+    )
 
 
 def open_second_store(engine: RAGEngine) -> MetadataStore:
@@ -146,7 +175,7 @@ def make_engine(
     return RAGEngine(
         settings,
         store=make_store(settings),
-        vectors=InMemoryVectorStore(),
+        vectors=make_pgvector_store() if TEST_VECTORS == "pgvector" else InMemoryVectorStore(),
         embedder=HashingEmbedder(256),
         generator=generator,  # type: ignore[arg-type]
         telemetry=telemetry,  # type: ignore[arg-type]
