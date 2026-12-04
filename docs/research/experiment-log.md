@@ -278,10 +278,65 @@ Notes:
 - Latencies are not comparable with earlier entries: the suite ran at Idle priority while test
   suites ran on the same machine. Indexing SCIDOCS (25,657 documents, 31,445 chunks) took 2,777 s.
 
+## 2026-12-04 — Chunking on long documents (`20261203T214130Z_chunking-v1`)
+
+Suite: `benchmarks/suites/chunking-v1.toml`, commit c07530a (clean tree). Qasper test split
+(catalog fingerprint matches): 416 NLP papers as Markdown, 1,310 questions with text evidence;
+5,138 of 5,281 evidence passages were located in the extracted text (the rest are section titles)
+and 1,309 questions have at least one. Nine chunkings, each one index, searched with BM25, dense
+(bge-small-en-v1.5) and hybrid (RRF), within the question's paper (`document`) and across all
+papers (`corpus`). Metric: share of the evidence text inside the first B tokens of retrieved
+chunks, best annotator. Baseline: the engine's default, recursive 256 tokens, hybrid, document
+scope. Values are means of the per-query scores.
+
+Evidence recall, document scope, hybrid retrieval (dense in parentheses at 1,024):
+
+| Chunking | @256 | @512 | @1024 | @2048 | hit@1024 |
+|---|---:|---:|---:|---:|---:|
+| fixed 128 | 0.324 | 0.506 | 0.699 (0.694) | 0.860 | 0.791 |
+| fixed 256 | 0.303 | 0.473 | 0.662 (0.657) | 0.860 | 0.726 |
+| fixed 512 | 0.219 | 0.393 | 0.604 (0.595) | 0.822 | 0.658 |
+| recursive 256 (default) | 0.355 | 0.534 | 0.726 (0.720) | 0.890 | 0.782 |
+| recursive 256, no headers | 0.353 | 0.529 | 0.725 (0.713) | 0.881 | 0.780 |
+| sentence 256 | 0.301 | 0.483 | 0.674 (0.677) | 0.871 | 0.733 |
+| paragraph 256 | 0.354 | 0.533 | 0.727 (0.721) | 0.890 | 0.782 |
+| structure 256 | 0.419 | 0.585 | 0.753 (0.762) | 0.900 | 0.801 |
+| structure 512 | 0.368 | 0.539 | 0.719 (0.734) | 0.883 | 0.755 |
+
+Against the baseline at 1,024 tokens (53 comparisons, Holm-adjusted):
+
+- Structure 256 is the only chunking that beats the default: dense +0.035 [+0.015, +0.056],
+  hybrid +0.027 [+0.012, +0.043]. Its advantage is largest when the budget is small (+0.064 at
+  256 tokens, hybrid) and shrinks to +0.010 at 2,048. Chunks that follow section boundaries carry
+  one topic each, so the first few hits waste less of the budget.
+- Not distinguishable from the default: paragraph 256 (+0.001; the recursive splitter cuts at
+  paragraphs first, so the chunks are nearly the same), recursive without contextual headers
+  (-0.001 hybrid; headers help BM25 by +0.010 but not the dense-based modes), recursive dense
+  (-0.006), structure 512 dense and hybrid.
+- Worse: every fixed-size chunking (smaller is better: 128 > 256 > 512 at equal budget, since a
+  large chunk spends the budget on text around the evidence), and sentence chunks (-0.052 hybrid).
+- BM25 is 0.05-0.10 below dense and hybrid for every chunking. Dense and hybrid are within 0.015
+  of each other for every chunking; dense is slightly ahead with structure chunks.
+- Corpus scope: evidence recall falls to 0.13-0.25 for every chunking (hybrid structure 256 best
+  at 0.253, against 0.241 for the default). Finding the paper is the bottleneck: the right paper
+  is in the top 10 for 50% of the questions with hybrid retrieval (hit@1 0.27-0.29), because the
+  questions say "their model" or "the dataset" without naming the paper. These are questions for
+  one paper, not for a library; the document scope is the meaningful one for chunking.
+
+Decision: the default chunking stays `recursive` for now. Structure chunking needs headings
+(without them the whole document is one section, packed much as recursive chunking packs it), so
+the gain applies to sectioned documents. Chunking settings shape the index, so changing the
+default means re-ingesting existing collections. The configuration guide now recommends
+`structure` for sectioned documents; reconsider the default after measuring structure chunks on
+the short BEIR documents.
+
+Notes: indexing took 613-1,036 s per chunking (416 documents, 4,229-16,475 chunks). The suite's
+own summary prints the 54 results as columns of one row; read `suite.json` or this table instead.
+
 ## Next experiments
 
 1. Persist the BM25 arrays across restarts if start-up rebuilds matter for large collections.
-2. Compare chunking strategies on a corpus with long, structured documents.
+2. Measure structure chunking on the short BEIR documents before making it the default.
 3. Replace potion-multilingual-128M with a stronger multilingual embedding model (for example
    multilingual-e5) and rerun the MIRACL benchmarks.
 4. Evaluate a second generation model to separate model effects from prompt effects.

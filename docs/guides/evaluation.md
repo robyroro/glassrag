@@ -65,7 +65,7 @@ Two more keys:
 
 ```bash
 uv run rag-engine benchmark datasets list               # catalog, install and verification state
-uv run rag-engine benchmark datasets fetch              # all six (about 160 MB), or name some
+uv run rag-engine benchmark datasets fetch              # the whole catalog, or name some
 uv run rag-engine benchmark suite run benchmarks/suites/retrieval-v1.toml
 uv run rag-engine benchmark suite run benchmarks/suites/retrieval-v1.toml --max-queries 20
 ```
@@ -108,6 +108,37 @@ The comparisons pair each variant with the baseline (`bm25`) query by query on t
 (nDCG@10): the mean difference, a 95% paired bootstrap interval (10,000 resamples) and a
 two-sided paired randomization p-value (10,000 sign flips), Holm-adjusted over all comparisons of
 the suite. All resampling is seeded, so a rerun gives the same intervals and p-values.
+
+## Passage evidence on long documents
+
+Document-level metrics cannot separate chunking strategies on long documents: every strategy finds
+the right paper, and what differs is whether the chunks a model reads contain the answer. Datasets
+whose queries carry `evidence` (per annotator, a list of passage texts) get passage-level metrics
+when the config sets `evidence_budgets`:
+
+```toml
+evidence_budgets = [256, 512, 1024, 2048]   # tokens
+scopes = ["document", "corpus"]              # default ["corpus"]
+```
+
+- The runner parses each judged document with the engine's own parser and locates every evidence
+  passage in the extracted text, so its offsets match the chunks' character offsets. Passages not
+  found verbatim are reported and not scored.
+- For a budget of B tokens, retrieved chunks are taken in rank order until B is reached; the chunk
+  that crosses B is cut proportionally. Every chunking reads at most B tokens, so large and small
+  chunks are compared on equal context (overlap spends budget on repeated text).
+- `evidence_recall@B`: per annotator, the mean fraction of each evidence passage's characters inside
+  the selected text; the best annotator counts. `evidence_hit@B`: 1 when at least one passage is at
+  least half covered.
+- Scope `document` restricts retrieval to the query's judged documents with a metadata filter (the
+  runner stores each corpus ID as metadata `bench_doc`): the "ask this document" case. Scope
+  `corpus` searches the whole collection. Each variant runs once per scope without re-indexing,
+  and result names get a `@scope` suffix when more than one scope runs.
+
+Corpus documents may set `"format": "md"` so that the Markdown parser keeps headings, which the
+structure strategy and contextual headers use. `benchmarks/suites/chunking-v1.toml` runs nine
+chunkings on Qasper with BM25, dense and hybrid retrieval in both scopes, compared with the
+default (recursive 256 tokens, hybrid, document scope) on `evidence_recall@1024`.
 
 ## Comparing reports
 
