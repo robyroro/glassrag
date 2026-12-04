@@ -1,6 +1,6 @@
 # Answer quality on Qasper with two local models (Ollama, CPU).
 # Fetch the dataset with: rag-engine benchmark datasets fetch qasper-qa
-# Requires `ollama serve` with qwen2.5:3b and qwen3:4b pulled. No data leaves the machine.
+# Requires `ollama serve` with qwen2.5:3b and qwen2.5:7b pulled. No data leaves the machine.
 #
 #   rag-engine benchmark run benchmarks/configurations/answers/qasper-answers.toml
 #
@@ -8,6 +8,9 @@
 # that all annotators marked unanswerable and answerable ones up to 300. Retrieval and context
 # are the same for both models; only the generation model differs. Citations are checked with
 # the local entailment model without changing the answers.
+#
+# qwen3:4b is not used: the current Ollama tag is a thinking-only build, which writes its
+# reasoning into the answer when thinking is turned off (see the experiment log, 2026-12-04).
 
 name = "qasper-answers"
 dataset = "../../datasets/qasper-qa"
@@ -45,8 +48,8 @@ timeout_s = 600
 name = "qwen2.5-3b"
 
 [[variants]]
-name = "qwen3-4b"
-generation = { model = "qwen3:4b", think = false }
+name = "qwen2.5-7b"
+generation = { model = "qwen2.5:7b" }
 
 [generation]
-variants = ["qwen2.5-3b", "qwen3-4b"]
+variants = ["qwen2.5-3b", "qwen2.5-7b"]

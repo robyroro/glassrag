@@ -1,0 +1,202 @@
+{
+  "qwen2.5-3b@document": {
+    "queries": 300,
+    "judged_queries": 221,
+    "evidence_queries": null,
+    "retrieval": {
+      "hit_rate@1": 1.0,
+      "hit_rate@10": 1.0,
+      "hit_rate@5": 1.0,
+      "mrr@1": 1.0,
+      "mrr@10": 1.0,
+      "mrr@5": 1.0,
+      "ndcg@1": 1.0,
+      "ndcg@10": 1.0,
+      "ndcg@5": 1.0,
+      "precision@1": 1.0,
+      "precision@10": 0.1,
+      "precision@5": 0.2,
+      "recall@1": 1.0,
+      "recall@10": 1.0,
+      "recall@5": 1.0
+    },
+    "latency": {
+      "dense": {
+        "mean_ms": 33.831,
+        "p50_ms": 29.565,
+        "p95_ms": 54.593,
+        "max_ms": 178.289
+      },
+      "fusion": {
+        "mean_ms": 0.104,
+        "p50_ms": 0.096,
+        "p95_ms": 0.18,
+        "max_ms": 0.526
+      },
+      "generation": {
+        "mean_ms": 5121.393,
+        "p50_ms": 5128.986,
+        "p95_ms": 6203.756,
+        "max_ms": 9432.027
+      },
+      "query_processing": {
+        "mean_ms": 0.022,
+        "p50_ms": 0.02,
+        "p95_ms": 0.029,
+        "max_ms": 0.092
+      },
+      "retrieval_total": {
+        "mean_ms": 77.024,
+        "p50_ms": 68.54,
+        "p95_ms": 92.823,
+        "max_ms": 1484.525
+      },
+      "sparse": {
+        "mean_ms": 47.818,
+        "p50_ms": 39.636,
+        "p95_ms": 61.597,
+        "max_ms": 1459.39
+      }
+    },
+    "warnings": [],
+    "generation": {
+      "answers": 300,
+      "answerable": 221,
+      "unanswerable": 79,
+      "scored_answers": 221,
+      "exact_match": 0.0,
+      "token_f1": 0.2524,
+      "contains_answer": 0.4027,
+      "contains_answer_when_answered": 0.4564,
+      "citation_validity": 0.9619,
+      "mean_citation_lexical_support": 0.4965,
+      "low_support_citation_rate": 0.5106,
+      "entailed_citation_rate": 0.4043,
+      "unsupported_rate": 0.6516,
+      "false_abstention_rate": 0.1176,
+      "correct_abstention_rate": 0.519,
+      "mean_context_tokens": 1466.35,
+      "prompt_tokens": 618752,
+      "completion_tokens": 12387
+    },
+    "indexing": {
+      "documents": 416,
+      "failed_documents": 0,
+      "duplicate_documents": 0,
+      "chunks": 9356,
+      "seconds": 937.764,
+      "documents_per_second": 0.44,
+      "chunks_per_second": 9.98,
+      "memory_before": {
+        "rss_mb": 133.5,
+        "peak_mb": 133.5
+      },
+      "memory_after": {
+        "rss_mb": 1339.3,
+        "peak_mb": 1339.3
+      }
+    },
+    "index_group": 0,
+    "scope": "document"
+  },
+  "qwen2.5-7b@document": {
+    "queries": 300,
+    "judged_queries": 221,
+    "evidence_queries": null,
+    "retrieval": {
+      "hit_rate@1": 1.0,
+      "hit_rate@10": 1.0,
+      "hit_rate@5": 1.0,
+      "mrr@1": 1.0,
+      "mrr@10": 1.0,
+      "mrr@5": 1.0,
+      "ndcg@1": 1.0,
+      "ndcg@10": 1.0,
+      "ndcg@5": 1.0,
+      "precision@1": 1.0,
+      "precision@10": 0.1,
+      "precision@5": 0.2,
+      "recall@1": 1.0,
+      "recall@10": 1.0,
+      "recall@5": 1.0
+    },
+    "latency": {
+      "dense": {
+        "mean_ms": 32.286,
+        "p50_ms": 28.258,
+        "p95_ms": 50.883,
+        "max_ms": 63.242
+      },
+      "fusion": {
+        "mean_ms": 0.104,
+        "p50_ms": 0.095,
+        "p95_ms": 0.185,
+        "max_ms": 0.422
+      },
+      "generation": {
+        "mean_ms": 13482.72,
+        "p50_ms": 12963.013,
+        "p95_ms": 19494.797,
+        "max_ms": 27372.914
+      },
+      "query_processing": {
+        "mean_ms": 0.022,
+        "p50_ms": 0.021,
+        "p95_ms": 0.028,
+        "max_ms": 0.054
+      },
+      "retrieval_total": {
+        "mean_ms": 73.816,
+        "p50_ms": 67.258,
+        "p95_ms": 87.309,
+        "max_ms": 1482.992
+      },
+      "sparse": {
+        "mean_ms": 46.314,
+        "p50_ms": 40.49,
+        "p95_ms": 57.568,
+        "max_ms": 1459.797
+      }
+    },
+    "warnings": [],
+    "generation": {
+      "answers": 300,
+      "answerable": 221,
+      "unanswerable": 79,
+      "scored_answers": 221,
+      "exact_match": 0.0,
+      "token_f1": 0.2618,
+      "contains_answer": 0.4796,
+      "contains_answer_when_answered": 0.53,
+      "citation_validity": 0.9782,
+      "mean_citation_lexical_support": 0.5702,
+      "low_support_citation_rate": 0.3951,
+      "entailed_citation_rate": 0.4375,
+      "unsupported_rate": 0.009,
+      "false_abstention_rate": 0.095,
+      "correct_abstention_rate": 0.5949,
+      "mean_context_tokens": 1466.35,
+      "prompt_tokens": 618752,
+      "completion_tokens": 16432
+    },
+    "indexing": {
+      "documents": 416,
+      "failed_documents": 0,
+      "duplicate_documents": 0,
+      "chunks": 9356,
+      "seconds": 937.764,
+      "documents_per_second": 0.44,
+      "chunks_per_second": 9.98,
+      "memory_before": {
+        "rss_mb": 133.5,
+        "peak_mb": 133.5
+      },
+      "memory_after": {
+        "rss_mb": 1339.3,
+        "peak_mb": 1339.3
+      }
+    },
+    "index_group": 0,
+    "scope": "document"
+  }
+}

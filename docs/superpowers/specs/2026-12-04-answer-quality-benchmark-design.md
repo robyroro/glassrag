@@ -42,6 +42,11 @@ exactly as before, so existing configurations select the same queries.
 - Models: `qwen2.5:3b` and `qwen3:4b` through Ollama, temperature 0, at most 256 answer tokens.
   qwen3 runs with thinking off: `generation.think` (new, Ollama only) sends Ollama's `think`
   flag; unset keeps the model's default.
+- Changed after the first run: the installed `qwen3:4b` tag is a thinking-only build (its
+  template always opens `<think>`), so with thinking off its reasoning lands in the answer and
+  fills the 256 tokens; with thinking on it needs about a minute per answer. The second model is
+  `qwen2.5:7b` instead, which also makes the comparison one of model size within one family.
+  `generation.think` stays: it works for hybrid thinking models.
 - Citation entailment on (`grounding.entailment = "onnx"`, the xsmall model, threshold 0.09),
   not enforced, so it measures without changing the answers.
 

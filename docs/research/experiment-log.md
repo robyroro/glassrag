@@ -539,13 +539,74 @@ least where it is not best (Swahili, -0.072 against dense). The caveat is indexi
 default embedding model stays `BAAI/bge-small-en-v1.5`: changing it would re-index every
 collection, and English is where most users start.
 
+## 2026-12-04 — Answer quality on Qasper (`20261204T112356Z_qasper-answers`)
+
+Config: `benchmarks/configurations/answers/qasper-answers.toml`. Dataset `qasper-qa` (Qasper
+test split from the pinned archive, including the 79 questions every annotator marked
+unanswerable), a stratified sample of 300 questions (seed 13): all 79 unanswerable and 221
+answerable. Each question is asked about its own paper (document scope; the paper is the only
+candidate, so the retrieval metrics are trivially 1.0). bge-small-en-v1.5, recursive chunks of
+256 tokens (416 papers, 9,356 chunks), hybrid retrieval with top_k 8, the default context budget
+(mean 1,466 context tokens), temperature 0, at most 256 answer tokens. Citations are checked with
+the entailment model (xsmall, threshold 0.09) without enforcing it. Generation ran through
+Ollama 0.40.19 on the machine's GPU (AMD Radeon RX 6600 XT, 8 GB, Vulkan); everything else ran
+on the CPU.
+
+| Metric | qwen2.5:3b | qwen2.5:7b | 7b − 3b [95% CI] | p |
+|---|---:|---:|---:|---:|
+| Token F1 (answerable) | 0.252 | 0.262 | +0.009 [−0.012, +0.031] | 0.39 |
+| Contains answer (answerable) | 0.403 | 0.480 | +0.077 [+0.023, +0.131] | 0.010 |
+| Contains answer, when it answered | 0.456 | 0.530 | | |
+| Exact match | 0.000 | 0.000 | | |
+| False abstention (answerable) | 11.8% | 9.5% | −2.3 pp [−6.3, +1.8] | 0.38 |
+| Correct abstention (unanswerable) | 51.9% | 59.5% | +7.6 pp [−2.5, +17.7] | 0.23 |
+| Answers without citations (answerable) | 65.2% | 0.9% | | |
+| Citation validity | 96.2% | 97.8% | | |
+| Entailed citations | 40.4% | 43.8% | | |
+| Mean lexical support of citations | 0.50 | 0.57 | | |
+| Generation p50 / p95 | 5.1 / 6.2 s | 13.0 / 19.5 s | | |
+
+Intervals: paired bootstrap; p: paired randomization test (`rag-engine benchmark compare
+--metric ...`), not adjusted. A difference of one unanswerable question is 1.3 points.
+
+- The 7B model contains the reference answer more often, and the difference holds on the paired
+  test. Token F1 barely moves: both models answer in sentences while Qasper's references are
+  short extracts or free-form phrases written by annotators, so F1 mostly measures length and
+  wording. Exact match is 0 for both for the same reason.
+- Citation compliance is the clearest difference. qwen2.5:3b answered 144 of the 221 answerable
+  questions without any citation marker (status `unsupported`), against 2 for qwen2.5:7b. The
+  prompt asks for source numbers in brackets after each statement; the small model follows the
+  format only part of the time.
+- Both models decline only about half of the unanswerable questions. For the rest they answer
+  anyway. Neither declines often on answerable questions (10-12%).
+- Fewer than half of the cited sentences are entailed by their sources for either model. On the
+  SciFact claims the checker accepted 69% of supported citations, so part of this gap is the
+  checker, but it also matches the low lexical support (0.50-0.57).
+- Reproducibility: the 3B results of the first run (`20261204T084615Z_qasper-answers`) are
+  identical query by query to this run (`benchmark compare`, "Identical: yes" on token F1,
+  containment and abstention).
+
+The first run used `qwen3:4b` with `generation.think = false` as the second model. The installed
+tag is a thinking-only build (its chat template always opens `<think>`), so Ollama could not turn
+the reasoning off: it appeared in the answer ("Okay, let me tackle this question...") and used
+up the 256 tokens. That variant scored token F1 0.093, 99.6% of answers without citations and no
+abstentions, which measures the configuration, not the model. With thinking on it needs about a
+minute per answer on this GPU, so the rerun used qwen2.5:7b instead. The first report is kept
+because it contains the reproduced 3B results.
+
+Both reports were produced from a worktree whose dataset and model cache directories were links
+to the main checkout; the manifests' resolved paths were rewritten to the relative paths a normal
+run records. No measured value was changed.
+
 ## Next experiments
 
 1. Persist the BM25 arrays across restarts if start-up rebuilds matter for large collections.
 2. Measure structure chunking on the short BEIR documents before making it the default.
 3. Measure multilingual-e5-base or BGE-M3 on MIRACL, and a multilingual reranker, now that
    e5-small has closed the gap with BM25.
-4. Evaluate a second generation model to separate model effects from prompt effects.
+4. Measure whether a prompt change (or a model with native citation support) lowers the share
+   of unanswerable Qasper questions that get answered, and compare a thinking model with enough
+   token budget.
 5. Measure the entailment check on answers generated by the engine (cited sentences labelled as
    supported or not), and on sentences that need two sources together.
 6. Measure the per-document cap on questions whose evidence spans several documents
