@@ -191,7 +191,12 @@ class GroundingSettings(_Section):
     cache_dir: Path | None = None
     premise: Literal["sentences", "passage"] = "sentences"
     window_sentences: int = Field(default=2, ge=1, le=10)
-    threshold: float = Field(default=0.5, gt=0, lt=1)
+    threshold: float = Field(
+        default=0.09,
+        gt=0,
+        lt=1,
+        description="Chosen on SciFact train claims for the default model.",
+    )
     enforce: bool = Field(
         default=False,
         description="Mark an answer unsupported when none of its citations is entailed.",
