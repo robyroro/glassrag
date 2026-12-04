@@ -6,6 +6,32 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Reproducible benchmark suite (`benchmarks/suites/retrieval-v1.toml`): BEIR SciFact, NFCorpus,
+  ArguAna and SCIDOCS, and MIRACL Swahili and Yoruba (full corpora, dev split), run with
+  `rag-engine benchmark suite run`. A preflight checks every dataset before indexing; the suite
+  report adds the primary metric per dataset and variant, a macro average, and each variant
+  against the baseline with a paired bootstrap interval and a paired randomization p-value
+  (Holm-adjusted).
+- Dataset catalog with pinned downloads (SHA-256, size) and converted-dataset fingerprints;
+  `rag-engine benchmark datasets list|fetch|verify` downloads, verifies and converts datasets
+  (MIRACL into the BEIR layout) and records their provenance in `dataset.json`.
+- `rag-engine benchmark compare` compares two reports, or two variants of one, query by query.
+- First suite report: `benchmarks/reports/20261203T183644Z_retrieval-v1` (results in the README).
+- Benchmark configs can `extends` a parent config and set `ignore_identical_ids` (needed for
+  ArguAna). Manifests record the git commit and dirty state, and whether the dataset matches its
+  catalog entry.
+
+### Changed
+
+- Benchmark queries longer than the engine's query limit (4,000 characters) are truncated instead
+  of failing the run; the manifest and summary record how many were (6 of ArguAna's 1,406).
+- Benchmark `results.json` keeps aggregate metrics to six decimals (was four), so summary tables
+  printing three are not rounded twice (0.41753 was stored as 0.4175 and printed as 0.417).
+  Committed reports keep their values; the README and experiment log quote nDCG@10 computed from
+  their per-query output.
+
 ## [0.2.0] - 2026-12-03
 
 ### Added
