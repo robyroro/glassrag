@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Format detection no longer rejects plain text that starts with `MZ`, `GIF8` or `Rar!` as a
+  binary file. A Windows executable is now recognised only by a real PE header (the `e_lfanew`
+  offset at 0x3C points at the `PE` signature), GIF only by `GIF87a`/`GIF89a`, and RAR only by
+  `Rar!\x1a\x07`. A MIRACL Swahili passage (doc 47926#0) starting with "MZ" was dropped
+  this way.
+
 ## [0.4.0] - 2026-12-04
 
 ### Added
