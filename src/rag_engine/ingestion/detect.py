@@ -54,13 +54,13 @@ _MIME_HINTS: dict[str, DocumentFormat] = {fmt.value: fmt for fmt in DocumentForm
 
 _BINARY_SIGNATURES: tuple[tuple[bytes, str], ...] = (
     (b"\x89PNG", "PNG image"),
-    (b"GIF8", "GIF image"),
+    (b"GIF87a", "GIF image"),
+    (b"GIF89a", "GIF image"),
     (b"\xff\xd8\xff", "JPEG image"),
     (b"\x1f\x8b", "gzip archive"),
     (b"7z\xbc\xaf\x27\x1c", "7z archive"),
-    (b"Rar!", "RAR archive"),
+    (b"Rar!\x1a\x07", "RAR archive"),
     (b"\x7fELF", "ELF executable"),
-    (b"MZ", "Windows executable"),
     (b"\xd0\xcf\x11\xe0", "legacy Office (OLE) document"),
 )
 
@@ -82,6 +82,8 @@ def detect_format(
     for signature, label in _BINARY_SIGNATURES:
         if data.startswith(signature):
             raise UnsupportedFormatError(f"unsupported binary content ({label})")
+    if _is_pe_executable(data):
+        raise UnsupportedFormatError("unsupported binary content (Windows executable)")
 
     if by_ext in (DocumentFormat.PDF, DocumentFormat.DOCX):
         raise DocumentRejectedError(f"content does not match the '{ext}' extension")
@@ -97,6 +99,19 @@ def detect_format(
         if hinted is not None and hinted not in (DocumentFormat.PDF, DocumentFormat.DOCX):
             return hinted
     return _sniff_text(data)
+
+
+def _is_pe_executable(data: bytes) -> bool:
+    """A real PE file: an ``MZ`` DOS header whose ``e_lfanew`` (uint32 at 0x3C) points at the
+    ``PE`` signature followed by two NUL bytes.
+
+    Two bytes of ``MZ`` alone are not enough: ordinary text can start with them. A DOS-only
+    executable without a PE header still contains NUL bytes and is rejected as binary later.
+    """
+    if not data.startswith(b"MZ") or len(data) < 64:
+        return False
+    offset = int.from_bytes(data[0x3C:0x40], "little")
+    return data[offset : offset + 4] == b"PE\x00\x00"
 
 
 def _is_docx(data: bytes) -> bool:

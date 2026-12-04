@@ -40,6 +40,40 @@ class TestDetection:
         with pytest.raises(UnsupportedFormatError):
             detect_format(data, None)
 
+    @pytest.mark.parametrize(
+        "data",
+        [
+            b"GIF87a\x01\x00\x01\x00",
+            b"GIF89a\x01\x00\x01\x00",
+            b"Rar!\x1a\x07\x00\xcf\x90",
+            b"Rar!\x1a\x07\x01\x00",
+        ],
+    )
+    def test_gif_and_rar_magic_numbers_are_unsupported(self, data: bytes) -> None:
+        with pytest.raises(UnsupportedFormatError, match="GIF image|RAR archive"):
+            detect_format(data, None)
+
+    def test_pe_header_is_unsupported(self) -> None:
+        dos_header = bytearray(64)
+        dos_header[:2] = b"MZ"
+        dos_header[0x3C:0x40] = (64).to_bytes(4, "little")
+        data = bytes(dos_header) + b"PE\x00\x00" + b"\x4c\x01" + bytes(18)
+        with pytest.raises(UnsupportedFormatError, match="Windows executable"):
+            detect_format(data, None)
+
+    @pytest.mark.parametrize(
+        "data",
+        [
+            b"MZEE wa kijiji alisema kwamba mvua itanyesha kesho asubuhi, kwa hiyo wakulima "
+            b"walianza kupanda mbegu zao mapema.",
+            b"MZ",
+            b"GIF8 is how this text starts, and it is not an image.",
+            b"Rar! said the lion, and the whole savannah went quiet.",
+        ],
+    )
+    def test_text_starting_like_a_signature_is_text(self, data: bytes) -> None:
+        assert detect_format(data, None) is DocumentFormat.TEXT
+
     def test_nul_bytes_mean_binary(self) -> None:
         with pytest.raises(UnsupportedFormatError):
             detect_format(b"abc\x00def", "file.txt")
