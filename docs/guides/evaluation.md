@@ -142,6 +142,16 @@ finds and what it costs: `returned_chunks`, `returned_tokens`, `returned_evidenc
 would hide the depth policy. `benchmarks/configurations/depth/qasper-depth.toml` compares fixed
 and adaptive depths this way.
 
+`context_budgets = [B, ...]` scores the context the assembler builds from a variant's hits, as
+`query` would pass it to the model: for each budget, `context_evidence_recall@B` and
+`context_evidence_hit@B` (defined as above, on the assembled context), and what it costs,
+`context_tokens@B` and `context_chunks@B`. Each context item records the character ranges of its
+chunk it contains (`spans`: the whole chunk, a truncated prefix, or the kept sentences), which is
+how compressed contexts are scored. Variants differ in `context` settings (cap, compression) over
+the same index; it cannot be combined with `evidence_budgets`.
+`benchmarks/configurations/context/qasper-context.toml` compares the cap and extractive
+compression this way.
+
 Query routing (`retrieval.mode = "auto"`) needs no new run: it picks one of the modes a suite
 already ran on the same index, so its per-query score is that mode's score.
 `scripts/routing_analysis.py SUITE_REPORT` routes every query of a suite report with `bm25`,

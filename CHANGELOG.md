@@ -32,6 +32,14 @@ All notable changes to this project are documented here. The format follows
 - `scripts/routing_analysis.py` evaluates `auto` routing exactly on a suite report; the benchmark
   key `evidence_returned` scores the hits a variant returns (count, tokens, evidence). Depth
   report: `benchmarks/reports/20261204T004310Z_qasper-depth`.
+- `context.compression = "extractive"`: fill the budget with the query-relevant sentences of the
+  candidates instead of whole chunks, scored with BM25 over the candidate sentences
+  (`compression_scorer = "lexical"`) or the embedding model (`"dense"`) and mixed with the chunk's
+  retrieval rank (`compression_rank_weight`). Off by default. Context items carry `spans`, the
+  character ranges of the chunk they contain, also in the API's context event.
+- Benchmark key `context_budgets`: evidence recall and hit of the assembled context, and its
+  tokens and chunks, at each budget. Context report:
+  `benchmarks/reports/20261204T014009Z_qasper-context`.
 - Qasper in the dataset catalog (Markdown papers with evidence paragraphs) and the chunking suite
   `benchmarks/suites/chunking-v1.toml`: nine chunkings x three retrieval modes x two scopes. First
   report: `benchmarks/reports/20261203T214130Z_chunking-v1` (structure-aware chunks find the most evidence).
@@ -41,6 +49,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- `context.max_chunks_per_document` no longer applies when every hit comes from the same document:
+  on Qasper the cap of 3 cut the evidence in a 2,048-token context from 0.89 to 0.59.
 - Benchmark queries longer than the engine's query limit (4,000 characters) are truncated instead
   of failing the run; the manifest and summary record how many were (6 of ArguAna's 1,406).
 - Benchmark `results.json` keeps aggregate metrics to six decimals (was four), so summary tables

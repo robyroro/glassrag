@@ -188,6 +188,8 @@ export interface ContextItem {
   retrieval_rank: number;
   retrieval_score: number;
   score_kind: string;
+  /** Character ranges of the chunk's text this item contains (several when compressed). */
+  spans?: [number, number][];
 }
 
 export type DropReason = "below_min_score" | "duplicate" | "document_cap" | "budget";

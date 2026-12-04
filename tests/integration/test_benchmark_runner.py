@@ -393,6 +393,62 @@ def test_evidence_returned_excludes_budgets(tmp_path: Path) -> None:
         load_benchmark_config(path)
 
 
+def test_context_evidence_with_cap_and_compression(tmp_path: Path) -> None:
+    dataset = _long_documents(tmp_path / "long")
+    config = BenchmarkConfig(
+        name="context",
+        dataset=dataset,
+        k_values=(1,),
+        base={
+            "embedding": {"provider": "hashing", "dimension": 64},
+            "chunking": {"max_tokens": 48, "overlap_tokens": 0},
+            "retrieval": {"mode": "dense", "top_k": 10},
+        },
+        variants=(
+            Variant("cap1", {"context": {"max_chunks_per_document": 1}}),
+            Variant("nocap", {"context": {"max_chunks_per_document": 10}}),
+            Variant(
+                "compressed",
+                {"context": {"max_chunks_per_document": 10, "compression": "extractive"}},
+            ),
+        ),
+        scopes=("document", "corpus"),
+        context_budgets=(64, 256),
+    )
+    report = BenchmarkRunner(config, output_root=tmp_path / "r").run()
+    results = json.loads((report / "results.json").read_text(encoding="utf-8"))
+    cap1, nocap, compressed = (
+        results[f"{n}@document"]["retrieval"] for n in ("cap1", "nocap", "compressed")
+    )
+    # Inside one document the cap does not apply; across the two papers it keeps one chunk each.
+    assert cap1 == nocap
+    corpus_cap1, corpus_nocap = (results[f"{n}@corpus"]["retrieval"] for n in ("cap1", "nocap"))
+    assert corpus_cap1["context_chunks@256"] <= 2 < corpus_nocap["context_chunks@256"]
+    for r in (cap1, nocap, compressed):
+        assert r["context_tokens@64"] <= 64 and r["context_tokens@256"] <= 256
+        assert 0 <= r["context_evidence_recall@64"] <= r["context_evidence_recall@256"] + 1e-9
+    assert compressed["context_chunks@64"] >= nocap["context_chunks@64"]
+    manifest = json.loads((report / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["context_budgets"] == [64, 256] and manifest["evidence"]["queries"] > 0
+    summary = (report / "summary.md").read_text(encoding="utf-8")
+    assert "## Evidence in the assembled context" in summary
+    assert "| compressed@document |" in summary
+
+
+def test_context_budgets_validation(tmp_path: Path) -> None:
+    path = tmp_path / "c.toml"
+    base = 'dataset = "x"\n[[variants]]\nname = "a"\n'
+    path.write_text("context_budgets = [0]\n" + base, encoding="utf-8")
+    with pytest.raises(ConfigurationError, match="positive"):
+        load_benchmark_config(path)
+    path.write_text("context_budgets = [64]\nevidence_budgets = [64]\n" + base, encoding="utf-8")
+    with pytest.raises(ConfigurationError, match="choose one"):
+        load_benchmark_config(path)
+    path.write_text("context_budgets = [512, 128]\nevidence_returned = true\n" + base, "utf-8")
+    cfg = load_benchmark_config(path)
+    assert cfg.context_budgets == (128, 512) and cfg.needs_evidence
+
+
 def test_aggregate_metrics_keep_six_decimals(tmp_path: Path) -> None:
     config = BenchmarkConfig(
         name="decimals",

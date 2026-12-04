@@ -234,7 +234,9 @@ class RAGEngine:
             contextual_headers=settings.chunking.contextual_headers,
             telemetry=self.telemetry,
         )
-        self.assembler = ContextAssembler(self.token_counter, settings.context)
+        self.assembler = ContextAssembler(
+            self.token_counter, settings.context, embedder=self.embedder
+        )
 
     def reconfigure(
         self,
@@ -979,7 +981,9 @@ class RAGEngine:
             retrieval = self.retrieve(
                 question, collection, top_k=top_k, mode=mode, filters=filters, rerank=rerank
             )
-            context = self.assembler.assemble(retrieval.hits, budget_tokens=budget_tokens)
+            context = self.assembler.assemble(
+                retrieval.hits, budget_tokens=budget_tokens, query=question
+            )
             span.set_many(_context_attributes(context))
             if not context.items:
                 answer = self._abstain(question, retrieval, context)
@@ -1051,7 +1055,9 @@ class RAGEngine:
                     question, collection, top_k=top_k, mode=mode, filters=filters, rerank=rerank
                 )
             yield QueryEvent("retrieval", retrieval)
-            context = self.assembler.assemble(retrieval.hits, budget_tokens=budget_tokens)
+            context = self.assembler.assemble(
+                retrieval.hits, budget_tokens=budget_tokens, query=question
+            )
             root.set_many(_context_attributes(context))
             yield QueryEvent("context", context)
             if not context.items:

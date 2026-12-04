@@ -161,13 +161,23 @@ class RerankingSettings(_Section):
 
 class ContextSettings(_Section):
     budget_tokens: int = Field(default=1500, ge=64)
-    max_chunks_per_document: int | None = Field(default=3, ge=1)
+    max_chunks_per_document: int | None = Field(
+        default=3,
+        ge=1,
+        description="Source diversity cap; applies only when the hits come from several documents.",
+    )
     min_score: float | None = Field(
         default=None, description="Drop hits whose final retrieval score is below this value."
     )
     dedup_jaccard: float = Field(default=0.85, gt=0, le=1)
     min_truncated_tokens: int = Field(default=48, ge=0)
     ordering: Literal["rank", "document"] = "rank"
+    compression: Literal["none", "extractive"] = Field(
+        default="none",
+        description="extractive: keep the query-relevant sentences of more chunks in the budget.",
+    )
+    compression_scorer: Literal["lexical", "dense"] = "lexical"
+    compression_rank_weight: float = Field(default=0.3, ge=0, le=1)
 
 
 class GenerationSettings(_Section):

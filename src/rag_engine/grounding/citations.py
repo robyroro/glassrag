@@ -42,19 +42,28 @@ def is_abstention(text: str) -> bool:
 
 
 def select_excerpt(item: ContextItem, query: str, max_chars: int = 320) -> str:
-    """Pick the sentence(s) of the cited chunk that overlap most with the query."""
-    text = item.text
-    spans = sentence_spans(text, 0, len(text))
-    if not spans:
-        return text[:max_chars]
+    """Pick the sentence(s) of the cited chunk that overlap most with the query.
+
+    A compressed item holds several separate pieces of its chunk; the excerpt stays inside one of
+    them, so it is always verbatim text of the chunk.
+    """
+    if len(item.spans) > 1:
+        pieces = [item.chunk.text[start:end] for start, end in item.spans]
+    else:
+        pieces = [item.text]
+    candidates = [(piece, sentence_spans(piece, 0, len(piece))) for piece in pieces]
+    flat = [(p, i) for p, (_, spans) in enumerate(candidates) for i in range(len(spans))]
+    if not flat:
+        return item.text[:max_chars]
     query_terms = set(_tokenizer.tokenize(query))
-    best = max(
-        range(len(spans)),
-        key=lambda i: (
-            len(query_terms & set(_tokenizer.tokenize(text[spans[i][0] : spans[i][1]]))),
-            -i,
-        ),
-    )
+
+    def overlap(position: tuple[int, int]) -> int:
+        text, spans = candidates[position[0]]
+        start, end = spans[position[1]]
+        return len(query_terms & set(_tokenizer.tokenize(text[start:end])))
+
+    best_piece, best = max(flat, key=lambda pos: (overlap(pos), -flat.index(pos)))
+    text, spans = candidates[best_piece]
     start, end = spans[best]
     j = best + 1
     while j < len(spans) and spans[j][1] - start <= max_chars:

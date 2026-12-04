@@ -307,6 +307,10 @@ class ContextItem(_Frozen):
     retrieval_rank: int
     retrieval_score: float
     score_kind: str
+    spans: tuple[tuple[int, int], ...] = Field(
+        default=(),
+        description="Character ranges of the chunk's text that this item's text contains.",
+    )
 
 
 DropReason = Literal["below_min_score", "duplicate", "document_cap", "budget"]

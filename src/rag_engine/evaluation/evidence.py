@@ -117,19 +117,26 @@ def coverage(spans: dict[str, list[tuple[int, int]]], document: str, start: int,
     return _covered(spans.get(document, []), start, end) / (end - start) if end > start else 0.0
 
 
+def span_scores(
+    spans: dict[str, list[tuple[int, int]]], evidence: LocatedEvidence
+) -> tuple[float, float]:
+    """Evidence recall (best annotator) and hit of the text read, given as spans per document."""
+    best = 0.0
+    hit = 0.0
+    for annotator in evidence.sets:
+        covers = [coverage(spans, doc, start, end) for doc, start, end in annotator]
+        best = max(best, sum(covers) / len(covers))
+        if any(c >= HIT_THRESHOLD for c in covers):
+            hit = 1.0
+    return best, hit
+
+
 def evidence_metrics(
     chunks: Sequence[SelectedChunk], evidence: LocatedEvidence, budgets: Sequence[int]
 ) -> dict[str, float]:
     metrics: dict[str, float] = {}
     for budget in budgets:
-        spans = select(chunks, budget)
-        best = 0.0
-        hit = 0.0
-        for annotator in evidence.sets:
-            covers = [coverage(spans, doc, start, end) for doc, start, end in annotator]
-            best = max(best, sum(covers) / len(covers))
-            if any(c >= HIT_THRESHOLD for c in covers):
-                hit = 1.0
-        metrics[f"evidence_recall@{budget}"] = best
+        recall, hit = span_scores(select(chunks, budget), evidence)
+        metrics[f"evidence_recall@{budget}"] = recall
         metrics[f"evidence_hit@{budget}"] = hit
     return metrics

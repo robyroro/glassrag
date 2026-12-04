@@ -1,0 +1,53 @@
+# Context allocation on Qasper: what the assembled context holds at a given token budget.
+# Fetch the dataset with: rag-engine benchmark datasets fetch qasper
+#
+# Every variant retrieves the same 20 hits from one index (recursive chunks of 256 tokens,
+# hybrid retrieval) and differs only in how the context assembler turns them into a context:
+# the default per-document cap of 3, no effective cap, and extractive compression (sentences
+# instead of whole chunks) scored lexically or with the embedding model. context_budgets
+# measures the evidence inside the context at each budget.
+
+name = "qasper-context"
+dataset = "../../datasets/qasper"
+split = "test"
+k_values = [1, 5, 10]
+seed = 13
+scopes = ["document", "corpus"]
+context_budgets = [512, 1024, 2048]
+
+[base.embedding]
+provider = "fastembed"
+model = "BAAI/bge-small-en-v1.5"
+
+[base.chunking]
+strategy = "recursive"
+max_tokens = 256
+overlap_tokens = 32
+
+[base.retrieval]
+mode = "hybrid"
+top_k = 20
+candidate_k = 50
+
+[[variants]]
+name = "default"
+
+[[variants]]
+name = "nocap"
+context = { max_chunks_per_document = 20 }
+
+[[variants]]
+name = "lexical-w0.3"
+context = { max_chunks_per_document = 20, compression = "extractive", compression_scorer = "lexical", compression_rank_weight = 0.3 }
+
+[[variants]]
+name = "lexical-w0"
+context = { max_chunks_per_document = 20, compression = "extractive", compression_scorer = "lexical", compression_rank_weight = 0.0 }
+
+[[variants]]
+name = "lexical-w0.6"
+context = { max_chunks_per_document = 20, compression = "extractive", compression_scorer = "lexical", compression_rank_weight = 0.6 }
+
+[[variants]]
+name = "dense-w0.3"
+context = { max_chunks_per_document = 20, compression = "extractive", compression_scorer = "dense", compression_rank_weight = 0.3 }

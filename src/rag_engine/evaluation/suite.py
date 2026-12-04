@@ -40,7 +40,8 @@ from rag_engine.evaluation.runner import (
 from rag_engine.evaluation.significance import holm
 
 _METRIC_RE = re.compile(
-    r"^(recall|precision|mrr|ndcg|hit_rate|evidence_recall|evidence_hit)@(\d+)$"
+    r"^(recall|precision|mrr|ndcg|hit_rate|evidence_recall|evidence_hit"
+    r"|context_evidence_recall|context_evidence_hit)@(\d+)$"
 )
 
 
@@ -78,8 +79,13 @@ def load_suite(path: str | Path) -> SuiteConfig:
         benchmarks.append(load_benchmark_config(config_path))
     baseline = str(raw["baseline"])
     for config in benchmarks:
+        family = match.group(1)
         computed = (
-            config.evidence_budgets if match.group(1).startswith("evidence") else config.k_values
+            config.context_budgets
+            if family.startswith("context")
+            else config.evidence_budgets
+            if family.startswith("evidence")
+            else config.k_values
         )
         if k not in computed:
             raise ConfigurationError(f"benchmark '{config.name}' does not compute {metric}")
