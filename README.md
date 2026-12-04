@@ -205,7 +205,7 @@ uv run rag-engine benchmark run benchmarks/configurations/smoke-retrieval.toml
 ```
 
 ```bash
-uv run rag-engine benchmark datasets fetch       # six public datasets, verified by SHA-256
+uv run rag-engine benchmark datasets fetch       # seven public datasets, verified by SHA-256
 uv run rag-engine benchmark suite run benchmarks/suites/retrieval-v1.toml
 ```
 
@@ -242,6 +242,27 @@ does not suit a cross-encoder trained on question relevance. On Swahili and Yoru
 best: the static multilingual embeddings appear weak there, and hybrid fusion only partly recovers. A stronger
 multilingual embedding model is the obvious next experiment. A rerun reproduces the metrics
 exactly (`benchmark compare` on SciFact and NFCorpus).
+
+**Chunking on long documents** (Qasper: 416 NLP papers, mean 3,360 words, 1,309 questions with
+annotated evidence paragraphs; [report](benchmarks/reports/20261203T214130Z_chunking-v1/summary.md)). Share of the evidence text inside the
+first 1,024 tokens of retrieved chunks, searching within the question's paper:
+
+| Chunking (256 tokens unless noted) | BM25 | Dense | Hybrid |
+|---|---:|---:|---:|
+| Fixed 128 / 256 / 512 | 0.619 / 0.602 / 0.548 | 0.694 / 0.657 / 0.595 | 0.699 / 0.662 / 0.604 |
+| Recursive (default) | 0.651 | 0.720 | 0.726 |
+| Recursive without contextual headers | 0.641 | 0.713 | 0.725 |
+| Sentence | 0.604 | 0.677 | 0.674 |
+| Paragraph | 0.651 | 0.721 | 0.727 |
+| Structure (sections) | 0.677 | **0.762** | 0.753 |
+| Structure, 512 tokens | 0.631 | 0.734 | 0.719 |
+
+Structure-aware 256-token chunks beat the default with dense (+0.035) and hybrid (+0.027)
+retrieval (Holm-adjusted p < 0.05); the gain is largest at small budgets (0.419 against 0.355
+within 256 tokens, hybrid). Fixed and sentence chunks are worse; paragraph chunks behave like the
+default. Searching all 416 papers instead, the right paper is in the top 10 for only about half of
+the questions (they ask about "their model" or "the dataset" without naming the paper), and
+evidence recall drops to between 0.13 and 0.25.
 
 **BEIR SciFact, earlier detailed run** (test split, 5,183 abstracts, 300 queries; dataset
 downloaded separately, CC BY-NC 2.0). 95% bootstrap intervals over queries:
@@ -288,9 +309,9 @@ string-matching metrics are a coarse signal; see
   sentence. With small local models we observed correct retrieval followed by a wrong,
   validly-cited answer.
 - **Evaluation coverage is limited.** Six public retrieval datasets (four English BEIR sets of
-  short documents, MIRACL Swahili and Yoruba) and a toy corpus. No long-document retrieval
-  benchmark has been run, answer quality has only been measured on the toy corpus, and no claims
-  are made about quality relative to other systems.
+  short documents, MIRACL Swahili and Yoruba), passage-level retrieval on one long-document set
+  (Qasper, English NLP papers) and a toy corpus. Answer quality has only been measured on the toy
+  corpus, and no claims are made about quality relative to other systems.
 - **Indexing is slow on CPU**: about 10 chunks/s for SciFact abstracts with the default model on
   the test machine, almost entirely ONNX inference time.
 - **Token counts are approximate by default.** The default counter counts words and punctuation,

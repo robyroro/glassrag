@@ -244,6 +244,110 @@ def test_manifest_records_git_and_catalog(tmp_path: Path) -> None:
     assert set(manifest["git"]) == {"commit", "dirty"}
 
 
+def _long_documents(root: Path) -> Path:
+    """Two Markdown documents with sections, and questions with evidence passages."""
+    (root / "qrels").mkdir(parents=True)
+    filler = " ".join(f"filler{i} words about nothing in particular." for i in range(40))
+    docs = {
+        "paper-a": "## Abstract\n\nA study of glaciers.\n\n## Method\n\n"
+        f"{filler}\n\nWe measured ice thickness with ground radar at nine stations.\n\n"
+        f"## Results\n\n{filler}\n\nThe glaciers lost twelve metres since 1990.\n",
+        "paper-b": "## Abstract\n\nA study of bees.\n\n## Method\n\n"
+        f"{filler}\n\nHives were weighed every morning on digital scales.\n\n"
+        f"## Results\n\n{filler}\n\nColonies grew fastest in late spring.\n",
+    }
+    (root / "corpus.jsonl").write_text(
+        "".join(
+            json.dumps({"_id": k, "title": k, "text": v, "format": "md"}) + "\n"
+            for k, v in docs.items()
+        ),
+        encoding="utf-8",
+    )
+    queries = [
+        ("q1", "how was ice thickness measured", "paper-a",
+         [["We measured ice thickness with ground radar at nine stations."]]),
+        ("q2", "how much ice did the glaciers lose", "paper-a",
+         [["The glaciers lost twelve metres since 1990."], ["not in the text at all"]]),
+        ("q3", "how were the hives weighed", "paper-b",
+         ["Hives were weighed every morning on digital scales."]),
+    ]  # fmt: skip
+    (root / "queries.jsonl").write_text(
+        "".join(json.dumps({"_id": q, "text": t, "evidence": e}) + "\n" for q, t, _, e in queries),
+        encoding="utf-8",
+    )
+    (root / "qrels" / "test.tsv").write_text(
+        "query-id\tcorpus-id\tscore\n" + "".join(f"{q}\t{d}\t1\n" for q, _, d, _ in queries),
+        encoding="utf-8",
+    )
+    return root
+
+
+def test_evidence_metrics_and_document_scope(tmp_path: Path) -> None:
+    dataset = _long_documents(tmp_path / "long")
+    loaded = load_beir(dataset)
+    assert loaded.corpus[0].format == "md"
+    assert loaded.queries[2].evidence == (("Hives were weighed every morning on digital scales.",),)
+    config = BenchmarkConfig(
+        name="evidence",
+        dataset=dataset,
+        k_values=(1, 5),
+        base={
+            "embedding": {"provider": "hashing", "dimension": 64},
+            "chunking": {"max_tokens": 48, "overlap_tokens": 0},
+        },
+        variants=(
+            Variant("fixed", {"chunking": {"strategy": "fixed"}, "retrieval": {"mode": "sparse"}}),
+            Variant(
+                "structure",
+                {"chunking": {"strategy": "structure"}, "retrieval": {"mode": "sparse"}},
+            ),
+        ),
+        scopes=("corpus", "document"),
+        evidence_budgets=(16, 64, 512),
+    )
+    messages: list[str] = []
+    report = BenchmarkRunner(config, output_root=tmp_path / "r", log=messages.append).run()
+    results = json.loads((report / "results.json").read_text(encoding="utf-8"))
+    manifest = json.loads((report / "manifest.json").read_text(encoding="utf-8"))
+    rows = [
+        json.loads(line)
+        for line in (report / "per_query.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    assert set(results) == {"fixed@corpus", "fixed@document", "structure@corpus",
+                            "structure@document"}  # fmt: skip
+    assert manifest["evidence"] == {"queries": 3, "passages": 4, "unlocated_passages": 1}
+    assert manifest["scopes"] == ["corpus", "document"]
+    assert any("3 of 4 passages located" in m for m in messages)
+    for name, result in results.items():
+        r = result["retrieval"]
+        assert result["evidence_queries"] == 3
+        assert r["evidence_recall@16"] <= r["evidence_recall@64"] <= r["evidence_recall@512"]
+        assert 0.0 <= r["evidence_hit@512"] <= 1.0
+        assert result["scope"] == name.split("@")[1]
+    # With the whole of both documents within budget, the evidence is always fully covered.
+    assert results["structure@document"]["retrieval"]["evidence_recall@512"] == 1.0
+    # Document scope only returns chunks of the judged document.
+    document_rows = [r for r in rows if r["variant"].endswith("@document")]
+    assert all(r["ranked_documents"] == list(loaded.qrels[r["query_id"]]) for r in document_rows)
+    summary = (report / "summary.md").read_text(encoding="utf-8")
+    assert "## Evidence within a token budget" in summary and "| fixed@document |" in summary
+
+
+def test_scope_and_budget_validation(tmp_path: Path) -> None:
+    path = tmp_path / "b.toml"
+    base = 'dataset = "x"\n[[variants]]\nname = "a"\n'
+    path.write_text('scopes = ["page"]\n' + base, encoding="utf-8")
+    with pytest.raises(ConfigurationError, match="scopes"):
+        load_benchmark_config(path)
+    path.write_text("evidence_budgets = [0]\n" + base, encoding="utf-8")
+    with pytest.raises(ConfigurationError, match="positive"):
+        load_benchmark_config(path)
+    path.write_text('scopes = ["document"]\nevidence_budgets = [512, 128]\n' + base, "utf-8")
+    cfg = load_benchmark_config(path)
+    assert cfg.evidence_budgets == (128, 512)
+    assert cfg.result_name("a", "document") == "a@document"
+
+
 def test_aggregate_metrics_keep_six_decimals(tmp_path: Path) -> None:
     config = BenchmarkConfig(
         name="decimals",

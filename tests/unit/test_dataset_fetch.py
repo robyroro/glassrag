@@ -94,7 +94,15 @@ def _beir_spec(tmp_path: Path, extra: dict[str, bytes] | None = None) -> tuple[D
 
 
 def test_catalog_entries_are_well_formed() -> None:
-    assert set(CATALOG) == {"scifact", "nfcorpus", "arguana", "scidocs", "miracl-sw", "miracl-yo"}
+    assert set(CATALOG) == {
+        "scifact",
+        "nfcorpus",
+        "arguana",
+        "scidocs",
+        "miracl-sw",
+        "miracl-yo",
+        "qasper",
+    }
     filenames = set()
     for name, spec in CATALOG.items():
         assert spec.name == name
@@ -249,3 +257,76 @@ def test_catalog_check(tmp_path: Path) -> None:
     renamed.mkdir()
     (renamed / MANIFEST_NAME).write_text('{"name": "nfcorpus"}', encoding="utf-8")
     assert catalog_check(renamed, "test", "x")["name"] == "nfcorpus"  # type: ignore[index]
+
+
+def test_qasper_conversion(tmp_path: Path) -> None:
+    import tarfile
+
+    from rag_engine.evaluation.fetch import qasper_markdown
+
+    paper = {
+        "title": "A  Paper",
+        "abstract": "We study\nthings.",
+        "full_text": [
+            {"section_name": "Introduction", "paragraphs": ["Intro text.", ""]},
+            {"section_name": "Method ::: Data", "paragraphs": ["We used   data."]},
+            {"section_name": "Method ::: Model", "paragraphs": ["A model."]},
+        ],
+        "qas": [
+            {
+                "question_id": "q1",
+                "question": "What data? ",
+                "answers": [
+                    {"answer": {"unanswerable": False, "extractive_spans": ["data"],
+                                "free_form_answer": "", "yes_no": None,
+                                "evidence": ["We used data.", "FLOAT SELECTED: Table 1"]}},
+                    {"answer": {"unanswerable": False, "extractive_spans": [],
+                                "free_form_answer": "", "yes_no": True,
+                                "evidence": ["A model."]}},
+                    {"answer": {"unanswerable": True, "evidence": ["Intro text."]}},
+                ],
+            },
+            {
+                "question_id": "q2",
+                "question": "Only a table?",
+                "answers": [{"answer": {"unanswerable": False, "extractive_spans": ["x"],
+                                        "evidence": ["FLOAT SELECTED: Figure 2"]}}],
+            },
+        ],
+    }  # fmt: skip
+    markdown = qasper_markdown(paper)
+    assert markdown == (
+        "## Abstract\n\nWe study things.\n\n## Introduction\n\nIntro text.\n\n"
+        "## Method\n\n### Data\n\nWe used data.\n\n### Model\n\nA model.\n"
+    )
+    payload = json.dumps({"p1": paper}).encode()
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+        info = tarfile.TarInfo("qasper-test-v0.3.json")
+        info.size = len(payload)
+        tar.addfile(info, io.BytesIO(payload))
+        link = tarfile.TarInfo("../escape.json")
+        link.type = tarfile.SYMTYPE
+        link.linkname = "/etc/passwd"
+        tar.addfile(link)
+    archive = buffer.getvalue()
+    url = "https://example.org/qasper.tgz"
+    source = SourceFile(url, hashlib.sha256(archive).hexdigest(), len(archive), "qasper_tgz",
+                        member="qasper-test-v0.3.json")  # fmt: skip
+    probe = replace(_spec("qasper", (source,), fp="0" * 64), documents=1, queries=1)
+    server = Server({url: archive})
+    with pytest.raises(FetchError, match=r"converted fingerprint ([0-9a-f]{64})") as info_:
+        fetch_dataset(probe, tmp_path / "a", client=server.client())
+    digest = re.search(r"fingerprint ([0-9a-f]{64})", str(info_.value))
+    assert digest is not None
+    target = fetch_dataset(
+        replace(probe, fingerprint=digest.group(1)), tmp_path / "b", client=server.client()
+    )
+    dataset = load_beir(target)
+    assert dataset.corpus[0].format == "md" and dataset.corpus[0].title == "A Paper"
+    assert [q.id for q in dataset.queries] == ["q1"]  # q2 has only figure evidence
+    query = dataset.queries[0]
+    assert query.evidence == (("We used data.",), ("A model.",))
+    assert query.answers == ("data", "yes")
+    assert dataset.qrels == {"q1": {"p1": 1}}
+    assert not (tmp_path / "escape.json").exists()

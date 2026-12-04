@@ -39,7 +39,9 @@ from rag_engine.evaluation.runner import (
 )
 from rag_engine.evaluation.significance import holm
 
-_METRIC_RE = re.compile(r"^(recall|precision|mrr|ndcg|hit_rate)@(\d+)$")
+_METRIC_RE = re.compile(
+    r"^(recall|precision|mrr|ndcg|hit_rate|evidence_recall|evidence_hit)@(\d+)$"
+)
 
 
 @dataclass(frozen=True)
@@ -76,9 +78,15 @@ def load_suite(path: str | Path) -> SuiteConfig:
         benchmarks.append(load_benchmark_config(config_path))
     baseline = str(raw["baseline"])
     for config in benchmarks:
-        if k not in config.k_values:
+        computed = (
+            config.evidence_budgets if match.group(1).startswith("evidence") else config.k_values
+        )
+        if k not in computed:
             raise ConfigurationError(f"benchmark '{config.name}' does not compute {metric}")
-        if baseline not in {v.name for v in config.variants}:
+        result_names = {
+            config.result_name(v.name, scope) for v in config.variants for scope in config.scopes
+        }
+        if baseline not in result_names:
             raise ConfigurationError(
                 f"benchmark '{config.name}' has no baseline variant '{baseline}'"
             )

@@ -16,6 +16,7 @@ import hashlib
 import json
 import re
 import shutil
+import tarfile
 import zipfile
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
@@ -196,11 +197,121 @@ def _convert_miracl(spec: DatasetSpec, files: Mapping[str, Path], target: Path) 
             out.write(f"{qid}\t{docid}\t{grade}\n")
 
 
+def _one_line(text: object) -> str:
+    return " ".join(str(text).split())
+
+
+def qasper_markdown(paper: dict[str, Any]) -> str:
+    """A Qasper paper as Markdown: the abstract, then sections (``A ::: B`` nests ``B`` in ``A``).
+
+    Each paragraph is written on one line so that its text survives parsing unchanged.
+    """
+    parts = ["## Abstract", "", _one_line(paper.get("abstract") or ""), ""]
+    previous: list[str] = []
+    for section in paper.get("full_text") or []:
+        name = str(section.get("section_name") or "")
+        path = [p.strip() for p in name.split(":::") if p.strip()]
+        common = 0
+        while common < min(len(path), len(previous)) and path[common] == previous[common]:
+            common += 1
+        for depth in range(common, len(path)):
+            parts += [f"{'#' * min(6, depth + 2)} {path[depth]}", ""]
+        previous = path
+        for paragraph in section.get("paragraphs") or []:
+            text = _one_line(paragraph)
+            if text:
+                parts += [text, ""]
+    return "\n".join(parts).strip() + "\n"
+
+
+def _qasper_answers(answer: dict[str, Any]) -> list[str]:
+    if answer.get("extractive_spans"):
+        return [_one_line(s) for s in answer["extractive_spans"] if _one_line(s)]
+    if answer.get("free_form_answer"):
+        return [_one_line(answer["free_form_answer"])]
+    if answer.get("yes_no") is not None:
+        return ["yes" if answer["yes_no"] else "no"]
+    return []
+
+
+def _qasper_query(qa: dict[str, Any], paper_id: str) -> dict[str, Any] | None:
+    """A query record with each annotator's text evidence; ``None`` without any."""
+    evidence: list[list[str]] = []
+    answers: list[str] = []
+    for entry in qa.get("answers") or []:
+        answer = entry.get("answer") or {}
+        if answer.get("unanswerable"):
+            continue
+        passages = [
+            _one_line(e)
+            for e in answer.get("evidence") or []
+            if _one_line(e) and not str(e).startswith("FLOAT SELECTED")
+        ]
+        if passages:
+            evidence.append(passages)
+        answers += [a for a in _qasper_answers(answer) if a not in answers]
+    if not evidence:
+        return None
+    return {
+        "_id": str(qa["question_id"]),
+        "text": _one_line(qa["question"]),
+        "answers": answers,
+        "evidence": evidence,
+        "metadata": {"paper": paper_id},
+    }
+
+
+def _convert_qasper(spec: DatasetSpec, archive: Path, target: Path) -> None:
+    member = spec.files[0].member
+    if member is None:
+        raise FetchError("the Qasper source names no archive member")
+    with tarfile.open(archive, "r:gz") as tar:
+        try:
+            info = tar.getmember(member)
+        except KeyError as exc:
+            raise FetchError(f"{archive.name} has no member {member}") from exc
+        if not info.isfile() or info.size > MAX_MEMBER_BYTES:
+            raise FetchError(f"{member} is not a regular file of acceptable size")
+        handle = tar.extractfile(info)
+        if handle is None:
+            raise FetchError(f"cannot read {member}")
+        with handle:
+            papers: dict[str, Any] = json.load(handle)
+
+    queries = [
+        query
+        for paper_id, paper in papers.items()
+        for qa in paper.get("qas") or []
+        if (query := _qasper_query(qa, paper_id)) is not None
+    ]
+    target.mkdir(parents=True, exist_ok=True)
+    _write_jsonl(
+        target / "corpus.jsonl",
+        (
+            {
+                "_id": paper_id,
+                "title": _one_line(paper.get("title") or ""),
+                "text": qasper_markdown(paper),
+                "format": "md",
+            }
+            for paper_id, paper in papers.items()
+        ),
+    )
+    _write_jsonl(target / "queries.jsonl", iter(queries))
+    (target / "qrels").mkdir(exist_ok=True)
+    with (target / "qrels" / f"{spec.split}.tsv").open("w", encoding="utf-8", newline="\n") as out:
+        out.write("query-id\tcorpus-id\tscore\n")
+        for query in queries:
+            out.write(f"{query['_id']}\t{query['metadata']['paper']}\t1\n")
+
+
 def convert(spec: DatasetSpec, downloads: Mapping[str, Path], target: Path) -> None:
     """Write ``spec``'s dataset in the BEIR layout into ``target`` (an empty directory)."""
     target.mkdir(parents=True, exist_ok=True)
     if "beir_zip" in downloads:
         _convert_beir(spec, downloads["beir_zip"], target)
+    elif "qasper_tgz" in downloads:
+        _convert_qasper(spec, downloads["qasper_tgz"], target)
     else:
         _convert_miracl(spec, downloads, target)
 

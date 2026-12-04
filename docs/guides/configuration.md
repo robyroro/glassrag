@@ -37,7 +37,7 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 | `api_key_env` | — | Environment variable holding the Qdrant API key |
 | `collection_prefix` | `rag_engine_` | Prefix for Qdrant collection names |
 | **chunking** | | |
-| `strategy` | `recursive` | `fixed`, `recursive`, `sentence`, `paragraph`, `structure` |
+| `strategy` | `recursive` | `fixed`, `recursive`, `sentence`, `paragraph`, `structure`; on long sectioned documents `structure` found the most evidence (see the experiment log, 2026-12-04) |
 | `max_tokens`, `overlap_tokens`, `min_tokens` | 256, 32, 16 | Sizes in counter tokens; small trailing fragments merge into the previous chunk |
 | `token_counter` | `regex` | `regex` (words + punctuation) or `hf:<tokenizer>` (Hugging Face `tokenizers`) |
 | `contextual_headers` | `true` | Prefix title and heading path to the embedded/indexed text |

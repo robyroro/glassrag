@@ -47,7 +47,8 @@ class SourceFile:
     url: str
     sha256: str
     size: int
-    role: Literal["beir_zip", "miracl_corpus", "miracl_topics", "miracl_qrels"]
+    role: Literal["beir_zip", "miracl_corpus", "miracl_topics", "miracl_qrels", "qasper_tgz"]
+    member: str | None = None  # the archive member to read, for archives with several files
 
     @property
     def filename(self) -> str:
@@ -87,6 +88,7 @@ class DatasetSpec:
             "ignore_identical_ids": self.ignore_identical_ids,
             "files": [
                 {"url": f.url, "sha256": f.sha256, "size": f.size, "role": f.role}
+                | ({"member": f.member} if f.member else {})
                 for f in self.files
             ],
         }
@@ -159,6 +161,32 @@ def _miracl(
         ),
     )
 
+
+_QASPER = DatasetSpec(
+    name="qasper",
+    title="Qasper (passage-level)",
+    task="questions about NLP papers, answered from evidence paragraphs of the full text",
+    language="en",
+    split="test",
+    documents=416,
+    queries=1310,
+    fingerprint="b318bd7499b41df6a669f0f63b0b0d37d638f281054776b32af8f635f687b46f",
+    license="CC BY 4.0",
+    citation=(
+        "Dasigi et al., A Dataset of Information-Seeking Questions and Answers Anchored in "
+        "Research Papers, NAACL 2021"
+    ),
+    homepage="https://allenai.org/data/qasper",
+    files=(
+        SourceFile(
+            "https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-test-and-evaluator-v0.3.tgz",
+            "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72",
+            3865061,
+            "qasper_tgz",
+            member="qasper-test-v0.3.json",
+        ),
+    ),
+)
 
 CATALOG: dict[str, DatasetSpec] = {
     spec.name: spec
@@ -245,6 +273,7 @@ CATALOG: dict[str, DatasetSpec] = {
             qrels=("39a219ef0b593f6056e4ad1d65b9c03345730efa5107f0abd4a4a44ef2f6f0d2", 24820),
             fingerprint="8e9441e70d9bcfc8dfffaa071a9b1a0b94089cb98b246f407d09dbda12149639",
         ),
+        _QASPER,
     )
 }
 

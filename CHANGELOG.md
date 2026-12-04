@@ -19,6 +19,13 @@ All notable changes to this project are documented here. The format follows
   (MIRACL into the BEIR layout) and records their provenance in `dataset.json`.
 - `rag-engine benchmark compare` compares two reports, or two variants of one, query by query.
 - First suite report: `benchmarks/reports/20261203T183644Z_retrieval-v1` (results in the README).
+- Passage-level evidence metrics for long documents: `evidence_recall@B` and `evidence_hit@B`
+  within a token budget (`evidence_budgets`), located with the engine's own parser; `scopes`
+  evaluates each variant within the query's document and across the corpus without re-indexing.
+  Datasets may carry per-annotator `evidence` on queries and `"format"` on documents.
+- Qasper in the dataset catalog (Markdown papers with evidence paragraphs) and the chunking suite
+  `benchmarks/suites/chunking-v1.toml`: nine chunkings x three retrieval modes x two scopes. First
+  report: `benchmarks/reports/20261203T214130Z_chunking-v1` (structure-aware chunks find the most evidence).
 - Benchmark configs can `extends` a parent config and set `ignore_identical_ids` (needed for
   ArguAna). Manifests record the git commit and dirty state, and whether the dataset matches its
   catalog entry.
