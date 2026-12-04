@@ -239,9 +239,23 @@ MiniLM reranker is English-only):
 On the four English datasets every dense-based variant beats BM25 (paired randomization test,
 Holm-adjusted p < 0.05), except the reranker on ArguAna, probably because its task (finding the counter-argument)
 does not suit a cross-encoder trained on question relevance. On Swahili and Yoruba BM25 is clearly
-best: the static multilingual embeddings appear weak there, and hybrid fusion only partly recovers. A stronger
-multilingual embedding model is the obvious next experiment. A rerun reproduces the metrics
-exactly (`benchmark compare` on SciFact and NFCorpus).
+best: the static multilingual embeddings appear weak there, and hybrid fusion only partly recovers. A rerun
+reproduces the metrics exactly (`benchmark compare` on SciFact and NFCorpus).
+
+A transformer encoder fixes the multilingual gap. The `multilingual-v2` suite
+([report](benchmarks/reports/20261204T054510Z_multilingual-v2/summary.md)) adds
+`intfloat/multilingual-e5-small` (118M parameters, loaded from its ONNX export):
+
+| Dataset | BM25 | Dense potion | Hybrid potion | Dense e5 | Hybrid e5 |
+|---|---:|---:|---:|---:|---:|
+| MIRACL Swahili | 0.422 | 0.201 | 0.368 | **0.681** | 0.610 |
+| MIRACL Yoruba | 0.505 | 0.286 | 0.422 | 0.460 | **0.633** |
+
+Hybrid retrieval with e5 beats BM25 on both languages (+0.188 and +0.128, Holm-adjusted
+p < 0.001). Dense e5 is best on Swahili but not distinguishable from BM25 on Yoruba, where
+fusion with BM25 adds 0.17. Indexing with e5 is about six times slower than with the static model
+(23 chunks/s on Swahili). The [configuration guide](docs/guides/configuration.md#multilingual-collections)
+shows the settings.
 
 **Chunking on long documents** (Qasper: 416 NLP papers, mean 3,360 words, 1,309 questions with
 annotated evidence paragraphs; [report](benchmarks/reports/20261203T214130Z_chunking-v1/summary.md)). Share of the evidence text inside the

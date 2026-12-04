@@ -48,7 +48,7 @@ Release checklist:
 
 - [ ] Answer-quality benchmark on public data (Qasper): answer F1, abstention on unanswerable
   questions and citation entailment, with two local generation models
-- [ ] Stronger multilingual retrieval: a transformer encoder (multilingual-e5-small) for MIRACL,
+- [x] Stronger multilingual retrieval: a transformer encoder (multilingual-e5-small) for MIRACL,
   where the static model lost to BM25
 - [ ] Per-document access control: documents carry access groups and API keys see only the
   documents of their groups, in every retrieval mode and listing

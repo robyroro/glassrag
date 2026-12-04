@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `embedding.pooling` (with `dimension`, `normalize` and `onnx_file`): load a Hugging Face model
+  that fastembed does not list from the ONNX export in its repository, such as
+  `intfloat/multilingual-e5-small`.
+- `benchmarks/suites/multilingual-v2.toml`: multilingual-e5-small against BM25 and
+  potion-multilingual-128M on MIRACL Swahili and Yoruba. Hybrid retrieval with e5 beats BM25 on
+  both (nDCG@10 0.610 and 0.633 against 0.422 and 0.505); the configuration guide recommends it
+  for multilingual collections.
+
 ## [0.3.0] - 2026-12-04
 
 ### Added
