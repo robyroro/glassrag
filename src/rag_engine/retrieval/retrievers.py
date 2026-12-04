@@ -12,7 +12,7 @@ from rag_engine.core.models import Candidate, DistanceMetric, MetadataFilter
 from rag_engine.core.protocols import EmbeddingProvider, VectorStore, score_kind_for_metric
 from rag_engine.retrieval.lexical import LexicalTokenizer
 from rag_engine.retrieval.lexical_index import BM25Index, LexicalChunk
-from rag_engine.storage.sqlite import SQLiteStore
+from rag_engine.storage.metadata import MetadataStore
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +65,7 @@ class BM25Retriever:
     score_kind = "bm25"
 
     def __init__(
-        self, store: SQLiteStore, tokenizer: LexicalTokenizer, *, k1: float = 1.2, b: float = 0.75
+        self, store: MetadataStore, tokenizer: LexicalTokenizer, *, k1: float = 1.2, b: float = 0.75
     ) -> None:
         self._store = store
         self._tokenizer = tokenizer

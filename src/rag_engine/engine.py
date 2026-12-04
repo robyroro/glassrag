@@ -78,6 +78,7 @@ from rag_engine.factory import (
     build_embedder,
     build_entailment,
     build_generator,
+    build_metadata_store,
     build_reranker,
     build_vector_store,
 )
@@ -98,7 +99,7 @@ from rag_engine.observability.telemetry import (
 from rag_engine.retrieval.lexical import build_tokenizer
 from rag_engine.retrieval.pipeline import RetrievalPipeline
 from rag_engine.retrieval.retrievers import BM25Retriever, DenseRetriever
-from rag_engine.storage.sqlite import SQLiteStore
+from rag_engine.storage.metadata import MetadataStore
 
 logger = logging.getLogger(__name__)
 
@@ -186,7 +187,7 @@ class RAGEngine:
         self,
         settings: Settings,
         *,
-        store: SQLiteStore,
+        store: MetadataStore,
         vectors: VectorStore,
         embedder: EmbeddingProvider,
         reranker: Reranker | None = None,
@@ -288,7 +289,7 @@ class RAGEngine:
     def from_settings(cls, settings: Settings | None = None) -> RAGEngine:
         settings = settings or load_settings()
         settings.data_dir.mkdir(parents=True, exist_ok=True)
-        store = SQLiteStore(settings.sqlite_path)
+        store = build_metadata_store(settings)
         telemetry = NOOP
         try:
             telemetry = build_telemetry(settings.telemetry)

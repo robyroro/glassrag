@@ -856,6 +856,11 @@ class SQLiteStore:
                 ),
             )
 
+    def claim_eval_run(self, run_id: str) -> bool:
+        """Whether this process may finish ``run_id`` as interrupted: always, since one process
+        owns an SQLite store."""
+        return True
+
     def get_eval_run(self, run_id: str, collection: str | None = None) -> dict[str, Any] | None:
         rows = self._query("SELECT * FROM eval_runs WHERE id = ?", (run_id,))
         if not rows or (collection is not None and rows[0]["collection"] != collection):

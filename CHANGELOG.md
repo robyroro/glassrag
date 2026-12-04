@@ -54,6 +54,12 @@ All notable changes to this project are documented here. The format follows
 - Benchmark configs can `extends` a parent config and set `ignore_identical_ids` (needed for
   ArguAna). Manifests record the git commit and dirty state, and whether the dataset matches its
   catalog entry.
+- PostgreSQL metadata store (`[metadata_store] provider = "postgres"`, extra `postgres`) for
+  deployments where several processes or hosts share collections: the same tables, lexical index
+  and evaluation storage as SQLite, the connection string read from an environment variable,
+  schema migrations under an advisory lock, writers serialized across processes, and
+  `rag-engine doctor` reporting the store in use. The store contract tests run against both
+  stores (`RAG_ENGINE_TEST_POSTGRES_DSN`), and CI runs the whole suite on PostgreSQL.
 
 ### Changed
 

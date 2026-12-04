@@ -100,6 +100,36 @@ jobs:
       # Offline suite: model, Ollama and Qdrant-server tests are skipped unless selected with -m.
       - run: uv run pytest --cov --cov-report=term-missing:skip-covered
 
+  test-postgres:
+    name: Tests (PostgreSQL metadata store)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: rag
+          POSTGRES_PASSWORD: rag
+          POSTGRES_DB: rag_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rag -d rag_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked
+      # Every engine the tests build uses PostgreSQL; SQLite-specific tests still use SQLite.
+      - run: uv run pytest
+        env:
+          RAG_ENGINE_TEST_POSTGRES_DSN: postgresql://rag:rag@127.0.0.1:5432/rag_test
+          RAG_ENGINE_TEST_STORE: postgres
+
   build:
     name: Build and install
     runs-on: ubuntu-latest

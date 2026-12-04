@@ -57,8 +57,11 @@ This is pre-alpha software. Before using it with sensitive data:
 - monitor `/api/v1/health/ready` and `/api/v1/metrics`, or export traces and metrics to your
   OpenTelemetry collector (`[telemetry]`, see the configuration guide).
 
-There is no Kubernetes or multi-node support, and multiple API workers sharing one SQLite file
-are not supported.
+Several API processes or hosts can share one deployment when the metadata store is PostgreSQL
+(`[metadata_store] provider = "postgres"`, see the configuration guide) and vectors live in a
+Qdrant server; multiple workers sharing one SQLite file are not supported. Background work
+(ingestion jobs and evaluation runs) runs in the process that accepted the request, and an
+evaluation run interrupted by a restart is recovered by the next process that starts.
 
 ## Backup and restore
 
@@ -70,6 +73,9 @@ State lives in two places that must be backed up together:
    ```bash
    sqlite3 .rag-engine/metadata.sqlite3 ".backup 'backup/metadata.sqlite3'"
    ```
+
+   With the PostgreSQL store, dump its schema instead:
+   `pg_dump --schema=rag_engine --format=custom "$RAG_ENGINE_POSTGRES_DSN" > metadata.dump`.
 
 2. **Vectors**: for embedded Qdrant, stop the process and copy `<data_dir>/qdrant/`. For a Qdrant
    server, use its snapshot API (`POST /collections/{name}/snapshots`).

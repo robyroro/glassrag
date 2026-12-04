@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from helpers import FakeGenerator, make_engine
+from helpers import TEST_POSTGRES_DSN, TEST_SCHEMA_PREFIX, FakeGenerator, make_engine
 from rag_engine import RAGEngine
 
 
@@ -21,6 +21,27 @@ def hermetic_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in list(os.environ):
         if name.upper().startswith("RAG_ENGINE_"):
             monkeypatch.delenv(name)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def drop_postgres_test_schemas() -> Iterator[None]:
+    """Drop the schemas PostgreSQL store tests created, once the session ends."""
+    yield
+    if TEST_POSTGRES_DSN is None:
+        return
+    import psycopg
+    from psycopg import sql
+
+    with psycopg.connect(TEST_POSTGRES_DSN, autocommit=True) as conn:
+        names = [
+            row[0]
+            for row in conn.execute(
+                "SELECT nspname FROM pg_namespace WHERE starts_with(nspname, %s)",
+                (TEST_SCHEMA_PREFIX,),
+            )
+        ]
+        for name in names:
+            conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(name)))
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
