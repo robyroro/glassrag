@@ -53,6 +53,12 @@ Release checklist:
 - [x] Per-document access control: documents carry access groups and API keys see only the
   documents of their groups, in every retrieval mode and listing
 
+## v0.5.0 — Shared deployments and clients
+
+- [x] Vectors in PostgreSQL (pgvector), so that a shared deployment needs one database
+- [ ] Server limits: request timeouts, a bounded ingestion queue and per-key quotas
+- [ ] JavaScript/TypeScript SDK for the REST API
+
 ## Later
 
 Graph-based retrieval, multimodal ingestion, agentic retrieval, distributed indexing, additional

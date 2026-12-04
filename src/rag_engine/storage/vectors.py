@@ -294,6 +294,8 @@ class QdrantVectorStore:
         if not ids:
             return
         try:
+            if not self._client.collection_exists(self._name(collection)):
+                return  # as the other stores: nothing to delete
             for i in range(0, len(ids), self._BATCH):
                 self._client.delete(
                     self._name(collection),
@@ -379,6 +381,8 @@ class QdrantVectorStore:
     @_locked
     def count(self, collection: str) -> int:
         try:
+            if not self._client.collection_exists(self._name(collection)):
+                return 0
             return int(self._client.count(self._name(collection), exact=True).count)
         except Exception as exc:
             raise VectorStoreError(self.name, f"count failed: {exc}", retryable=True) from exc

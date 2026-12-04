@@ -35,7 +35,7 @@ only for well-defined jobs such as PDF parsing, ONNX inference and vector storag
 | Ingestion | PDF, DOCX, Markdown, HTML, plain text, CSV, JSON, JSON Lines; content-based format detection; size, page, character, nesting and zip-bomb limits; SHA-256 fingerprints, deduplication, versioned re-ingestion, deletion |
 | Chunking | Fixed token windows, recursive, sentence, paragraph and structure-aware strategies; overlap; deterministic chunk IDs; heading paths, page ranges and character offsets for every chunk |
 | Retrieval | Dense (FastEmbed ONNX models, or PyTorch models such as BGE-M3 through sentence-transformers), sparse (BM25 over an SQLite inverted index, identifier-aware tokenization, CJK bigrams), hybrid with Reciprocal Rank Fusion or score fusion, metadata filters, optional cross-encoder reranking with fallback, per-stage traces |
-| Storage | SQLite for metadata and the lexical index, or PostgreSQL to share them between processes and hosts; Qdrant embedded (no server) or Qdrant server; in-memory store for tests |
+| Storage | SQLite for metadata and the lexical index, or PostgreSQL to share them between processes and hosts; Qdrant embedded (no server), Qdrant server or pgvector in the same PostgreSQL; in-memory store for tests |
 | Generation | Ollama, vLLM, llama.cpp, OpenAI, Anthropic, Gemini and other OpenAI-compatible servers; streaming; retries; normalized errors |
 | Grounding | Token-budgeted context assembly with deduplication and per-document caps; delimited, injection-resistant prompts; citation validation; abstention |
 | Interfaces | Python API, CLI, versioned REST API with API keys, collection scopes, per-document access groups, request IDs, rate limiting and SSE streaming |
@@ -54,8 +54,8 @@ it appears in the table above.
             └──────────────┘   └──────────────┘   └──────────┬───────────┘
                                                              ▼
                           ┌───────────────────┐   ┌─────────────────────┐
-                          │ SQLite (metadata, │   │ Qdrant / in-memory  │
-                          │ chunks, postings) │   │  (vectors only)     │
+                          │ SQLite / Postgres │   │ Qdrant / pgvector / │
+                          │ (metadata, chunks,│   │ in-memory (vectors) │
                           └─────────┬─────────┘   └──────────┬──────────┘
                                     ▼                        ▼
  query ─▶ normalize ─▶ ┌──── BM25 ────┐  ┌──── dense ────┐
@@ -394,8 +394,8 @@ string-matching metrics are a coarse signal; see
   the engine do not.
 - **The PostgreSQL store shares metadata, not work.** Ingestion jobs run on the process that
   accepted them, every process keeps its own in-memory BM25 index (rebuilt after another process
-  writes), and vectors stay in Qdrant, so shared deployments need a Qdrant server. An existing
-  SQLite store is not migrated; re-ingest the documents.
+  writes), and vectors need a store every process can reach: a Qdrant server or pgvector. An
+  existing SQLite store or vector store is not migrated; re-ingest the documents.
 
 ## Contributing and security
 
