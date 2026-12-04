@@ -55,7 +55,7 @@ Release checklist:
 
 ## v0.5.0 — Shared deployments and clients
 
-- [ ] Vectors in PostgreSQL (pgvector), so that a shared deployment needs one database
+- [x] Vectors in PostgreSQL (pgvector), so that a shared deployment needs one database
 - [x] Server limits: request timeouts, a bounded ingestion queue and per-key quotas
 - [x] JavaScript/TypeScript SDK for the REST API
 

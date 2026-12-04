@@ -33,11 +33,16 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 | `device` | auto | `sentence_transformers` only: `cpu`, `cuda`, `cuda:1`, `mps` |
 | `trust_remote_code` | `false` | `sentence_transformers` only: run Python code shipped in the model repository |
 | **vector_store** | | |
-| `provider` | `qdrant` | `qdrant` or `memory` (no persistence) |
+| `provider` | `qdrant` | `qdrant`, `pgvector` (needs the `postgres` extra; see [Vectors in PostgreSQL](#vectors-in-postgresql-pgvector)) or `memory` (no persistence) |
 | `path` | `<data_dir>/qdrant` | Embedded Qdrant directory (single process) |
 | `url` | — | Qdrant server URL; overrides `path` |
 | `api_key_env` | — | Environment variable holding the Qdrant API key |
-| `collection_prefix` | `rag_engine_` | Prefix for Qdrant collection names |
+| `collection_prefix` | `rag_engine_` | Prefix for Qdrant collection names and pgvector table names |
+| `timeout_s` | 10 | Qdrant request timeout; pgvector connection timeout |
+| `dsn_env` | `RAG_ENGINE_POSTGRES_DSN` | pgvector: environment variable holding the PostgreSQL connection string |
+| `schema_name` | `rag_engine_vectors` | pgvector: schema for the vector tables, created if missing |
+| `index` | `hnsw` | pgvector: `hnsw` (approximate, fast) or `exact` (no index; every search scans the collection) |
+| `hnsw_m`, `hnsw_ef_construction`, `hnsw_ef_search` | 16, 64, 100 | pgvector: HNSW graph degree, build effort and search effort |
 | **metadata_store** | | Collections, documents, chunks, the lexical index, jobs and evaluations; see [Shared metadata store](#shared-metadata-store-postgresql) |
 | `provider` | `sqlite` | `sqlite` (`<data_dir>/metadata.sqlite3`) or `postgres` (needs the `postgres` extra) |
 | `dsn_env` | `RAG_ENGINE_POSTGRES_DSN` | Environment variable holding the PostgreSQL connection string |
@@ -159,6 +164,9 @@ schema_name = "rag_engine"
 url = "http://qdrant.internal:6333"   # embedded Qdrant is single-process too
 ```
 
+or keep the vectors in the same database with `[vector_store] provider = "pgvector"` (see
+[Vectors in PostgreSQL](#vectors-in-postgresql-pgvector)).
+
 The tables are created in `schema_name` on first start, and later schema versions are applied
 under an advisory lock, so several processes can start at once. The connection string is read
 only from the environment variable named by `dsn_env`, so passwords stay out of the configuration
@@ -171,6 +179,38 @@ processes with an advisory lock, as SQLite serializes them, and every process re
 in-memory BM25 index when the collection revision changes. There is no migration tool from
 SQLite: re-ingest the documents into the new store. Back up the schema with `pg_dump` together
 with the vector store.
+
+## Vectors in PostgreSQL (pgvector)
+
+A shared deployment can keep its vectors in PostgreSQL instead of a Qdrant server, so that it
+needs one database. The database must provide the [pgvector](https://github.com/pgvector/pgvector)
+extension, 0.8.0 or later (for example the `pgvector/pgvector` image, or the `postgresql-17-pgvector`
+package):
+
+```toml
+[metadata_store]
+provider = "postgres"
+
+[vector_store]
+provider = "pgvector"
+schema_name = "rag_engine_vectors"   # default; the metadata store uses "rag_engine"
+index = "hnsw"                       # default; "exact" scans every vector
+```
+
+Both stores read the connection string from `RAG_ENGINE_POSTGRES_DSN` by default (set
+`vector_store.dsn_env` to use another database). On first start rag-engine runs
+`CREATE EXTENSION IF NOT EXISTS vector`; if its role may not, a superuser has to create the
+extension once. Each collection is one table in `schema_name` with an HNSW index for the
+collection's metric. Searches with metadata filters or access groups use pgvector's iterative
+index scan, so a selective filter still returns `top_k` hits in distance order. pgvector's HNSW
+index supports at most 2,000 dimensions; wider models need `index = "exact"`.
+
+Results match the other vector stores: the same scores per metric, the same filter semantics
+(`true` does not match the number 1) and the same access rules; one contract test suite runs
+against all of them. HNSW is approximate: in the test suite it finds at least 95% of the exact
+top 10 on 2,000 random vectors, and `hnsw_ef_search` trades speed for recall. pgvector has not
+been benchmarked against Qdrant at scale in this project. Switching vector stores means
+re-ingesting the documents.
 
 ## Query routing and adaptive depth
 
