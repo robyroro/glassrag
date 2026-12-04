@@ -68,7 +68,7 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 | `entailment` | `none` | `onnx`: check each citation with a local natural language inference model |
 | `model`, `onnx_file`, `revision` | `cross-encoder/nli-deberta-v3-xsmall`, `onnx/model.onnx`, latest | Hugging Face repository of an NLI cross-encoder with an ONNX export and `config.json` labels |
 | `premise`, `window_sentences` | `sentences`, 2 | Score windows of consecutive sentences of the cited text and keep the best (`sentences`), or the whole text as one premise (`passage`) |
-| `threshold` | 0.5 | Entailment probability at which a citation counts as entailed |
+| `threshold` | 0.09 | Entailment probability at which a citation counts as entailed (chosen on SciFact for the default model; recalibrate for another model) |
 | `enforce` | `false` | Mark an answer `unsupported` when none of its citations is entailed |
 | `max_length`, `batch_size`, `threads`, `cache_dir` | 512, 16, auto, `<data_dir>/models` | Inference options |
 | **generation** | | |
@@ -207,9 +207,23 @@ selected citation and flags citations that are not entailed or look contradicted
 NLI models are trained mostly on one-sentence premises, so by default the cited text is split
 into windows of `window_sentences` sentences and the best window counts. With `enforce = true`
 an answer none of whose citations is entailed gets the status `unsupported`; otherwise the scores
-are reported and the status is unchanged. How well the checks separate supported from unsupported
-citations, and the threshold, are measured in the
-[experiment log](../research/experiment-log.md) (`scripts/entailment_benchmark.py`).
+are reported and the status is unchanged. ONNX Runtime, `tokenizers` and `huggingface_hub` come
+with the `fastembed` extra (included in `all`).
+
+Measured on SciFact (scientific claims and the abstracts cited for them, judged as supporting,
+contradicting or giving no evidence; 339 held-out pairs), the default model with sentence windows
+separates supported citations from the others better than lexical support (AUROC 0.839 against
+0.753). At the default threshold it accepts 69% of supported citations and flags 78% of
+contradicted and 86% of no-evidence ones, for about 0.35 s per citation of a scientific
+abstract on a 12-thread CPU. The threshold is low because NLI models trained on short, everyday premises
+give small entailment probabilities to technical text; it was chosen on SciFact's training
+claims and is specific to the model, so measure it again if you change `model` or `premise`
+(`scripts/entailment_benchmark.py`). Whole-passage premises were no better than lexical support,
+and larger models (DeBERTa-v3 small and base) were not distinguishable from the default at 1.5 to
+3 times the cost. Details are in the [experiment log](../research/experiment-log.md)
+(2026-12-04). The check stays off by default because it downloads a model and adds latency to
+every answer; `enforce` stays off because about three in ten supported citations fall below the
+threshold.
 
 ## Changing models
 

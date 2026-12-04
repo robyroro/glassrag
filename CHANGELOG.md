@@ -40,6 +40,14 @@ All notable changes to this project are documented here. The format follows
 - Benchmark key `context_budgets`: evidence recall and hit of the assembled context, and its
   tokens and chunks, at each budget. Context report:
   `benchmarks/reports/20261204T014009Z_qasper-context`.
+- Entailment citation checking (`grounding.entailment = "onnx"`): a local NLI cross-encoder
+  (default `cross-encoder/nli-deberta-v3-xsmall`, ONNX Runtime, no PyTorch; needs the `fastembed`
+  extra) scores each citation's `entailment`, `contradiction` and `entailed`, over windows of two
+  sentences by default; `grounding.enforce` marks answers with no entailed citation
+  `unsupported`. Evaluation runs report `entailed_citation_rate`; the web console shows a
+  citation's entailment. `scripts/entailment_benchmark.py` measures the checks on SciFact claims;
+  report: `benchmarks/reports/20261204T030301Z_entailment-scifact` (default threshold 0.09, chosen on the train
+  split).
 - Qasper in the dataset catalog (Markdown papers with evidence paragraphs) and the chunking suite
   `benchmarks/suites/chunking-v1.toml`: nine chunkings x three retrieval modes x two scopes. First
   report: `benchmarks/reports/20261203T214130Z_chunking-v1` (structure-aware chunks find the most evidence).

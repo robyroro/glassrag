@@ -1,0 +1,293 @@
+{
+  "lexical": {
+    "threshold": 0.5,
+    "train": {
+      "pairs": {
+        "SUPPORT": 370,
+        "CONTRADICT": 194,
+        "NEI": 355
+      },
+      "supported_auroc": 0.7444,
+      "balanced_accuracy": 0.7022,
+      "accepted": {
+        "SUPPORT": 0.7541,
+        "CONTRADICT": 0.701,
+        "NEI": 0.1577
+      }
+    },
+    "dev": {
+      "pairs": {
+        "SUPPORT": 138,
+        "CONTRADICT": 71,
+        "NEI": 130
+      },
+      "supported_auroc": 0.7532,
+      "balanced_accuracy": 0.6859,
+      "accepted": {
+        "SUPPORT": 0.7101,
+        "CONTRADICT": 0.5493,
+        "NEI": 0.2231
+      }
+    },
+    "description": "lexical support (share of claim terms)",
+    "seconds": 0.3
+  },
+  "xsmall-passage": {
+    "threshold": 0.0142,
+    "train": {
+      "pairs": {
+        "SUPPORT": 370,
+        "CONTRADICT": 194,
+        "NEI": 355
+      },
+      "supported_auroc": 0.7492,
+      "balanced_accuracy": 0.6836,
+      "accepted": {
+        "SUPPORT": 0.7351,
+        "CONTRADICT": 0.4691,
+        "NEI": 0.3127
+      },
+      "contradiction_auroc": 0.8072,
+      "balanced_accuracy_at_0.5": 0.5611
+    },
+    "dev": {
+      "pairs": {
+        "SUPPORT": 138,
+        "CONTRADICT": 71,
+        "NEI": 130
+      },
+      "supported_auroc": 0.7689,
+      "balanced_accuracy": 0.6988,
+      "accepted": {
+        "SUPPORT": 0.6812,
+        "CONTRADICT": 0.3099,
+        "NEI": 0.2692
+      },
+      "contradiction_auroc": 0.7482,
+      "balanced_accuracy_at_0.5": 0.5494
+    },
+    "description": "cross-encoder/nli-deberta-v3-xsmall: the abstract, one premise",
+    "dev_auroc_vs_baseline": {
+      "difference": 0.0156,
+      "ci_low": -0.0493,
+      "ci_high": 0.0826,
+      "p_value": 0.608
+    },
+    "seconds": 279.7
+  },
+  "xsmall-sentences": {
+    "threshold": 0.0876,
+    "train": {
+      "pairs": {
+        "SUPPORT": 370,
+        "CONTRADICT": 194,
+        "NEI": 355
+      },
+      "supported_auroc": 0.8326,
+      "balanced_accuracy": 0.7648,
+      "accepted": {
+        "SUPPORT": 0.7135,
+        "CONTRADICT": 0.2784,
+        "NEI": 0.1324
+      },
+      "contradiction_auroc": 0.8261,
+      "balanced_accuracy_at_0.5": 0.7243
+    },
+    "dev": {
+      "pairs": {
+        "SUPPORT": 138,
+        "CONTRADICT": 71,
+        "NEI": 130
+      },
+      "supported_auroc": 0.8387,
+      "balanced_accuracy": 0.7596,
+      "accepted": {
+        "SUPPORT": 0.6884,
+        "CONTRADICT": 0.2254,
+        "NEI": 0.1385
+      },
+      "contradiction_auroc": 0.8037,
+      "balanced_accuracy_at_0.5": 0.726
+    },
+    "description": "cross-encoder/nli-deberta-v3-xsmall: the abstract, windows of 2 sentences, best one",
+    "dev_auroc_vs_baseline": {
+      "difference": 0.0855,
+      "ci_low": 0.0296,
+      "ci_high": 0.1457,
+      "p_value": 0.004
+    },
+    "seconds": 436.1
+  },
+  "minilm-sentences": {
+    "threshold": 0.0473,
+    "train": {
+      "pairs": {
+        "SUPPORT": 370,
+        "CONTRADICT": 194,
+        "NEI": 355
+      },
+      "supported_auroc": 0.7867,
+      "balanced_accuracy": 0.7129,
+      "accepted": {
+        "SUPPORT": 0.7811,
+        "CONTRADICT": 0.4948,
+        "NEI": 0.2789
+      },
+      "contradiction_auroc": 0.7726,
+      "balanced_accuracy_at_0.5": 0.6722
+    },
+    "dev": {
+      "pairs": {
+        "SUPPORT": 138,
+        "CONTRADICT": 71,
+        "NEI": 130
+      },
+      "supported_auroc": 0.8054,
+      "balanced_accuracy": 0.7074,
+      "accepted": {
+        "SUPPORT": 0.7681,
+        "CONTRADICT": 0.3944,
+        "NEI": 0.3308
+      },
+      "contradiction_auroc": 0.7474,
+      "balanced_accuracy_at_0.5": 0.669
+    },
+    "description": "cross-encoder/nli-MiniLM2-L6-H768: the abstract, windows of 2 sentences, best one",
+    "dev_auroc_vs_baseline": {
+      "difference": 0.0522,
+      "ci_low": -0.0027,
+      "ci_high": 0.1095,
+      "p_value": 0.067
+    },
+    "seconds": 499.4
+  },
+  "small-sentences": {
+    "threshold": 0.0111,
+    "train": {
+      "pairs": {
+        "SUPPORT": 370,
+        "CONTRADICT": 194,
+        "NEI": 355
+      },
+      "supported_auroc": 0.8023,
+      "balanced_accuracy": 0.7352,
+      "accepted": {
+        "SUPPORT": 0.7162,
+        "CONTRADICT": 0.4021,
+        "NEI": 0.1606
+      },
+      "contradiction_auroc": 0.7536,
+      "balanced_accuracy_at_0.5": 0.7051
+    },
+    "dev": {
+      "pairs": {
+        "SUPPORT": 138,
+        "CONTRADICT": 71,
+        "NEI": 130
+      },
+      "supported_auroc": 0.8424,
+      "balanced_accuracy": 0.7343,
+      "accepted": {
+        "SUPPORT": 0.7174,
+        "CONTRADICT": 0.3099,
+        "NEI": 0.2154
+      },
+      "contradiction_auroc": 0.7903,
+      "balanced_accuracy_at_0.5": 0.7199
+    },
+    "description": "cross-encoder/nli-deberta-v3-small: the abstract, windows of 2 sentences, best one",
+    "dev_auroc_vs_baseline": {
+      "difference": 0.0892,
+      "ci_low": 0.0368,
+      "ci_high": 0.1463,
+      "p_value": 0.001
+    },
+    "seconds": 653.6
+  },
+  "base-sentences": {
+    "threshold": 0.0098,
+    "train": {
+      "pairs": {
+        "SUPPORT": 370,
+        "CONTRADICT": 194,
+        "NEI": 355
+      },
+      "supported_auroc": 0.8415,
+      "balanced_accuracy": 0.7617,
+      "accepted": {
+        "SUPPORT": 0.6838,
+        "CONTRADICT": 0.268,
+        "NEI": 0.1014
+      },
+      "contradiction_auroc": 0.8555,
+      "balanced_accuracy_at_0.5": 0.715
+    },
+    "dev": {
+      "pairs": {
+        "SUPPORT": 138,
+        "CONTRADICT": 71,
+        "NEI": 130
+      },
+      "supported_auroc": 0.8446,
+      "balanced_accuracy": 0.7377,
+      "accepted": {
+        "SUPPORT": 0.6594,
+        "CONTRADICT": 0.2113,
+        "NEI": 0.1692
+      },
+      "contradiction_auroc": 0.8578,
+      "balanced_accuracy_at_0.5": 0.7102
+    },
+    "description": "cross-encoder/nli-deberta-v3-base: the abstract, windows of 2 sentences, best one",
+    "dev_auroc_vs_baseline": {
+      "difference": 0.0914,
+      "ci_low": 0.0365,
+      "ci_high": 0.1459,
+      "p_value": 0.0
+    },
+    "seconds": 1293.5
+  },
+  "xsmall-rationale": {
+    "threshold": 0.0139,
+    "train": {
+      "pairs": {
+        "SUPPORT": 370,
+        "CONTRADICT": 194,
+        "NEI": 355
+      },
+      "supported_auroc": 0.8074,
+      "balanced_accuracy": 0.7359,
+      "accepted": {
+        "SUPPORT": 0.7541,
+        "CONTRADICT": 0.2268,
+        "NEI": 0.3127
+      },
+      "contradiction_auroc": 0.8749,
+      "balanced_accuracy_at_0.5": 0.6651
+    },
+    "dev": {
+      "pairs": {
+        "SUPPORT": 138,
+        "CONTRADICT": 71,
+        "NEI": 130
+      },
+      "supported_auroc": 0.8278,
+      "balanced_accuracy": 0.7413,
+      "accepted": {
+        "SUPPORT": 0.7464,
+        "CONTRADICT": 0.2254,
+        "NEI": 0.2846
+      },
+      "contradiction_auroc": 0.8738,
+      "balanced_accuracy_at_0.5": 0.6699
+    },
+    "description": "cross-encoder/nli-deberta-v3-xsmall: the rationale sentences, one premise",
+    "dev_auroc_vs_baseline": {
+      "difference": 0.0746,
+      "ci_low": 0.016,
+      "ci_high": 0.135,
+      "p_value": 0.019
+    },
+    "seconds": 220.1
+  }
+}

@@ -279,6 +279,15 @@ cap now applies only when the hits come from several documents. Extractive compr
 the query-relevant sentences of more chunks) did not beat whole chunks at any budget and stays
 off ([report](benchmarks/reports/20261204T014009Z_qasper-context/summary.md)).
 
+**Entailment citation checking.** On SciFact claims and the abstracts cited for them (339
+held-out pairs), a local NLI model (`cross-encoder/nli-deberta-v3-xsmall`, ONNX, sentence
+windows) separates supporting citations from contradicting or unrelated ones better than lexical
+support: AUROC 0.839 against 0.753 (+0.086 [+0.030, +0.146]). At the threshold chosen on the
+training claims it accepts 69% of supported citations and flags 78% of contradicted ones, at
+about 0.35 s per citation on CPU. Larger models were not distinguishable from it. The check is
+opt-in (`grounding.entailment = "onnx"`)
+([report](benchmarks/reports/20261204T030301Z_entailment-scifact/summary.md)).
+
 **BEIR SciFact, earlier detailed run** (test split, 5,183 abstracts, 300 queries; dataset
 downloaded separately, CC BY-NC 2.0). 95% bootstrap intervals over queries:
 
@@ -319,9 +328,12 @@ string-matching metrics are a coarse signal; see
 
 ## Known limitations
 
-- **Citation validity is not citation correctness.** The engine verifies that a cited marker
-  refers to a source that was in the context. It does not verify that the source supports the
-  sentence. With small local models we observed correct retrieval followed by a wrong,
+- **Citation validity is not citation correctness.** By default the engine verifies only that a
+  cited marker refers to a source that was in the context. The optional entailment check
+  (`grounding.entailment = "onnx"`) estimates whether the source supports the sentence, but on
+  SciFact it still misses about three in ten supported citations and lets about one in five
+  contradicted ones through; a sentence that needs two sources together is not entailed by
+  either. With small local models we observed correct retrieval followed by a wrong,
   validly-cited answer.
 - **Evaluation coverage is limited.** Six public retrieval datasets (four English BEIR sets of
   short documents, MIRACL Swahili and Yoruba), passage-level retrieval on one long-document set
