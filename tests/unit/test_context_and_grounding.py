@@ -70,6 +70,18 @@ class TestAssembler:
         reasons = {d.chunk_id: d.reason for d in ctx.dropped}
         assert reasons == {"c2": "duplicate", "c4": "document_cap", "c5": "below_min_score"}
 
+    def test_document_cap_ignored_when_every_hit_is_from_one_document(self) -> None:
+        hits = [hit(rank, f"distinct passage number {rank}") for rank in range(1, 6)]
+        ctx = assembler(max_chunks_per_document=2).assemble(hits)
+        assert [i.chunk.id for i in ctx.items] == ["c1", "c2", "c3", "c4", "c5"]
+        assert ctx.dropped == ()
+        # Compression filters the same candidates.
+        compressed = assembler(max_chunks_per_document=2, compression="extractive").assemble(
+            hits, query="passage number"
+        )
+        assert all(d.reason != "document_cap" for d in compressed.dropped)
+        assert len(compressed.items) == 5
+
     def test_document_ordering_groups_by_document(self) -> None:
         hits = [
             hit(1, "first a", doc="a"),

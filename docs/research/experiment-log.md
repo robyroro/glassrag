@@ -230,10 +230,232 @@ the runs; run-to-run variance on this machine is that large, so no conclusion is
 
 `get_collection` counting on every call was already fixed (existence checks skip the counts).
 
+## 2026-12-03 — Benchmark suite `retrieval-v1` (`20261203T183644Z_retrieval-v1`)
+
+Suite: `benchmarks/suites/retrieval-v1.toml`, commit 51dc877 (clean tree). Six datasets, full
+corpora and query sets, every dataset matching its catalog fingerprint. Document-level ranking
+from the top 30 chunk hits; default chunking. English sets use bge-small-en-v1.5 and the
+MiniLM-L6 reranker; MIRACL uses potion-multilingual-128M and no reranker.
+
+nDCG@10, the mean of the per-query scores (the report's own summary rounds a four-decimal
+aggregate again, so it shows SciFact hybrid as 0.713 and ArguAna BM25 as 0.417):
+
+| Dataset | Queries | bm25 | dense | hybrid | hybrid-rerank |
+|---|---:|---:|---:|---:|---:|
+| SciFact | 300 | 0.665 | 0.719 | 0.712 | 0.705 |
+| NFCorpus | 323 | 0.299 | 0.344 | 0.359 | 0.368 |
+| ArguAna | 1,406 | 0.418 | 0.599 | 0.548 | 0.427 |
+| SCIDOCS | 1,000 | 0.147 | 0.198 | 0.190 | 0.177 |
+| MIRACL sw | 482 | 0.422 | 0.201 | 0.368 | - |
+| MIRACL yo | 119 | 0.505 | 0.286 | 0.422 | - |
+| Macro average | | 0.409 | 0.391 | 0.433 | 0.419 (4 sets) |
+
+Against BM25 (paired bootstrap interval of the per-query difference, Holm-adjusted randomization
+p over all 16 comparisons):
+
+- English: all 12 comparisons favour the dense-based variant; 11 are significant. The exception is
+  hybrid-rerank on ArguAna (+0.010, [-0.010, +0.029], p = 0.32). ArguAna asks for the best
+  counter-argument to a given argument; a cross-encoder trained on MS MARCO question relevance
+  ranks the reranked hybrid list almost back to BM25 quality. The reranker helps only on NFCorpus
+  (+0.009 over hybrid), and costs about 1-2 s per query on this CPU.
+- Dense beats hybrid on SciFact, ArguAna and SCIDOCS, hybrid wins on NFCorpus; the differences
+  between them are small next to their gap over BM25.
+- Swahili and Yoruba: BM25 is far ahead of dense (-0.221 and -0.219) and of hybrid (-0.054,
+  -0.083). The static multilingual embeddings are the weak part; RRF fusion with a much weaker
+  ranker costs BM25 quality. Yoruba's 119 queries give wide intervals ([-0.147, -0.020] for
+  hybrid), but every comparison is significant.
+
+Reproducibility: the SciFact and NFCorpus results of an earlier, aborted run of the same suite
+(commit e290b80) are identical query by query to this run for all four variants
+(`benchmark compare`, "Identical: yes"). That run stopped on ArguAna, where six queries exceeded the
+engine's 4,000-character query limit; the runner now truncates them and records the count.
+
+Notes:
+
+- One MIRACL document per language (Swahili 47926#0, Yoruba 18041#0) is a Windows executable in the
+  corpus; ingestion rejected it as binary content, so 131,923 and 49,042 documents were indexed.
+  Neither appears in the dev-split relevance judgments.
+- Latencies are not comparable with earlier entries: the suite ran at Idle priority while test
+  suites ran on the same machine. Indexing SCIDOCS (25,657 documents, 31,445 chunks) took 2,777 s.
+
+## 2026-12-04 — Chunking on long documents (`20261203T214130Z_chunking-v1`)
+
+Suite: `benchmarks/suites/chunking-v1.toml`, commit c07530a (clean tree). Qasper test split
+(catalog fingerprint matches): 416 NLP papers as Markdown, 1,310 questions with text evidence;
+5,138 of 5,281 evidence passages were located in the extracted text (the rest are section titles)
+and 1,309 questions have at least one. Nine chunkings, each one index, searched with BM25, dense
+(bge-small-en-v1.5) and hybrid (RRF), within the question's paper (`document`) and across all
+papers (`corpus`). Metric: share of the evidence text inside the first B tokens of retrieved
+chunks, best annotator. Baseline: the engine's default, recursive 256 tokens, hybrid, document
+scope. Values are means of the per-query scores.
+
+Evidence recall, document scope, hybrid retrieval (dense in parentheses at 1,024):
+
+| Chunking | @256 | @512 | @1024 | @2048 | hit@1024 |
+|---|---:|---:|---:|---:|---:|
+| fixed 128 | 0.324 | 0.506 | 0.699 (0.694) | 0.860 | 0.791 |
+| fixed 256 | 0.303 | 0.473 | 0.662 (0.657) | 0.860 | 0.726 |
+| fixed 512 | 0.219 | 0.393 | 0.604 (0.595) | 0.822 | 0.658 |
+| recursive 256 (default) | 0.355 | 0.534 | 0.726 (0.720) | 0.890 | 0.782 |
+| recursive 256, no headers | 0.353 | 0.529 | 0.725 (0.713) | 0.881 | 0.780 |
+| sentence 256 | 0.301 | 0.483 | 0.674 (0.677) | 0.871 | 0.733 |
+| paragraph 256 | 0.354 | 0.533 | 0.727 (0.721) | 0.890 | 0.782 |
+| structure 256 | 0.419 | 0.585 | 0.753 (0.762) | 0.900 | 0.801 |
+| structure 512 | 0.368 | 0.539 | 0.719 (0.734) | 0.883 | 0.755 |
+
+Against the baseline at 1,024 tokens (53 comparisons, Holm-adjusted):
+
+- Structure 256 is the only chunking that beats the default: dense +0.035 [+0.015, +0.056],
+  hybrid +0.027 [+0.012, +0.043]. Its advantage is largest when the budget is small (+0.064 at
+  256 tokens, hybrid) and shrinks to +0.010 at 2,048. Chunks that follow section boundaries carry
+  one topic each, so the first few hits waste less of the budget.
+- Not distinguishable from the default: paragraph 256 (+0.001; the recursive splitter cuts at
+  paragraphs first, so the chunks are nearly the same), recursive without contextual headers
+  (-0.001 hybrid; headers help BM25 by +0.010 but not the dense-based modes), recursive dense
+  (-0.006), structure 512 dense and hybrid.
+- Worse: every fixed-size chunking (smaller is better: 128 > 256 > 512 at equal budget, since a
+  large chunk spends the budget on text around the evidence), and sentence chunks (-0.052 hybrid).
+- BM25 is 0.05-0.10 below dense and hybrid for every chunking. Dense and hybrid are within 0.015
+  of each other for every chunking; dense is slightly ahead with structure chunks.
+- Corpus scope: evidence recall falls to 0.13-0.25 for every chunking (hybrid structure 256 best
+  at 0.253, against 0.241 for the default). Finding the paper is the bottleneck: the right paper
+  is in the top 10 for 50% of the questions with hybrid retrieval (hit@1 0.27-0.29), because the
+  questions say "their model" or "the dataset" without naming the paper. These are questions for
+  one paper, not for a library; the document scope is the meaningful one for chunking.
+
+Decision: the default chunking stays `recursive` for now. Structure chunking needs headings
+(without them the whole document is one section, packed much as recursive chunking packs it), so
+the gain applies to sectioned documents. Chunking settings shape the index, so changing the
+default means re-ingesting existing collections. The configuration guide now recommends
+`structure` for sectioned documents; reconsider the default after measuring structure chunks on
+the short BEIR documents.
+
+Notes: indexing took 613-1,036 s per chunking (416 documents, 4,229-16,475 chunks). The suite's
+own summary prints the 54 results as columns of one row; read `suite.json` or this table instead.
+
+## 2026-12-04 — Query routing, offline (`20261203T183644Z_retrieval-v1`)
+
+`scripts/routing_analysis.py` on the retrieval-v1 suite report, router thresholds at their defaults
+(fixed before this evaluation: lookups of at most 4 words with an identifier or quotes go to
+sparse, queries of at least 32 words to dense, the rest to hybrid). Each query is scored by the
+mode the router picks, which is exact because all modes ran on the same index. nDCG@10:
+
+| Benchmark | Routed sparse / dense / hybrid | hybrid | auto | auto - hybrid [95% CI] | p (Holm) | oracle |
+|---|---|---:|---:|---|---:|---:|
+| SciFact | 0 / 0 / 300 | 0.712 | 0.712 | +0.000 | 1.000 | 0.805 |
+| NFCorpus | 1 / 0 / 322 | 0.359 | 0.358 | -0.000 [-0.001, +0.000] | 1.000 | 0.399 |
+| ArguAna | 0 / 1406 / 0 | 0.548 | 0.599 | +0.051 [+0.038, +0.066] | <0.001 | 0.676 |
+| SCIDOCS | 3 / 0 / 997 | 0.190 | 0.189 | -0.000 [-0.000, +0.000] | 1.000 | 0.242 |
+| MIRACL sw | 1 / 0 / 481 | 0.368 | 0.368 | +0.000 | 1.000 | 0.492 |
+| MIRACL yo | 0 / 0 / 119 | 0.422 | 0.422 | +0.000 | 1.000 | 0.623 |
+
+- Only ArguAna changes: every query is a whole argument (long), so all go to dense, the best mode
+  there. Nowhere does routing lose measurably.
+- The rules almost never fire elsewhere: these benchmarks have few identifier lookups and few long
+  queries. The large gap to the oracle (for example 0.805 against 0.712 on SciFact) shows that the
+  best mode varies from query to query, but not in a way the query's form predicts.
+- BM25 is the best mode on MIRACL Swahili and Yoruba, and the router does not pick it: what makes
+  BM25 win there is the weak embedding model, not the query.
+
+Decision: `hybrid` stays the default; `auto` is available and helps where queries are long
+paragraphs (as in ArguAna) or identifier lookups.
+
+## 2026-12-04 — Adaptive retrieval depth (`20261204T004310Z_qasper-depth`)
+
+Config: `benchmarks/configurations/depth/qasper-depth.toml`, commit 85c21bd (clean tree). Qasper,
+document scope, one index (recursive 256-token chunks, bge-small-en-v1.5), hybrid retrieval,
+1,309 questions with evidence. `evidence_returned`: the share of the evidence text inside the hits
+each variant returns, and what those hits cost in tokens.
+
+| Variant | Hits | Tokens | Evidence recall | Evidence hit |
+|---|---:|---:|---:|---:|
+| top 3 | 3.00 | 613 | 0.593 | 0.653 |
+| top 5 | 5.00 | 1,018 | 0.728 | 0.784 |
+| top 8 | 7.95 | 1,618 | 0.849 | 0.886 |
+| top 12 | 11.76 | 2,383 | 0.929 | 0.953 |
+| adaptive, ratio 0.7 | 3.71 | 755 | 0.649 | 0.701 |
+| adaptive, ratio 0.5 | 6.35 | 1,287 | 0.767 | 0.814 |
+| adaptive, ratio 0.3 | 9.21 | 1,867 | 0.869 | 0.901 |
+| rerank, top 5 | 5.00 | 1,011 | 0.772 | 0.826 |
+| rerank, adaptive 0.5 | 3.55 | 710 | 0.626 | 0.688 |
+
+Adaptive variants return up to 12 hits, at least 2. Paired comparisons of evidence recall
+(`benchmark compare`, unadjusted):
+
+- Adaptive depth lies on the fixed-depth curve. Each adaptive variant finds more than the fixed
+  depth below it and less than the one above, in proportion to the tokens it returns: ratio 0.5
+  against top 5 gains +0.039 [+0.022, +0.057] for +268 tokens (+0.14 per 1,000 tokens), while
+  going from top 5 to top 8 gains +0.20 per 1,000 tokens. Ratio 0.7 against top 3 (+0.39 per
+  1,000) is close to the top 3 → top 5 step (+0.33), and ratio 0.3 against top 8 (+0.08) is below
+  top 8 → top 12 (+0.10). The relevance signals (dense similarity, or the reranker score) do not
+  say where the evidence stops any better than rank does.
+- The reranker (MiniLM-L6, depth 30) helps here: at five hits, +0.044 [+0.024, +0.066] evidence
+  recall for the same tokens (p < 0.001), at about 0.73 s more per query (p50 784 against 58 ms).
+  On the BEIR suite it mostly did not; within one long document, ordering passages matters more
+  than finding documents.
+
+Decision: adaptive depth stays off by default; `top_k` is the better control of the
+evidence/cost trade-off. Reranking stays opt-in for its latency, with this result noted in the
+configuration guide.
+
+## 2026-12-04 — Context allocation (`20261204T014009Z_qasper-context`)
+
+Config: `benchmarks/configurations/context/qasper-context.toml`, commit ae23e23 (clean tree).
+Qasper, one index (recursive 256-token chunks, bge-small-en-v1.5; 9,356 chunks, indexed in
+828 s), hybrid retrieval of 20 hits, within the question's paper (`document`) and across all
+papers (`corpus`), 1,309 questions with evidence. Every variant assembles its context from the
+same hits; the metric is the share of the evidence text inside that context at a budget of B
+tokens (best annotator). Values are means of the per-query scores.
+
+Document scope:
+
+| Variant | @512 | @1024 | @2048 | hit@1024 | hit@2048 | items@1024 |
+|---|---:|---:|---:|---:|---:|---:|
+| default (cap 3, whole chunks) | 0.523 | 0.593 | 0.593 | 0.653 | 0.653 | 3.0 |
+| no cap | 0.525 | 0.722 | 0.889 | 0.776 | 0.921 | 5.3 |
+| extractive, lexical, w 0.3 | 0.456 | 0.677 | 0.886 | 0.759 | 0.925 | 11.4 |
+| extractive, lexical, w 0 | 0.410 | 0.638 | 0.874 | 0.720 | 0.924 | 12.7 |
+| extractive, lexical, w 0.6 | 0.516 | 0.725 | 0.890 | 0.784 | 0.927 | 8.9 |
+| extractive, dense, w 0.3 | 0.489 | 0.684 | 0.876 | 0.791 | 0.945 | 12.0 |
+
+Corpus scope, evidence recall at 512 / 1,024 / 2,048: default 0.157 / 0.218 / 0.258, no cap
+0.157 / 0.238 / 0.305, lexical w 0.6 0.157 / 0.244 / 0.310, the other compression variants lower.
+
+Paired comparisons (no cap against the default, each compression variant against no cap; paired
+bootstrap interval, randomization test Holm-adjusted over the 10 comparisons per metric and
+budget):
+
+- The cap. Inside one paper every hit comes from the same document, so a cap of 3 stops the
+  context at three chunks (about 610 tokens) whatever the budget. Without it, evidence recall is
+  +0.129 [+0.113, +0.145] at 1,024 tokens and +0.296 [+0.273, +0.319] at 2,048 (p < 0.01); at 512
+  tokens three chunks already fill the budget and the two are equal. Across papers the cap also
+  costs evidence (+0.020 at 1,024 and +0.047 at 2,048 without it), but Qasper's questions have
+  their evidence in one paper, so this benchmark cannot show what diversity is worth for
+  questions that need several sources.
+- Compression. No setting puts more evidence into the same budget. The prespecified lexical
+  scorer with rank weight 0.3 loses -0.069 [-0.088, -0.049] at 512 and -0.045 at 1,024 (both
+  p < 0.01) and is equal at 2,048; without the rank prior (w 0) it loses more. With w 0.6 the
+  rank prior dominates, the selection is close to whole leading chunks, and the differences are
+  within ±0.01 at every budget. The dense scorer loses recall (-0.036, -0.038, -0.013) although it
+  half-covers some passage more often at 2,048 tokens (hit +0.024 [+0.011, +0.037]): it spreads
+  the budget over more chunks (15.8 at 2,048) and keeps the sentences closest to the question,
+  but Qasper's evidence is whole paragraphs, and the sentences of a paragraph that do not echo
+  the question are left out.
+
+Decision: the per-document cap no longer applies when all hits come from one document (the
+"no cap" rows above are what the default now gives inside one document); across documents it
+stays at 3 until a multi-source benchmark can measure it. Compression stays off by default, and
+`compression_rank_weight` stays at 0.3: the sensitivity check found no weight that helps, so
+there is nothing to tune it towards.
+
 ## Next experiments
 
 1. Persist the BM25 arrays across restarts if start-up rebuilds matter for large collections.
-2. Compare chunking strategies on a corpus with long, structured documents.
-3. Evaluate a second generation model to separate model effects from prompt effects.
-4. Replace or complement lexical support with an NLI-style entailment check and measure its
+2. Measure structure chunking on the short BEIR documents before making it the default.
+3. Replace potion-multilingual-128M with a stronger multilingual embedding model (for example
+   multilingual-e5) and rerun the MIRACL benchmarks.
+4. Evaluate a second generation model to separate model effects from prompt effects.
+5. Replace or complement lexical support with an NLI-style entailment check and measure its
    precision on mis-citations.
+6. Measure the per-document cap on questions whose evidence spans several documents
+   (multi-document QA), where source diversity should matter.

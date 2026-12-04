@@ -412,7 +412,7 @@ def test_context_evidence_with_cap_and_compression(tmp_path: Path) -> None:
                 {"context": {"max_chunks_per_document": 10, "compression": "extractive"}},
             ),
         ),
-        scopes=("document",),
+        scopes=("document", "corpus"),
         context_budgets=(64, 256),
     )
     report = BenchmarkRunner(config, output_root=tmp_path / "r").run()
@@ -420,8 +420,10 @@ def test_context_evidence_with_cap_and_compression(tmp_path: Path) -> None:
     cap1, nocap, compressed = (
         results[f"{n}@document"]["retrieval"] for n in ("cap1", "nocap", "compressed")
     )
-    assert cap1["context_chunks@256"] == 1 < nocap["context_chunks@256"]
-    assert cap1["context_evidence_recall@256"] <= nocap["context_evidence_recall@256"]
+    # Inside one document the cap does not apply; across the two papers it keeps one chunk each.
+    assert cap1 == nocap
+    corpus_cap1, corpus_nocap = (results[f"{n}@corpus"]["retrieval"] for n in ("cap1", "nocap"))
+    assert corpus_cap1["context_chunks@256"] <= 2 < corpus_nocap["context_chunks@256"]
     for r in (cap1, nocap, compressed):
         assert r["context_tokens@64"] <= 64 and r["context_tokens@256"] <= 256
         assert 0 <= r["context_evidence_recall@64"] <= r["context_evidence_recall@256"] + 1e-9
@@ -445,3 +447,51 @@ def test_context_budgets_validation(tmp_path: Path) -> None:
     path.write_text("context_budgets = [512, 128]\nevidence_returned = true\n" + base, "utf-8")
     cfg = load_benchmark_config(path)
     assert cfg.context_budgets == (128, 512) and cfg.needs_evidence
+
+
+def test_aggregate_metrics_keep_six_decimals(tmp_path: Path) -> None:
+    config = BenchmarkConfig(
+        name="decimals",
+        dataset=_self_retrieval_dataset(tmp_path / "args"),  # nDCG@10 = 1 / log2(3) per query
+        k_values=(10,),
+        base={"embedding": {"provider": "hashing", "dimension": 64}},
+        variants=(Variant("sparse", {"retrieval": {"mode": "sparse"}}),),
+    )
+    report = BenchmarkRunner(config, output_root=tmp_path / "reports").run()
+    results = json.loads((report / "results.json").read_text(encoding="utf-8"))
+    rows = [
+        json.loads(line)
+        for line in (report / "per_query.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    for name, value in results["sparse"]["retrieval"].items():
+        scores = [r["metrics"][name] for r in rows if r.get("metrics")]
+        assert value == round(sum(scores) / len(scores), 6), name
+    assert results["sparse"]["retrieval"]["ndcg@10"] == 0.63093
+
+
+def test_queries_over_the_engine_limit_are_truncated(tmp_path: Path) -> None:
+    dataset = _self_retrieval_dataset(tmp_path / "long")
+    long_text = "solar panels cut household energy bills " * 200  # about 8,000 characters
+    (dataset / "queries.jsonl").write_text(
+        json.dumps({"_id": "q1", "text": long_text}) + "\n"
+        + json.dumps({"_id": "q2", "text": "school uniforms improve discipline"}) + "\n",
+        encoding="utf-8",
+    )  # fmt: skip
+    config = BenchmarkConfig(
+        name="long",
+        dataset=dataset,
+        k_values=(1,),
+        base={"embedding": {"provider": "hashing", "dimension": 64}},
+        variants=(Variant("sparse", {"retrieval": {"mode": "sparse"}}),),
+    )
+    report = BenchmarkRunner(config, output_root=tmp_path / "reports").run()
+    manifest = json.loads((report / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["dataset"]["truncated_queries"] == 1
+    assert manifest["dataset"]["max_query_chars"] == 4000
+    assert "(1 truncated to 4000 characters)" in (report / "summary.md").read_text("utf-8")
+    loaded = load_beir(dataset, "test")
+    cut, count = loaded.truncate_queries(4000)
+    assert count == 1
+    text = cut.queries[0].text
+    assert len(text) <= 4000 and long_text.startswith(text) and long_text[len(text)] == " "
+    assert cut.queries[1] == loaded.queries[1]
