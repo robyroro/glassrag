@@ -161,7 +161,11 @@ class RerankingSettings(_Section):
 
 class ContextSettings(_Section):
     budget_tokens: int = Field(default=1500, ge=64)
-    max_chunks_per_document: int | None = Field(default=3, ge=1)
+    max_chunks_per_document: int | None = Field(
+        default=3,
+        ge=1,
+        description="Source diversity cap; applies only when the hits come from several documents.",
+    )
     min_score: float | None = Field(
         default=None, description="Drop hits whose final retrieval score is below this value."
     )

@@ -412,7 +412,7 @@ def test_context_evidence_with_cap_and_compression(tmp_path: Path) -> None:
                 {"context": {"max_chunks_per_document": 10, "compression": "extractive"}},
             ),
         ),
-        scopes=("document",),
+        scopes=("document", "corpus"),
         context_budgets=(64, 256),
     )
     report = BenchmarkRunner(config, output_root=tmp_path / "r").run()
@@ -420,8 +420,10 @@ def test_context_evidence_with_cap_and_compression(tmp_path: Path) -> None:
     cap1, nocap, compressed = (
         results[f"{n}@document"]["retrieval"] for n in ("cap1", "nocap", "compressed")
     )
-    assert cap1["context_chunks@256"] == 1 < nocap["context_chunks@256"]
-    assert cap1["context_evidence_recall@256"] <= nocap["context_evidence_recall@256"]
+    # Inside one document the cap does not apply; across the two papers it keeps one chunk each.
+    assert cap1 == nocap
+    corpus_cap1, corpus_nocap = (results[f"{n}@corpus"]["retrieval"] for n in ("cap1", "nocap"))
+    assert corpus_cap1["context_chunks@256"] <= 2 < corpus_nocap["context_chunks@256"]
     for r in (cap1, nocap, compressed):
         assert r["context_tokens@64"] <= 64 and r["context_tokens@256"] <= 256
         assert 0 <= r["context_evidence_recall@64"] <= r["context_evidence_recall@256"] + 1e-9
