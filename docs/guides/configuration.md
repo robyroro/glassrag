@@ -143,7 +143,8 @@ one store between several API processes or hosts, put it in PostgreSQL (14 or la
 
 ```bash
 pip install "rag-engine[all,postgres]"
-export RAG_ENGINE_POSTGRES_DSN="postgresql://rag:secret@db.internal:5432/rag"
+export RAG_ENGINE_POSTGRES_DSN="postgresql://rag@db.internal:5432/rag"
+export PGPASSWORD="<password>"   # or a ~/.pgpass entry: libpq reads either
 ```
 
 ```toml
