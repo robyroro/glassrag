@@ -52,6 +52,17 @@ class EmbeddingSettings(_Section):
     cache_dir: Path | None = None
     query_prefix: str = ""
     passage_prefix: str = ""
+    pooling: Literal["mean", "cls"] | None = Field(
+        default=None,
+        description=(
+            "fastembed only: use a Hub model fastembed does not list, from its ONNX export, with "
+            "this pooling. Needs 'dimension'."
+        ),
+    )
+    normalize: bool = Field(default=True, description="fastembed custom models: L2-normalize.")
+    onnx_file: str = Field(
+        default="onnx/model.onnx", description="fastembed custom models: path in the repository."
+    )
     metric: DistanceMetric = DistanceMetric.COSINE
     device: str | None = Field(
         default=None,

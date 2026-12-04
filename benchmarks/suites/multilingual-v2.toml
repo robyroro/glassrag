@@ -1,0 +1,16 @@
+# MIRACL Swahili and Yoruba with a transformer encoder (multilingual-e5-small) next to BM25 and
+# the static potion-multilingual-128M model of retrieval-v1.
+#
+#   rag-engine benchmark datasets fetch miracl-sw miracl-yo
+#   rag-engine benchmark suite run benchmarks/suites/multilingual-v2.toml
+#
+# Indexing with multilingual-e5-small takes about 1.5 hours for Swahili on a 12-thread CPU.
+
+name = "multilingual-v2"
+description = "MIRACL Swahili and Yoruba: BM25, potion-multilingual-128M and multilingual-e5-small."
+baseline = "bm25"
+metric = "ndcg@10"
+benchmarks = [
+    "../configurations/multilingual/miracl-sw.toml",
+    "../configurations/multilingual/miracl-yo.toml",
+]

@@ -65,6 +65,10 @@ def build_embedder(settings: Settings) -> EmbeddingProvider:
         batch_size=cfg.batch_size,
         query_prefix=cfg.query_prefix,
         passage_prefix=cfg.passage_prefix,
+        pooling=cfg.pooling,
+        normalize=cfg.normalize,
+        onnx_file=cfg.onnx_file,
+        dimension=cfg.dimension,
     )
 
 

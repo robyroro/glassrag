@@ -1,0 +1,4 @@
+# MIRACL v1.0 (sw), dev split, full corpus. Fetch with: rag-engine benchmark datasets fetch miracl-sw
+extends = "_e5.toml"
+name = "miracl-sw-e5"
+dataset = "../../datasets/miracl-sw"
