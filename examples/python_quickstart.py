@@ -34,7 +34,9 @@ def main() -> None:
                 f"{hit.chunk.metadata.document_title} {location.label or ''}".rstrip()
             )
         for stage in result.trace.stages:
-            print(f"  {stage.name:<17} {stage.latency_ms:8.2f} ms  {len(stage.candidates)} candidates")
+            print(
+                f"  {stage.name:<17} {stage.latency_ms:8.2f} ms  {len(stage.candidates)} candidates"
+            )
 
         if engine.generator is None:
             print("no generation provider configured; skipping answer generation")
