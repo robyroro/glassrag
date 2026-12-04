@@ -88,9 +88,9 @@ def test_multi_step_retrieval_counts_as_a_query(tmp_path: Path) -> None:
     for client in client_for(tmp_path, api_keys=keys):
         assert upload(client, **auth("q")).status_code == 200
 
-        def retrieve(**body: object):
+        def retrieve(http: TestClient = client, **body: object):
             payload = {"collection": "docs", "query": "ECONNRESET", **body}
-            return client.post("/api/v1/retrieval", json=payload, headers=auth("q"))
+            return http.post("/api/v1/retrieval", json=payload, headers=auth("q"))
 
         single = retrieve()
         assert single.status_code == 200

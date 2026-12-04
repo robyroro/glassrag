@@ -176,6 +176,48 @@ describe("TracePane", () => {
     expect(pane).toHaveTextContent("Adaptive depth kept 3 of 8 hits (signal: dense)");
   });
 
+  test("lists the follow-up queries of a multi-step retrieval", () => {
+    const multi = (rounds: { query: string; new_hits: number }[], stop: string) => ({
+      ...RETRIEVAL,
+      trace: {
+        ...RETRIEVAL.trace,
+        stages: [
+          ...RETRIEVAL.trace.stages,
+          {
+            name: "multi_step",
+            score_kind: "merged_rounds",
+            candidates: [],
+            latency_ms: 900,
+            detail: { rounds, stop_reason: stop },
+          },
+        ],
+      },
+    });
+    const { unmount } = render(
+      <TracePane
+        state={{
+          ...done,
+          retrieval: multi(
+            [
+              { query: "Who directed Midnight Harbor?", new_hits: 8 },
+              { query: "Ana Petrescu nationality", new_hits: 2 },
+            ],
+            "max_steps",
+          ),
+        }}
+      />,
+    );
+    const pane = screen.getByRole("region", { name: "Trace" });
+    expect(pane).toHaveTextContent("Multi-step retrieval: 2 rounds (stopped: max_steps)");
+    expect(within(pane).getByRole("list", { name: "Follow-up queries" })).toHaveTextContent("Ana Petrescu nationality · 2 new");
+    expect(pane).not.toHaveTextContent("Who directed Midnight Harbor? ·");
+    unmount();
+    render(<TracePane state={{ ...done, retrieval: multi([{ query: "q", new_hits: 5 }], "none") }} />);
+    expect(screen.getByRole("region", { name: "Trace" })).toHaveTextContent(
+      "Multi-step retrieval stopped after one round (none)",
+    );
+  });
+
   test("invites a query before the first run", () => {
     render(<TracePane state={initialState} />);
     expect(screen.getByText("Run a query to see how it was retrieved.")).toBeInTheDocument();

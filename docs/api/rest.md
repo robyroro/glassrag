@@ -157,7 +157,7 @@ name = "partner"
 sha256 = "<hex sha256 of the key>"
 rate_limit_per_minute = 30        # overrides api.rate_limit_per_minute; 0: unlimited
 max_concurrent_requests = 2       # overrides api.max_concurrent_requests_per_key; 0: unlimited
-queries_per_day = 500             # POST /query calls per UTC day
+queries_per_day = 500             # POST /query (and multi-step /retrieval) calls per UTC day
 upload_bytes_per_day = 104857600  # uploaded bytes per UTC day
 ```
 
@@ -251,6 +251,14 @@ curl -s 'localhost:8000/api/v1/collections/handbook/eval-runs/compare?base=<run-
 A retrieval response contains `hits` (each with `rank`, `score`, `score_kind`, `stage_scores`
 and the chunk with its `metadata.location`) and a `trace` with `processed_query`, `mode`,
 `stages[]` (`name`, `latency_ms`, `score_kind`, `candidates[]`) and `warnings`.
+
+`/retrieval` and `/query` accept `multi_step` (`true`/`false`; unset: the server's
+`retrieval.multi_step.enabled`): retrieval then runs in rounds whose follow-up queries the
+generation model writes, and the trace gains a `multi_step` stage (`detail.rounds[]` with each
+round's `query`, `hits`, `new_hits`, `retrieval_ms`, `generation_ms`, and `detail.stop_reason`).
+A multi-step `/retrieval` calls the model, so it needs a generation provider and counts against
+the key's daily query quota. See the
+[configuration guide](../guides/configuration.md#multi-step-retrieval).
 
 A query response contains `status` (`answered`, `unsupported`, `abstained`), `text`,
 `citations[]` (document, chunk, location, excerpt, retrieval rank/score and `lexical_support`),

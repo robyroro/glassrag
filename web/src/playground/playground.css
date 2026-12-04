@@ -127,6 +127,11 @@ mark {
   margin: 0 0 var(--space-2);
 }
 
+.trace-rounds {
+  margin: 0 0 var(--space-2);
+  padding-left: var(--space-4);
+}
+
 .data-table.compact th,
 .data-table.compact td {
   padding: var(--space-1) var(--space-2);

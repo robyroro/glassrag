@@ -31,13 +31,21 @@ bridge questions the second query depends on what the first round found (the dir
 which a model cannot know beforehand. Iterative querying covers comparison questions too ("Are A
 and B both ...?": the follow-up asks for whichever of A and B is missing).
 
-### Rounds are merged with reciprocal rank fusion
+### Rounds are merged by quota (changed during development)
 
 Each round produces a ranked list from the normal pipeline (mode, routing, filters, access groups,
-reranking and adaptive depth all apply per round). The final ranking fuses the rounds with RRF
-(`k = retrieval.rrf_k`, equal weights), so the top passages of every round reach the top of the
-list and a passage found by several rounds rises; ties keep round order. The result is cut to
-`top_k` like single-step retrieval, so both return the same number of hits and compare fairly.
+reranking and adaptive depth all apply per round). The first design fused the rounds with RRF
+(`k = retrieval.rrf_k`, equal weights). On the development slice (below) RRF lost more complete
+retrievals than it gained: with `top_k` fixed, two or three rounds of ten hits each left only a
+third of the slots to the first round, whose hits at ranks 6–10 were often one of the two
+supporting paragraphs.
+
+The default is now a quota merge: rounds take turns position by position (the first round's
+best, then each follow-up round's best, then the first round's second, ...), but a follow-up
+round contributes only its top `follow_up_k` (default 3) hits; the first round fills the rest of
+`top_k`. A follow-up query targets one missing fact, so its first hits are the ones that matter.
+`merge = "rrf"` remains as an option. The result is cut to `top_k` like single-step retrieval, so
+both return the same number of hits and compare fairly.
 
 Appending each round's new passages after the previous ones was rejected: with `top_k` fixed, the
 first round's weaker hits would push out the second round's best hit, which is the one the
@@ -48,6 +56,23 @@ feature exists to find.
 The prompt shows at most `context_passages` (default 6) passages, the best of each round first,
 each cut to `passage_words` (default 120) words, with its document title. Small local models
 follow a narrow instruction better than an open one: the reply must be the query alone or `NONE`.
+
+The first prompt asked whether the passages contain every needed fact; `qwen2.5:3b` answered
+`NONE` to all 80 development questions and all 60 questions of a first smoke run. The prompt now
+states that such questions usually need two facts from two passages and asks which needed fact
+is not stated, naming the person, place or work it is about; `NONE` stays allowed. A two-line
+"Found: / Search:" format was also tried and stopped as often as the first prompt.
+
+### Development slice and defaults
+
+Prompt, merge and round count were chosen on 80 HotpotQA dev questions drawn (seed 7) from the
+questions outside the evaluation sample (seed 13, 500 questions; no overlap), over a smaller
+corpus (their own context paragraphs plus 3,000 random ones), with `qwen2.5:3b`. complete@10:
+single-step 0.800; RRF over 2 rounds 0.775 (+4/−6 questions); quota merge with 2 rounds and
+`follow_up_k` 2 or 3: 0.812; 3 rounds: 0.812 (`follow_up_k` 2) and 0.800 (3). The third round
+mostly rephrased the second query, so `max_steps` defaults to 2 (one follow-up). These numbers
+are too small to show a gain; they only ruled out RRF and the first prompt. The evaluation
+sample was not looked at before its run.
 The parser takes the first non-empty line, drops a `Query:`/`Search:` prefix, quotes and trailing
 punctuation, and rejects replies over 200 characters. The call uses temperature 0 and at most
 `max_query_tokens` (default 48) tokens. Passages are retrieved content, so a passage could steer
@@ -88,7 +113,8 @@ paragraphs each, all present in the question's context) match the published data
 A multi-hop question is answerable only when both paragraphs are retrieved. Recall@k averages
 over the two; a new metric `complete@k` is 1 when every relevant document is in the top k (the
 "all supporting" measure of multi-hop retrieval papers). It is added to every benchmark report;
-for single-relevant-document queries it equals hit_rate@k. It is computed by the benchmark runner only (live evaluation and the console keep their metric set).
+for single-relevant-document queries it equals hit_rate@k. Only the benchmark runner computes
+it (live evaluation and the console keep their metric set).
 
 ### Run
 
@@ -96,7 +122,8 @@ for single-relevant-document queries it equals hit_rate@k. It is computed by the
 corpus, hybrid retrieval with the default embedding model, `top_k` 10, k = 2, 5, 10. Variants,
 all with answers generated (temperature 0, 64 answer tokens):
 
-- `single-3b`, `multi-3b`: `qwen2.5:3b`, multi-step off / on (`max_steps` 3);
+- `single-3b`, `multi-3b`: `qwen2.5:3b`, multi-step off / on (`max_steps` 2, quota merge,
+  `follow_up_k` 3);
 - `single-7b`, `multi-7b`: `qwen2.5:7b`, the same.
 
 Paired tests (`benchmark compare`) on complete@10, recall@10 and token F1 between single and

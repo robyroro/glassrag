@@ -61,6 +61,11 @@ trust boundaries and threats we design against, what is implemented, and what is
 - **Residual risk:** a model may still follow injected instructions in its *text*. The prompt is
   not a security boundary. Applications must not execute or auto-act on model output and must
   render it as plain text.
+- Multi-step retrieval (opt-in) shows retrieved passages to the model, which writes the next
+  search query. An injected instruction can steer that query, but the query only runs against
+  the same collection with the request's filters and access groups, and is at most 200
+  characters; the worst case is a wasted round or less relevant hits, never another
+  collection's or a hidden document's text.
 
 ### Cross-collection leakage and unauthorized access
 
