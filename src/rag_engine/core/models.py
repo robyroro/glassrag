@@ -341,6 +341,11 @@ class Citation(_Frozen):
     ``lexical_support`` is the lowest, over the sentences citing this source, fraction of a
     sentence's content words found in the cited text. Low values flag citations that may not
     support the statement. It is a heuristic, not an entailment judgement or a probability.
+
+    ``entailment`` and ``contradiction`` are set when entailment checking is on
+    (``grounding.entailment``): the lowest probability, over the sentences citing this source,
+    that the source entails the sentence, and the highest that it contradicts one, as judged by a
+    natural language inference model. ``entailed`` compares ``entailment`` with the threshold.
     """
 
     marker: int
@@ -354,6 +359,9 @@ class Citation(_Frozen):
     retrieval_score: float
     score_kind: str
     lexical_support: float | None = None
+    entailment: float | None = None
+    contradiction: float | None = None
+    entailed: bool | None = None
 
 
 # ---------------------------------------------------------------------------

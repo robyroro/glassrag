@@ -109,6 +109,20 @@ describe("EvidencePane", () => {
     expect(screen.getByText(/wasn't found in this chunk's text/)).toBeInTheDocument();
   });
 
+  test("shows entailment and flags unentailed or contradicted citations", () => {
+    const evidence = resolveEvidence(done);
+    if (!evidence) throw new Error("no evidence");
+    const { rerender } = render(<EvidencePane evidence={{ ...evidence, entailment: 0.93, contradiction: 0.01, entailed: true }} />);
+    const pane = screen.getByRole("region", { name: "Evidence" });
+    expect(pane).toHaveTextContent("Entailment 0.93");
+    expect(pane).not.toHaveTextContent("Not entailed");
+    rerender(<EvidencePane evidence={{ ...evidence, entailment: 0.04, contradiction: 0.9, entailed: false }} />);
+    expect(pane).toHaveTextContent("Not entailed: the passage may not state this.");
+    expect(pane).toHaveTextContent("The passage may contradict the statement.");
+    rerender(<EvidencePane evidence={evidence} />);
+    expect(pane).not.toHaveTextContent("Entailment");
+  });
+
   test("invites a selection when nothing is selected", () => {
     render(<EvidencePane evidence={null} />);
     expect(screen.getByText("Select a citation or a retrieved chunk to see its text here.")).toBeInTheDocument();

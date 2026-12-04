@@ -512,6 +512,8 @@ class LiveEvaluator:
                         "source_key": self._source_key(collection, citation.document_id, cache),
                         "chunk_id": citation.chunk_id,
                         "lexical_support": citation.lexical_support,
+                        "entailment": citation.entailment,
+                        "entailed": citation.entailed,
                     }
                     for citation in answer.citations
                 ]

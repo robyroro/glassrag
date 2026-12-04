@@ -120,6 +120,7 @@ def test_summary_of_records() -> None:
         "citation_validity": 0.75,
         "mean_citation_lexical_support": 0.5333,
         "low_support_citation_rate": 0.3333,
+        "entailed_citation_rate": None,
         "unsupported_rate": 0.3333,
         "false_abstention_rate": 0.3333,
         "correct_abstention_rate": 0.5,

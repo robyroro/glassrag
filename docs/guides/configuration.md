@@ -64,6 +64,13 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 | `ordering` | `rank` | `rank` or `document` (group by document, reading order) |
 | `compression` | `none` | `extractive`: keep the query-relevant sentences of more chunks instead of whole chunks; see [Context compression](#context-compression) |
 | `compression_scorer`, `compression_rank_weight` | `lexical`, 0.3 | Sentence relevance: `lexical` (BM25 over the candidate sentences) or `dense` (the embedding model); weight of the chunk's retrieval rank in a sentence's score |
+| **grounding** | | Citation checking; see [Citation checking](#citation-checking) |
+| `entailment` | `none` | `onnx`: check each citation with a local natural language inference model |
+| `model`, `onnx_file`, `revision` | `cross-encoder/nli-deberta-v3-xsmall`, `onnx/model.onnx`, latest | Hugging Face repository of an NLI cross-encoder with an ONNX export and `config.json` labels |
+| `premise`, `window_sentences` | `sentences`, 2 | Score windows of consecutive sentences of the cited text and keep the best (`sentences`), or the whole text as one premise (`passage`) |
+| `threshold` | 0.09 | Entailment probability at which a citation counts as entailed (chosen on SciFact for the default model; recalibrate for another model) |
+| `enforce` | `false` | Mark an answer `unsupported` when none of its citations is entailed |
+| `max_length`, `batch_size`, `threads`, `cache_dir` | 512, 16, auto, `<data_dir>/models` | Inference options |
 | **generation** | | |
 | `provider` | `none` | `none`, `ollama`, `vllm`, `llamacpp`, `openai`, `anthropic`, `gemini`, `openai_compatible` |
 | `model` | — | Required when a provider is set |
@@ -180,6 +187,43 @@ does not apply when every hit comes from the same document (a metadata filter on
 or a one-document collection): there it would only cut the context short. On Qasper, a cap of 3
 within one paper held 0.59 of the evidence at 1,024 and 2,048 tokens, against 0.72 and 0.89
 without it.
+
+## Citation checking
+
+Every answer's citation markers are checked against the context: markers that point to no
+source are reported as invalid, and each valid citation gets `lexical_support`, the share of the
+citing sentence's content words found in the source. That is cheap but cannot tell a source that
+supports a sentence from one that uses the same words to say the opposite.
+
+With `grounding.entailment = "onnx"` each citation is also read by a natural language inference
+(NLI) cross-encoder, run locally with ONNX Runtime (no PyTorch): the cited text is the premise and
+each sentence citing it the hypothesis. The citation gets `entailment` (the lowest probability,
+over its citing sentences, that the source entails the sentence), `contradiction` (the highest
+probability that it contradicts one) and `entailed` (`entailment >= threshold`). The model files
+are downloaded from the Hugging Face Hub on the first answer (about 290 MB for the default
+model); pin `revision` for reproducible results. The web console shows the entailment of the
+selected citation and flags citations that are not entailed or look contradicted.
+
+NLI models are trained mostly on one-sentence premises, so by default the cited text is split
+into windows of `window_sentences` sentences and the best window counts. With `enforce = true`
+an answer none of whose citations is entailed gets the status `unsupported`; otherwise the scores
+are reported and the status is unchanged. ONNX Runtime, `tokenizers` and `huggingface_hub` come
+with the `fastembed` extra (included in `all`).
+
+Measured on SciFact (scientific claims and the abstracts cited for them, judged as supporting,
+contradicting or giving no evidence; 339 held-out pairs), the default model with sentence windows
+separates supported citations from the others better than lexical support (AUROC 0.839 against
+0.753). At the default threshold it accepts 69% of supported citations and flags 78% of
+contradicted and 86% of no-evidence ones, for about 0.35 s per citation of a scientific
+abstract on a 12-thread CPU. The threshold is low because NLI models trained on short, everyday premises
+give small entailment probabilities to technical text; it was chosen on SciFact's training
+claims and is specific to the model, so measure it again if you change `model` or `premise`
+(`scripts/entailment_benchmark.py`). Whole-passage premises were no better than lexical support,
+and larger models (DeBERTa-v3 small and base) were not distinguishable from the default at 1.5 to
+3 times the cost. Details are in the [experiment log](../research/experiment-log.md)
+(2026-12-04). The check stays off by default because it downloads a model and adds latency to
+every answer; `enforce` stays off because about three in ten supported citations fall below the
+threshold.
 
 ## Changing models
 

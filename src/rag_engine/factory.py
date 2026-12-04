@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import os
+from typing import TYPE_CHECKING
 
 from rag_engine.config import GenerationSettings, Settings
 from rag_engine.core.errors import ConfigurationError
@@ -23,6 +24,9 @@ from rag_engine.generation.providers import (
 )
 from rag_engine.reranking.providers import FastEmbedReranker
 from rag_engine.storage.vectors import InMemoryVectorStore, QdrantVectorStore
+
+if TYPE_CHECKING:
+    from rag_engine.grounding.entailment import EntailmentScorer
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +100,25 @@ def build_reranker(settings: Settings) -> Reranker | None:
         cache_dir=cfg.cache_dir or settings.model_cache_dir,
         threads=cfg.threads,
         batch_size=cfg.batch_size,
+    )
+
+
+def build_entailment(settings: Settings) -> EntailmentScorer | None:
+    cfg = settings.grounding
+    if cfg.entailment == "none":
+        return None
+    from rag_engine.grounding.entailment import OnnxEntailment
+
+    return OnnxEntailment(
+        cfg.model,
+        onnx_file=cfg.onnx_file,
+        revision=cfg.revision,
+        cache_dir=cfg.cache_dir or settings.model_cache_dir,
+        max_length=cfg.max_length,
+        batch_size=cfg.batch_size,
+        threads=cfg.threads,
+        premise=cfg.premise,
+        window_sentences=cfg.window_sentences,
     )
 
 

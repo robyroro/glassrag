@@ -219,6 +219,10 @@ export interface Citation {
   retrieval_score: number;
   score_kind: string;
   lexical_support: number | null;
+  /** Set when the server checks citations with an entailment model (grounding.entailment). */
+  entailment?: number | null;
+  contradiction?: number | null;
+  entailed?: boolean | null;
 }
 
 export interface GenerationResult {
@@ -295,6 +299,7 @@ export interface EvalAnswerSummary {
   citation_validity: number | null;
   mean_citation_lexical_support: number | null;
   low_support_citation_rate: number | null;
+  entailed_citation_rate?: number | null;
   unsupported_rate: number | null;
   false_abstention_rate: number | null;
   correct_abstention_rate: number | null;
@@ -384,6 +389,8 @@ export interface EvalCitation {
   source_key: string | null;
   chunk_id: string;
   lexical_support: number | null;
+  entailment?: number | null;
+  entailed?: boolean | null;
 }
 
 export interface EvalAnswerRecord {
@@ -394,6 +401,7 @@ export interface EvalAnswerRecord {
   invalid_citations: number;
   context_tokens: number;
   citation_lexical_support: number[];
+  citation_entailed?: boolean[];
   prompt_tokens: number;
   completion_tokens: number;
   generation_latency_ms: number | null;

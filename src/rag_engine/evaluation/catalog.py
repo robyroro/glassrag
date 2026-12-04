@@ -47,7 +47,9 @@ class SourceFile:
     url: str
     sha256: str
     size: int
-    role: Literal["beir_zip", "miracl_corpus", "miracl_topics", "miracl_qrels", "qasper_tgz"]
+    role: Literal[
+        "beir_zip", "miracl_corpus", "miracl_topics", "miracl_qrels", "qasper_tgz", "scifact_claims"
+    ]
     member: str | None = None  # the archive member to read, for archives with several files
 
     @property

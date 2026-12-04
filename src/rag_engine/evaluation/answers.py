@@ -34,6 +34,7 @@ def answer_record(answer: Answer, *, answerable: bool, references: Sequence[str]
         "citation_lexical_support": [
             c.lexical_support for c in answer.citations if c.lexical_support is not None
         ],
+        "citation_entailed": [c.entailed for c in answer.citations if c.entailed is not None],
         "prompt_tokens": (generation.usage.prompt_tokens or 0) if generation else 0,
         "completion_tokens": (generation.usage.completion_tokens or 0) if generation else 0,
         "generation_latency_ms": generation.latency_ms if generation else None,
@@ -63,6 +64,7 @@ def summarize_answers(records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
 
     Every record needs ``status``, ``answerable``, ``valid_citations``, ``invalid_citations``,
     ``context_tokens``, ``citation_lexical_support``, ``prompt_tokens`` and ``completion_tokens``.
+    ``citation_entailed`` (flags of citations checked by an entailment model) is optional.
     ``exact_match``, ``token_f1`` and ``contains_answer`` are present together, and only for
     answerable questions that have references; the accuracy metrics average over those records.
     """
@@ -71,6 +73,7 @@ def summarize_answers(records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     scored = [r for r in answerable if "exact_match" in r]
     answered_scored = [r for r in scored if r["status"] != _ABSTAINED]
     supports = [s for r in records for s in r["citation_lexical_support"]]
+    entailed = [e for r in records for e in r.get("citation_entailed", [])]
     valid = sum(r["valid_citations"] for r in records)
     cited = valid + sum(r["invalid_citations"] for r in records)
     return {
@@ -87,6 +90,7 @@ def summarize_answers(records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         "low_support_citation_rate": _ratio(
             sum(1 for s in supports if s < LOW_SUPPORT), len(supports)
         ),
+        "entailed_citation_rate": _ratio(sum(entailed), len(entailed)),
         "unsupported_rate": _ratio(_with_status(answerable, _UNSUPPORTED), len(answerable)),
         "false_abstention_rate": _ratio(_with_status(answerable, _ABSTAINED), len(answerable)),
         "correct_abstention_rate": _ratio(

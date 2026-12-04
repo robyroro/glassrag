@@ -108,6 +108,9 @@ export interface Evidence {
   score: number;
   scoreKind: string;
   lexicalSupport: number | null;
+  entailment: number | null;
+  contradiction: number | null;
+  entailed: boolean | null;
 }
 
 /** What the Evidence pane shows: the previewed marker, else the selection. */
@@ -133,6 +136,9 @@ export function resolveEvidence(state: PlaygroundState, previewMarker: number | 
       score: citation.retrieval_score,
       scoreKind: citation.score_kind,
       lexicalSupport: citation.lexical_support,
+      entailment: citation.entailment ?? null,
+      contradiction: citation.contradiction ?? null,
+      entailed: citation.entailed ?? null,
     };
   }
   const hit = state.retrieval?.hits.find((h) => h.rank === selection.rank);
@@ -149,5 +155,8 @@ export function resolveEvidence(state: PlaygroundState, previewMarker: number | 
     score: hit.score,
     scoreKind: hit.score_kind,
     lexicalSupport: null,
+    entailment: null,
+    contradiction: null,
+    entailed: null,
   };
 }

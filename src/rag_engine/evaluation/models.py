@@ -103,6 +103,7 @@ class EvalAnswerSummary(_Model):
     citation_validity: float | None
     mean_citation_lexical_support: float | None
     low_support_citation_rate: float | None
+    entailed_citation_rate: float | None = None
     unsupported_rate: float | None
     false_abstention_rate: float | None
     correct_abstention_rate: float | None
@@ -175,6 +176,8 @@ class EvalCitation(_Model):
     source_key: str | None
     chunk_id: str
     lexical_support: float | None
+    entailment: float | None = None
+    entailed: bool | None = None
 
 
 class EvalAnswerRecord(_Model):
@@ -185,6 +188,7 @@ class EvalAnswerRecord(_Model):
     invalid_citations: int
     context_tokens: int
     citation_lexical_support: list[float]
+    citation_entailed: list[bool] = Field(default_factory=list)
     prompt_tokens: int
     completion_tokens: int
     generation_latency_ms: float | None
