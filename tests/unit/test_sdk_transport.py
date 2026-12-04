@@ -55,7 +55,8 @@ def test_retry_rules() -> None:
     assert retry_delay(0, limited) == 3.0
     assert retry_delay(0, httpx.Response(429, headers={"Retry-After": "100"})) == 30.0
     assert retry_delay(1, httpx.Response(429, headers={"Retry-After": "soon"})) == 1.0
-    assert retry_delay(0, httpx.Response(503, headers={"Retry-After": "3"})) == 0.5
+    assert retry_delay(0, httpx.Response(503, headers={"Retry-After": "3"})) == 3.0
+    assert retry_delay(0, httpx.Response(502, headers={"Retry-After": "3"})) == 0.5
 
 
 def test_error_envelope_becomes_an_api_error() -> None:

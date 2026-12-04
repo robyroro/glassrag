@@ -6,6 +6,7 @@ requests, pagination and API-only resources.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -50,6 +51,21 @@ class Health(BaseModel):
 class Readiness(BaseModel):
     status: str
     checks: dict[str, bool]
+
+
+class UsageLimits(BaseModel):
+    rate_limit_per_minute: int | None = Field(description="0 or null: unlimited.")
+    max_concurrent_requests: int | None = Field(description="0 or null: unlimited.")
+    queries_per_day: int | None = Field(description="null: unlimited.")
+    upload_bytes_per_day: int | None = Field(description="null: unlimited.")
+
+
+class Usage(BaseModel):
+    key: str | None = Field(description="The API key's name; null without API keys.")
+    day: str = Field(description="The UTC day the usage counts towards (YYYY-MM-DD).")
+    resets_at: datetime
+    limits: UsageLimits
+    used: dict[str, int] = Field(description="Today's usage: queries and upload_bytes.")
 
 
 class CollectionCreate(_Body):

@@ -38,7 +38,7 @@ only for well-defined jobs such as PDF parsing, ONNX inference and vector storag
 | Storage | SQLite for metadata and the lexical index, or PostgreSQL to share them between processes and hosts; Qdrant embedded (no server) or Qdrant server; in-memory store for tests |
 | Generation | Ollama, vLLM, llama.cpp, OpenAI, Anthropic, Gemini and other OpenAI-compatible servers; streaming; retries; normalized errors |
 | Grounding | Token-budgeted context assembly with deduplication and per-document caps; delimited, injection-resistant prompts; citation validation; abstention |
-| Interfaces | Python API, CLI, versioned REST API with API keys, collection scopes, per-document access groups, request IDs, rate limiting and SSE streaming |
+| Interfaces | Python API, CLI, versioned REST API with API keys, collection scopes, per-document access groups, request IDs, rate limits, request deadlines, per-key daily quotas, a bounded ingestion queue and SSE streaming |
 | Observability | Structured logs, in-process request metrics, and opt-in OpenTelemetry traces and metrics over OTLP/HTTP (HTTP requests, ingestion, retrieval stages, generation with token usage; no document text) |
 | Evaluation | Recall/Precision/MRR/nDCG/Hit@k, EM, token F1, answer containment, citation validity, abstention rates, latency percentiles, indexing throughput, memory |
 

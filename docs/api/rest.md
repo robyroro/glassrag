@@ -25,9 +25,9 @@ From Python, use the client in `rag_engine.client` ([guide](../guides/python-sdk
   | 413 | `payload_too_large` |
   | 415 | `unsupported_format` |
   | 422 | `invalid_request` (schema validation, with `details`), `eval_set_rejected` (with `details`), `document_rejected`, `empty_document` |
-  | 429 | `rate_limited` |
-  | 502 / 504 | provider failures (`embedding_error`, `generation_error`, ...) / provider timeout |
-  | 503 | `configuration_error` (for example, no generation provider configured) |
+  | 429 | `rate_limited`, `too_many_requests`, `quota_exceeded` (see [Limits and quotas](#limits-and-quotas)) |
+  | 502 / 504 | provider failures (`embedding_error`, `generation_error`, ...) / provider timeout, `request_timeout` |
+  | 503 | `configuration_error` (for example, no generation provider configured), `ingestion_queue_full` |
 
 - **Request IDs**: send `X-Request-ID` (1–64 characters of `A-Za-z0-9._-`) or one is generated;
   it is echoed in the response header and in error bodies.
@@ -46,7 +46,8 @@ From Python, use the client in `rag_engine.client` ([guide](../guides/python-sdk
   ```
 
   Liveness (`/health`) and readiness (`/health/ready`) do not require a key.
-- **Rate limiting**: `api.rate_limit_per_minute` (0 disables it), per API key or client address.
+- **Limits**: a per-minute rate, requests in progress, daily quotas, a request deadline and a
+  bounded ingestion queue; see [Limits and quotas](#limits-and-quotas).
 
 ## Endpoints
 
@@ -56,6 +57,7 @@ From Python, use the client in `rag_engine.client` ([guide](../guides/python-sdk
 | GET | `/health/ready` | Metadata and vector store availability (503 when unavailable) |
 | GET | `/models` | Configured embedding, reranking and generation models |
 | GET | `/metrics` | In-process request counts and latency percentiles per route |
+| GET | `/usage` | The caller's limits and today's usage |
 | GET | `/collections` | List collections visible to the caller |
 | POST | `/collections` | Create a collection `{"name": "..."}` |
 | GET | `/collections/{name}` | Collection details and counts |
@@ -132,6 +134,52 @@ library and the CLI act as unrestricted callers.
 An unrestricted key sets any groups, including `[]`; uploading unchanged content with an
 `access_groups` field changes only the groups. Collection details (`document_count`,
 `chunk_count`) still count every document.
+
+### Limits and quotas
+
+Server-wide settings under `[api]`:
+
+| Setting | Default | Effect |
+|---|---|---|
+| `rate_limit_per_minute` | 0 (off) | Requests per minute per API key (per client address without keys), counted per process: 429 `rate_limited` |
+| `max_concurrent_requests_per_key` | 0 (off) | Requests in progress at once per key or address, streams included until they end: 429 `too_many_requests` |
+| `request_timeout_s` | 300 | A request that has not started its response by then gets 504 `request_timeout`; 0 disables. A started stream is not cut (it is bounded by `generation.timeout_s`). Health routes and `/ui` are exempt |
+| `ingestion_workers` | 1 | Threads that run ingestion jobs |
+| `ingestion_queue_size` | 16 | Jobs that may wait for a worker: beyond it, 503 `ingestion_queue_full` |
+| `ingestion_queue_bytes` | 512 MiB | Uploaded bytes held by waiting and running jobs: beyond it, 503 `ingestion_queue_full`; one upload larger than this gets 413 |
+
+Per key, on `[[api.api_keys]]` (unset: the server-wide value, or no quota):
+
+```toml
+[[api.api_keys]]
+name = "partner"
+sha256 = "<hex sha256 of the key>"
+rate_limit_per_minute = 30        # overrides api.rate_limit_per_minute; 0: unlimited
+max_concurrent_requests = 2       # overrides api.max_concurrent_requests_per_key; 0: unlimited
+queries_per_day = 500             # POST /query calls per UTC day
+upload_bytes_per_day = 104857600  # uploaded bytes per UTC day
+```
+
+Over a daily quota a request gets 429 `quota_exceeded`. Quotas reset at 00:00 UTC and are
+counted in the metadata store, so processes sharing a PostgreSQL store share them. A refused
+request is not charged; an accepted query or upload is, even if it fails later. Only kinds with a
+quota are counted. Every 429 and 503 above carries `Retry-After` in seconds.
+
+`?wait=true` uploads wait for their turn in the same queue. When the server shuts down, jobs that
+have not started are marked `failed`, and running jobs get 10 seconds to finish.
+
+A synchronous route cannot be interrupted: after a 504 its work finishes in the background and
+still counts against the caller's `max_concurrent_requests`. Retrieval and evaluation runs have no
+daily quota; evaluation routes need a key with access to every document of the collection.
+
+`GET /usage` answers:
+
+```json
+{"key": "partner", "day": "2026-12-04", "resets_at": "2026-12-05T00:00:00Z",
+ "limits": {"rate_limit_per_minute": 30, "max_concurrent_requests": 2,
+            "queries_per_day": 500, "upload_bytes_per_day": 104857600},
+ "used": {"queries": 41, "upload_bytes": 5242880}}
+```
 
 ### Evaluation sets and runs
 

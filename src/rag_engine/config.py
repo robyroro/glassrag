@@ -318,6 +318,20 @@ class ApiKeySettings(_Section):
         description="Access groups. Unset: every document of its collections. Set: only "
         "documents without groups or sharing one; it changes only documents it owns.",
     )
+    rate_limit_per_minute: int | None = Field(
+        default=None, ge=0, description="Overrides api.rate_limit_per_minute; 0: unlimited."
+    )
+    max_concurrent_requests: int | None = Field(
+        default=None,
+        ge=0,
+        description="Requests in progress at once; overrides the global default; 0: unlimited.",
+    )
+    queries_per_day: int | None = Field(
+        default=None, ge=0, description="POST /query calls per UTC day. Unset: unlimited."
+    )
+    upload_bytes_per_day: int | None = Field(
+        default=None, ge=0, description="Uploaded bytes per UTC day. Unset: unlimited."
+    )
 
     @field_validator("groups")
     @classmethod
@@ -338,6 +352,26 @@ class ApiSettings(_Section):
     rate_limit_per_minute: int = Field(default=0, ge=0, description="0 disables rate limiting.")
     max_upload_bytes: int = Field(default=50 * 1024 * 1024, ge=1)
     max_upload_files: int = Field(default=32, ge=1)
+    request_timeout_s: float = Field(
+        default=300.0,
+        ge=0,
+        description="Answer 504 if a request has not started its response by then; 0 disables.",
+    )
+    max_concurrent_requests_per_key: int = Field(
+        default=0,
+        ge=0,
+        description="Requests in progress at once per API key (per client address without "
+        "keys); 0: unlimited.",
+    )
+    ingestion_workers: int = Field(default=1, ge=1, le=64)
+    ingestion_queue_size: int = Field(
+        default=16, ge=1, description="Ingestion jobs that may wait for a worker."
+    )
+    ingestion_queue_bytes: int = Field(
+        default=512 * 1024 * 1024,
+        ge=1,
+        description="Uploaded bytes that waiting and running ingestion jobs may hold.",
+    )
     ui_enabled: bool = Field(
         default=True,
         description="Serve the web console at /ui when its built files are installed.",

@@ -42,8 +42,8 @@ def backoff(attempt: int) -> float:
 
 
 def retry_delay(attempt: int, response: httpx.Response | None) -> float:
-    """How long to wait before retry ``attempt`` (0-based); 429 honours Retry-After seconds."""
-    if response is not None and response.status_code == 429:
+    """How long to wait before retry ``attempt`` (0-based); 429 and 503 honour Retry-After."""
+    if response is not None and response.status_code in (429, 503):
         header = response.headers.get("Retry-After")
         if header is not None:
             try:

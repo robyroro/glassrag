@@ -24,6 +24,7 @@ from rag_engine.client.models import (
     Page,
     Readiness,
     ResultPage,
+    Usage,
 )
 from rag_engine.core.models import (
     Answer,
@@ -123,6 +124,10 @@ def ready() -> Operation[Readiness]:
 
 def models() -> Operation[ModelInfo]:
     return _get("/models", model(ModelInfo))
+
+
+def usage() -> Operation[Usage]:
+    return _get("/usage", model(Usage))
 
 
 def metrics() -> Operation[dict[str, Any]]:

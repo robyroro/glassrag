@@ -35,6 +35,7 @@ from rag_engine.client.models import (
     Page,
     Readiness,
     ResultPage,
+    Usage,
 )
 from rag_engine.core.models import (
     Answer,
@@ -187,6 +188,10 @@ class AsyncClient:
 
     async def metrics(self) -> dict[str, Any]:
         return await self._run(ops.metrics())
+
+    async def usage(self) -> Usage:
+        """This API key's limits and today's usage."""
+        return await self._run(ops.usage())
 
     async def retrieve(
         self,

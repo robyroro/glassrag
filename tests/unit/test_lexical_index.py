@@ -380,7 +380,7 @@ def test_upgrade_from_schema_v1(tmp_path: Path) -> None:
     conn.close()
     store = SQLiteStore(path)
     try:
-        assert store.schema_version == len(MIGRATIONS) == 4
+        assert store.schema_version == len(MIGRATIONS) == 5
         assert store.collection_revision("anything") == 0
     finally:
         store.close()

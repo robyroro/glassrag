@@ -132,8 +132,11 @@ All derive from `rag_engine.RagEngineError`. Compare `code` with the codes liste
 [the REST reference](../api/rest.md), for example `collection_not_found` or `evaluation_busy`.
 `request_id` matches the server's logs.
 
-Reads (`GET`) are retried up to `max_retries` times on connection errors, 429 (honouring
-`Retry-After`) and 502, 503 and 504, after 0.5 s and then 1 s. Uploads, deletions, queries and
+Reads (`GET`) are retried up to `max_retries` times on connection errors, 429 and 503
+(honouring `Retry-After`, up to 30 s) and 502 and 504, after 0.5 s and then 1 s.
+`client.usage()` returns the key's limits and today's usage (`GET /usage`); a refused query or
+upload raises `ApiError` with `code` `quota_exceeded`, `too_many_requests` or
+`ingestion_queue_full`. Uploads, deletions, queries and
 evaluation runs are never retried automatically.
 
 ## Async

@@ -34,6 +34,7 @@ from rag_engine.client.models import (
     Page,
     Readiness,
     ResultPage,
+    Usage,
 )
 from rag_engine.core.models import (
     Answer,
@@ -185,6 +186,10 @@ class Client:
 
     def metrics(self) -> dict[str, Any]:
         return self._run(ops.metrics())
+
+    def usage(self) -> Usage:
+        """This API key's limits and today's usage."""
+        return self._run(ops.usage())
 
     def retrieve(
         self,
