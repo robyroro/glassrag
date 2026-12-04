@@ -1,7 +1,9 @@
 """Embedding providers.
 
 * :class:`FastEmbedProvider` – local ONNX inference through FastEmbed. Models are downloaded from
-  the Hugging Face Hub on first use and cached under ``<data_dir>/models``.
+  the Hugging Face Hub on first use and cached under ``<data_dir>/models``. A model fastembed does
+  not list can be used from its ONNX export by giving its pooling and dimension (for example
+  ``intfloat/multilingual-e5-small``, mean pooling, 384).
 * :class:`HashingEmbedder` – deterministic feature hashing of lexical terms. It needs no model
   files and is used for tests and offline smoke runs. It captures term overlap only; it is **not**
   a semantic embedding model and should not be used to judge dense retrieval quality.
@@ -14,13 +16,14 @@ import itertools
 import math
 import threading
 from collections.abc import Sequence
+from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from rag_engine.core.errors import DependencyMissingError, EmbeddingError
+from rag_engine.core.errors import ConfigurationError, DependencyMissingError, EmbeddingError
 from rag_engine.core.protocols import FloatArray
 from rag_engine.retrieval.lexical import LexicalTokenizer
 
@@ -64,6 +67,38 @@ class HashingEmbedder:
         return self._embed(text)
 
 
+_CUSTOM_LOCK = threading.Lock()
+
+
+@dataclass(frozen=True)
+class CustomModel:
+    """How to load a Hub model that fastembed does not list."""
+
+    pooling: str
+    dimension: int
+    normalize: bool = True
+    onnx_file: str = "onnx/model.onnx"
+
+
+def _register_custom_model(model: str, custom: CustomModel) -> None:
+    """Make an unlisted Hub model known to fastembed (once per process)."""
+    from fastembed import TextEmbedding
+    from fastembed.common.model_description import ModelSource, PoolingType
+
+    with _CUSTOM_LOCK:
+        known = {d.get("model") for d in TextEmbedding.list_supported_models()}
+        if model in known:
+            return
+        TextEmbedding.add_custom_model(
+            model=model,
+            pooling=PoolingType.MEAN if custom.pooling == "mean" else PoolingType.CLS,
+            normalization=custom.normalize,
+            sources=ModelSource(hf=model),
+            dim=custom.dimension,
+            model_file=custom.onnx_file,
+        )
+
+
 class FastEmbedProvider:
     provider = "fastembed"
 
@@ -76,11 +111,24 @@ class FastEmbedProvider:
         batch_size: int = 32,
         query_prefix: str = "",
         passage_prefix: str = "",
+        pooling: str | None = None,
+        normalize: bool = True,
+        onnx_file: str = "onnx/model.onnx",
+        dimension: int | None = None,
     ) -> None:
         try:
             import fastembed  # noqa: F401
         except ImportError as exc:
             raise DependencyMissingError("fastembed", "fastembed") from exc
+        if pooling is not None and dimension is None:
+            raise ConfigurationError(
+                "embedding.dimension is required with embedding.pooling (a custom fastembed model)"
+            )
+        self._custom = (
+            CustomModel(pooling, dimension, normalize, onnx_file)
+            if pooling is not None and dimension is not None
+            else None
+        )
         self._model_name = model
         self._cache_dir = cache_dir
         self._threads = threads
@@ -99,6 +147,8 @@ class FastEmbedProvider:
 
         with self._load_lock:
             try:
+                if self._custom is not None:
+                    _register_custom_model(self._model_name, self._custom)
                 return TextEmbedding(
                     model_name=self._model_name,
                     cache_dir=str(self._cache_dir) if self._cache_dir else None,
@@ -113,6 +163,8 @@ class FastEmbedProvider:
     def dimension(self) -> int:
         from fastembed import TextEmbedding
 
+        if self._custom is not None:
+            return self._custom.dimension
         for description in TextEmbedding.list_supported_models():
             if description.get("model") == self._model_name and description.get("dim"):
                 return int(description["dim"])

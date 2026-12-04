@@ -38,6 +38,7 @@ from rag_engine.core.models import (
     DocumentChunk,
     Metadata,
     MetadataFilter,
+    normalize_access_groups,
     utc_now,
     validate_metadata_keys,
 )
@@ -146,6 +147,10 @@ MIGRATIONS: tuple[str, ...] = (
         result TEXT NOT NULL,
         PRIMARY KEY (run_id, position)
     ) WITHOUT ROWID;
+    """,
+    # v4: per-document access groups (a sorted JSON array; empty: visible to every key).
+    """
+    ALTER TABLE documents ADD COLUMN access_groups TEXT NOT NULL DEFAULT '[]';
     """,
 )
 
@@ -390,24 +395,52 @@ class SQLiteStore:
         return self._document(rows[0]) if rows else None
 
     def list_documents(
-        self, collection: str, limit: int = 100, offset: int = 0, query: str | None = None
+        self,
+        collection: str,
+        limit: int = 100,
+        offset: int = 0,
+        query: str | None = None,
+        access_groups: frozenset[str] | None = None,
     ) -> list[Document]:
         """List documents by source key; ``query`` keeps those whose title or source key
-        contains it, ignoring ASCII case."""
+        contains it, ignoring ASCII case; ``access_groups`` keeps those the caller may see."""
+        access, access_params = _access_sql(access_groups, "documents")
         if query:
             pattern = "%" + _escape_like(query) + "%"
             rows = self._query(
-                "SELECT * FROM documents WHERE collection = ? "
-                "AND (title LIKE ? ESCAPE '\\' OR source_key LIKE ? ESCAPE '\\') "
+                "SELECT * FROM documents WHERE collection = ? "  # noqa: S608 - placeholders only
+                f"AND (title LIKE ? ESCAPE '\\' OR source_key LIKE ? ESCAPE '\\'){access} "
                 "ORDER BY source_key LIMIT ? OFFSET ?",
-                (collection, pattern, pattern, limit, offset),
+                (collection, pattern, pattern, *access_params, limit, offset),
             )
         else:
             rows = self._query(
-                "SELECT * FROM documents WHERE collection = ? ORDER BY source_key LIMIT ? OFFSET ?",
-                (collection, limit, offset),
+                f"SELECT * FROM documents WHERE collection = ?{access} "  # noqa: S608
+                "ORDER BY source_key LIMIT ? OFFSET ?",
+                (collection, *access_params, limit, offset),
             )
         return [self._document(row) for row in rows]
+
+    def set_access_groups(
+        self, collection: str, updates: Mapping[str, Sequence[str]], updated_at: datetime
+    ) -> list[str]:
+        """Replace the access groups of documents; return the IDs found in ``collection``."""
+        found: list[str] = []
+        with self._transaction() as conn:
+            for document_id, groups in updates.items():
+                changed = conn.execute(
+                    "UPDATE documents SET access_groups = ?, updated_at = ? "
+                    "WHERE collection = ? AND id = ?",
+                    (
+                        json.dumps(list(normalize_access_groups(groups))),
+                        updated_at.isoformat(),
+                        collection,
+                        document_id,
+                    ),
+                ).rowcount
+                if changed:
+                    found.append(document_id)
+        return found
 
     def documents_by_ids(self, collection: str, document_ids: Sequence[str]) -> dict[str, Document]:
         """Fetch documents by ID; IDs not in this collection are omitted."""
@@ -510,7 +543,7 @@ class SQLiteStore:
                 (document.collection, document.id),
             )
             conn.execute(
-                "INSERT INTO documents VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO documents VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     document.id,
                     document.collection,
@@ -525,6 +558,7 @@ class SQLiteStore:
                     json.dumps(document.metadata),
                     document.created_at.isoformat(),
                     document.updated_at.isoformat(),
+                    json.dumps(list(document.access_groups)),
                 ),
             )
             conn.executemany(
@@ -580,6 +614,7 @@ class SQLiteStore:
             size_bytes=row["size_bytes"],
             chunk_count=row["chunk_count"],
             metadata=json.loads(row["metadata"]),
+            access_groups=json.loads(row["access_groups"]),
             created_at=_dt(row["created_at"]),
             updated_at=_dt(row["updated_at"]),
         )
@@ -682,9 +717,22 @@ class SQLiteStore:
             tfs=np.concatenate(tf_parts) if tf_parts else _NO_TFS,
         )
 
-    def filtered_chunk_ids(self, collection: str, filters: MetadataFilter) -> list[str]:
-        """Return the IDs of chunks in ``collection`` that match ``filters``."""
+    def filtered_chunk_ids(
+        self,
+        collection: str,
+        filters: MetadataFilter | None,
+        access_groups: frozenset[str] | None = None,
+    ) -> list[str]:
+        """Return the IDs of chunks in ``collection`` that match ``filters`` and belong to
+        documents a caller with ``access_groups`` may see."""
         where, params = _filter_sql(filters)
+        if access_groups is not None:
+            access, access_params = _access_sql(access_groups, "d")
+            where += (
+                " AND c.document_id IN (SELECT d.id FROM documents d "  # noqa: S608
+                f"WHERE d.collection = ?{access})"
+            )
+            params = [*params, collection, *access_params]
         rows = self._query(
             f"SELECT c.id FROM chunks c WHERE c.collection = ?{where}",  # noqa: S608 - placeholders only
             (collection, *params),
@@ -1009,6 +1057,22 @@ def _eval_set_columns(with_items: bool) -> str:
 
 def _escape_like(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _access_sql(access_groups: frozenset[str] | None, table: str) -> tuple[str, list[Any]]:
+    """Visibility of ``table``'s rows (documents) for a caller: no groups, or a shared one."""
+    if access_groups is None:
+        return "", []
+    public = f"{table}.access_groups = '[]'"
+    if not access_groups:
+        return f" AND {public}", []
+    groups = sorted(access_groups)
+    placeholders = ",".join("?" * len(groups))
+    return (
+        f" AND ({public} OR EXISTS (SELECT 1 FROM json_each({table}.access_groups) "  # noqa: S608 - placeholders only
+        f"WHERE value IN ({placeholders})))",
+        groups,
+    )
 
 
 def _filter_sql(filters: MetadataFilter | None) -> tuple[str, list[Any]]:

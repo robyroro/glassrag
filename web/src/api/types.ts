@@ -44,6 +44,8 @@ export interface DocumentInfo {
   size_bytes: number;
   chunk_count: number;
   metadata: Record<string, MetadataValue>;
+  /** Access groups; empty: visible to every API key of the collection. */
+  access_groups: string[];
   created_at: string;
   updated_at: string;
 }

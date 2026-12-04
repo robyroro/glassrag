@@ -8,6 +8,23 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Per-document access control. Documents have `access_groups` (empty: visible to every key of
+  the collection, which is what existing documents get). An API key with `groups` sees only
+  documents without groups or sharing one with it, and changes only documents whose groups are a
+  subset of its own; collection and evaluation routes are refused to it. Retrieval applies the
+  groups inside the dense and lexical retrievers, before ranking, and checks each returned
+  chunk's document in the metadata store. New: `PUT /collections/{name}/documents/{id}/access`,
+  the `access_groups` ingestion form field, `rag-engine ingest --access-group` and `--public`,
+  `RAGEngine.set_access_groups`, `access_groups` on `retrieve`, `query`, `stream_query`,
+  `list_documents` and `get_document`, and the SDK's `documents.set_access_groups` and
+  `upload(access_groups=...)`. The web console shows a document's groups.
+- `embedding.pooling` (with `dimension`, `normalize` and `onnx_file`): load a Hugging Face model
+  that fastembed does not list from the ONNX export in its repository, such as
+  `intfloat/multilingual-e5-small`.
+- `benchmarks/suites/multilingual-v2.toml`: multilingual-e5-small against BM25 and
+  potion-multilingual-128M on MIRACL Swahili and Yoruba. Hybrid retrieval with e5 beats BM25 on
+  both (nDCG@10 0.610 and 0.633 against 0.422 and 0.505); the configuration guide recommends it
+  for multilingual collections.
 - Answer-quality benchmark: the `qasper-qa` dataset (Qasper test questions including the 79 that
   every annotator marked unanswerable, from the same pinned archive) and
   `benchmarks/configurations/answers/qasper-answers.toml`, which compares two local models on
@@ -19,6 +36,14 @@ All notable changes to this project are documented here. The format follows
 - Per-question answer scores (`token_f1`, `exact_match`, `contains_answer`, `false_abstention`,
   `correct_abstention`) in `rag-engine benchmark compare`, for paired tests between models.
 - `generation.think` (Ollama): turn a thinking model's reasoning on or off.
+
+### Changed
+
+- Metadata store schema version 4 (SQLite and PostgreSQL) adds `documents.access_groups`; it is
+  applied on open. Vector payloads of documents with groups gain an `access` list.
+- `VectorStore.search` and `Retriever.retrieve` take an `access_groups` argument; custom
+  implementations must accept it and return only points whose `access` list is missing, empty or
+  shares a group with it.
 
 ## [0.3.0] - 2026-12-04
 

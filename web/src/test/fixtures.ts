@@ -38,6 +38,7 @@ export const ERRORS_DOC: DocumentInfo = {
   size_bytes: 1536,
   chunk_count: 2,
   metadata: { team: "net" },
+  access_groups: [],
   created_at: "2026-11-30T10:00:00Z",
   updated_at: "2026-11-30T11:00:00Z",
 };

@@ -49,6 +49,7 @@ from rag_engine.core.models import (
     DocumentChunk,
     Metadata,
     MetadataFilter,
+    normalize_access_groups,
     utc_now,
     validate_metadata_keys,
 )
@@ -167,6 +168,10 @@ MIGRATIONS: tuple[str, ...] = (
         result TEXT NOT NULL,
         PRIMARY KEY (run_id, position)
     );
+    """,
+    # v4: per-document access groups (a sorted JSON array; empty: visible to every key).
+    """
+    ALTER TABLE documents ADD COLUMN access_groups JSONB NOT NULL DEFAULT '[]'::jsonb;
     """,
 )
 
@@ -370,25 +375,52 @@ class PostgresStore:
         return self._document(rows[0]) if rows else None
 
     def list_documents(
-        self, collection: str, limit: int = 100, offset: int = 0, query: str | None = None
+        self,
+        collection: str,
+        limit: int = 100,
+        offset: int = 0,
+        query: str | None = None,
+        access_groups: frozenset[str] | None = None,
     ) -> list[Document]:
         """List documents by source key; ``query`` keeps those whose title or source key
-        contains it, ignoring case."""
+        contains it, ignoring case; ``access_groups`` keeps those the caller may see."""
+        access, access_params = _access_sql(access_groups, "documents")
         if query:
             pattern = "%" + _escape_like(query) + "%"
             rows = self._query(
-                "SELECT * FROM documents WHERE collection = %s "
-                "AND (title ILIKE %s ESCAPE '\\' OR source_key ILIKE %s ESCAPE '\\') "
+                "SELECT * FROM documents WHERE collection = %s "  # noqa: S608 - placeholders only
+                f"AND (title ILIKE %s ESCAPE '\\' OR source_key ILIKE %s ESCAPE '\\'){access} "
                 "ORDER BY source_key LIMIT %s OFFSET %s",
-                (collection, pattern, pattern, limit, offset),
+                (collection, pattern, pattern, *access_params, limit, offset),
             )
         else:
             rows = self._query(
-                "SELECT * FROM documents WHERE collection = %s "
+                f"SELECT * FROM documents WHERE collection = %s{access} "  # noqa: S608
                 "ORDER BY source_key LIMIT %s OFFSET %s",
-                (collection, limit, offset),
+                (collection, *access_params, limit, offset),
             )
         return [self._document(row) for row in rows]
+
+    def set_access_groups(
+        self, collection: str, updates: Mapping[str, Sequence[str]], updated_at: datetime
+    ) -> list[str]:
+        """Replace the access groups of documents; return the IDs found in ``collection``."""
+        found: list[str] = []
+        with self._transaction() as conn:
+            for document_id, groups in updates.items():
+                changed = conn.execute(
+                    "UPDATE documents SET access_groups = %s::jsonb, updated_at = %s "
+                    "WHERE collection = %s AND id = %s",
+                    (
+                        json.dumps(list(normalize_access_groups(groups))),
+                        updated_at.isoformat(),
+                        collection,
+                        document_id,
+                    ),
+                ).rowcount
+                if changed:
+                    found.append(document_id)
+        return found
 
     def documents_by_ids(self, collection: str, document_ids: Sequence[str]) -> dict[str, Document]:
         rows = self._query(
@@ -469,7 +501,8 @@ class PostgresStore:
                 (document.collection, document.id),
             )
             conn.execute(
-                "INSERT INTO documents VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                "INSERT INTO documents "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb)",
                 (
                     document.id,
                     document.collection,
@@ -484,6 +517,7 @@ class PostgresStore:
                     json.dumps(document.metadata),
                     document.created_at.isoformat(),
                     document.updated_at.isoformat(),
+                    json.dumps(list(document.access_groups)),
                 ),
             )
             with conn.cursor() as cursor:
@@ -540,6 +574,7 @@ class PostgresStore:
             size_bytes=row["size_bytes"],
             chunk_count=row["chunk_count"],
             metadata=json.loads(row["metadata"]),
+            access_groups=row["access_groups"],
             created_at=_dt(row["created_at"]),
             updated_at=_dt(row["updated_at"]),
         )
@@ -639,8 +674,20 @@ class PostgresStore:
             tfs=np.concatenate(tf_parts) if tf_parts else _NO_TFS,
         )
 
-    def filtered_chunk_ids(self, collection: str, filters: MetadataFilter) -> list[str]:
+    def filtered_chunk_ids(
+        self,
+        collection: str,
+        filters: MetadataFilter | None,
+        access_groups: frozenset[str] | None = None,
+    ) -> list[str]:
         where, params = _filter_sql(filters)
+        if access_groups is not None:
+            access, access_params = _access_sql(access_groups, "d")
+            where += (
+                " AND c.document_id IN (SELECT d.id FROM documents d "  # noqa: S608
+                f"WHERE d.collection = %s{access})"
+            )
+            params = [*params, collection, *access_params]
         rows = self._query(
             f"SELECT c.id FROM chunks c WHERE c.collection = %s{where}",  # noqa: S608 - placeholders only
             (collection, *params),
@@ -1006,6 +1053,16 @@ def _eval_set_columns(with_items: bool) -> str:
 
 def _escape_like(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _access_sql(access_groups: frozenset[str] | None, table: str) -> tuple[str, list[Any]]:
+    """Visibility of ``table``'s rows (documents) for a caller: no groups, or a shared one."""
+    if access_groups is None:
+        return "", []
+    public = f"{table}.access_groups = '[]'::jsonb"
+    if not access_groups:
+        return f" AND {public}", []
+    return f" AND ({public} OR {table}.access_groups ?| %s)", [sorted(access_groups)]
 
 
 def _filter_sql(filters: MetadataFilter | None) -> tuple[str, list[Any]]:

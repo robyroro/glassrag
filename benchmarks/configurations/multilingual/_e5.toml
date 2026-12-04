@@ -1,0 +1,31 @@
+# Shared settings for the multilingual-v2 suite: the retrieval-v1 MIRACL settings plus a
+# transformer encoder, intfloat/multilingual-e5-small (MIT, 118M parameters, 384 dimensions).
+#
+# fastembed does not list the model, so it is loaded from the ONNX export in its Hugging Face
+# repository with mean pooling (embedding.pooling and embedding.dimension). E5 models expect the
+# prefixes "query: " and "passage: ". The potion variants are repeated so that every comparison
+# is paired on the same run.
+
+extends = "../suite/_multilingual.toml"
+
+[[variants]]
+name = "bm25"
+retrieval = { mode = "sparse" }
+
+[[variants]]
+name = "dense-potion"
+retrieval = { mode = "dense" }
+
+[[variants]]
+name = "hybrid-potion"
+retrieval = { mode = "hybrid" }
+
+[[variants]]
+name = "dense-e5"
+retrieval = { mode = "dense" }
+embedding = { model = "intfloat/multilingual-e5-small", pooling = "mean", dimension = 384, query_prefix = "query: ", passage_prefix = "passage: " }
+
+[[variants]]
+name = "hybrid-e5"
+retrieval = { mode = "hybrid" }
+embedding = { model = "intfloat/multilingual-e5-small", pooling = "mean", dimension = 384, query_prefix = "query: ", passage_prefix = "passage: " }

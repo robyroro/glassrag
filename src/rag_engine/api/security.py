@@ -1,4 +1,4 @@
-"""API authentication, collection-level authorization and rate limiting.
+"""API authentication, collection- and group-level authorization and rate limiting.
 
 Keys are configured as SHA-256 hashes, so the config file never contains usable credentials.
 Clients send ``Authorization: Bearer <key>`` or ``X-API-Key: <key>``.
@@ -22,16 +22,27 @@ class AuthenticationError(RagEngineError):
 
 @dataclass(frozen=True)
 class Principal:
+    """An authenticated caller. ``groups`` is ``None`` for a key that sees every document of its
+    collections, else the access groups it is restricted to."""
+
     name: str
     collections: frozenset[str]
+    groups: frozenset[str] | None = None
 
     def can_access(self, collection: str) -> bool:
         return "*" in self.collections or collection in self.collections
 
-    def require(self, collection: str) -> None:
+    def require(self, collection: str, *, whole_collection: bool = False) -> None:
+        """Allow access to ``collection``; with ``whole_collection``, only for a key that is not
+        restricted to access groups (the route reads or changes every document)."""
         # Same message for missing and forbidden collections to avoid confirming existence.
         if not self.can_access(collection):
             raise AccessDeniedError(f"access to collection '{collection}' is not allowed")
+        if whole_collection and self.groups is not None:
+            raise AccessDeniedError(
+                "this API key is restricted to access groups; this route needs every document "
+                "of the collection"
+            )
 
 
 ANONYMOUS = Principal(name="anonymous", collections=frozenset({"*"}))
@@ -43,7 +54,15 @@ def hash_key(key: str) -> str:
 
 class Authenticator:
     def __init__(self, settings: ApiSettings) -> None:
-        self._keys = [(k.name, k.sha256, frozenset(k.collections)) for k in settings.api_keys]
+        self._keys = [
+            (
+                k.name,
+                k.sha256,
+                frozenset(k.collections),
+                None if k.groups is None else frozenset(k.groups),
+            )
+            for k in settings.api_keys
+        ]
 
     @property
     def enabled(self) -> bool:
@@ -61,10 +80,10 @@ class Authenticator:
             raise AuthenticationError("missing API key")
         digest = hash_key(token)
         match: Principal | None = None
-        for name, expected, collections in self._keys:
+        for name, expected, collections, groups in self._keys:
             # Compare against every key to keep timing independent of which key matched.
             if hmac.compare_digest(digest, expected):
-                match = Principal(name=name, collections=collections)
+                match = Principal(name=name, collections=collections, groups=groups)
         if match is None:
             raise AuthenticationError("invalid API key")
         return match

@@ -378,9 +378,22 @@ def ingest(
     config: ConfigOption = None,
     create: Annotated[bool, typer.Option(help="Create the collection if it is missing.")] = True,
     recursive: bool = True,
+    access_group: Annotated[
+        list[str] | None,
+        typer.Option(
+            help="Access group of the documents (repeatable). Without it, replaced documents "
+            "keep their groups and new ones have none."
+        ),
+    ] = None,
+    public: Annotated[
+        bool, typer.Option(help="Remove the access groups of the ingested documents.")
+    ] = False,
     json_output: JsonOption = False,
 ) -> None:
     """Ingest documents (PDF, DOCX, Markdown, HTML, text, CSV, JSON)."""
+    if public and access_group:
+        raise typer.BadParameter("--public and --access-group cannot be combined")
+    groups: list[str] | None = [] if public else (access_group or None)
 
     def progress(done: int, total: int, item: IngestionItemResult) -> None:
         if not json_output:
@@ -394,7 +407,13 @@ def ingest(
                 engine.create_collection(collection, exist_ok=True)
             for path in paths:
                 reports.append(
-                    engine.ingest_path(collection, path, recursive=recursive, progress=progress)
+                    engine.ingest_path(
+                        collection,
+                        path,
+                        recursive=recursive,
+                        access_groups=groups,
+                        progress=progress,
+                    )
                 )
         items = [i for r in reports for i in r.items]
         if json_output:

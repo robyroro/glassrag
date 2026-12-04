@@ -70,6 +70,8 @@ class VectorStore(Protocol):
 
     Implementations must never return points from a collection other than the one requested.
     ``search`` returns ``(chunk_id, score)`` pairs best-first; see :func:`score_kind_for_metric`.
+    With ``access_groups`` (a caller's groups), it returns only points whose payload has no
+    ``access`` list, an empty one, or one sharing a group with the caller.
     """
 
     @property
@@ -97,6 +99,7 @@ class VectorStore(Protocol):
         vector: FloatArray,
         limit: int,
         filters: MetadataFilter | None = None,
+        access_groups: frozenset[str] | None = None,
     ) -> list[tuple[str, float]]: ...
 
     def count(self, collection: str) -> int: ...
@@ -125,6 +128,7 @@ class Retriever(Protocol):
         collection: str,
         limit: int,
         filters: MetadataFilter | None = None,
+        access_groups: frozenset[str] | None = None,
     ) -> list[Candidate]: ...
 
 

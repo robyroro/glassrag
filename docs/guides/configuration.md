@@ -22,8 +22,10 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 | `data_dir` | `.rag-engine` | SQLite database, embedded Qdrant data and model cache |
 | **embedding** | | |
 | `provider` | `fastembed` | `fastembed` (ONNX, local), `sentence_transformers` (PyTorch, local; see [PyTorch models](#pytorch-models-sentence-transformers)) or `hashing` (offline lexical baseline for tests) |
-| `model` | `BAAI/bge-small-en-v1.5` | For `fastembed`, any model listed by `fastembed.TextEmbedding.list_supported_models()`; for `sentence_transformers`, a Hugging Face repository or a local path |
-| `dimension` | — | Required for `hashing` |
+| `model` | `BAAI/bge-small-en-v1.5` | For `fastembed`, any model listed by `fastembed.TextEmbedding.list_supported_models()`, or another Hugging Face repository with an ONNX export when `pooling` is set; for `sentence_transformers`, a Hugging Face repository or a local path |
+| `dimension` | — | Required for `hashing` and with `pooling` |
+| `pooling` | — | `fastembed` only: `mean` or `cls`. Loads a model fastembed does not list from the ONNX export in its repository (see [Multilingual collections](#multilingual-collections)) |
+| `normalize`, `onnx_file` | `true`, `onnx/model.onnx` | With `pooling`: L2-normalize the vectors; the ONNX file's path in the repository |
 | `batch_size`, `threads` | 32, auto | Inference batching and ONNX threads |
 | `query_prefix`, `passage_prefix` | `""` | Model-specific instructions, e.g. `"query: "` / `"passage: "` for E5 models |
 | `metric` | `cosine` | `cosine`, `dot`, `euclidean` |
@@ -85,7 +87,7 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 | `temperature`, `max_tokens`, `timeout_s`, `max_retries` | 0.0, 512, 120, 2 | Request options |
 | `think` | unset | Ollama only: `false` turns a thinking model's reasoning off (for example `qwen3`), `true` on; unset keeps the model's default |
 | **ingestion** | | `max_file_bytes` (50 MiB), `max_pages` (2000), `max_extracted_chars` (10 M), `max_archive_uncompressed_bytes` (200 MiB), `max_archive_ratio` (100), `max_archive_entries` (10 000), `max_csv_rows` (200 000), `max_json_depth` (64), `isolation` (`process` or `none`), `parse_timeout_s` (60), `parse_memory_mb` (1024), `worker_max_documents` (1000) |
-| **api** | | `host` (`127.0.0.1`), `port` (8000), `api_keys`, `allow_unauthenticated_remote` (`false`), `cors_origins`, `rate_limit_per_minute` (0), `max_upload_bytes` (50 MiB), `max_upload_files` (32), `ui_enabled` (`true`) |
+| **api** | | `host` (`127.0.0.1`), `port` (8000), `api_keys` (each with `name`, `sha256`, `collections` and optional access `groups`; see [Access groups](../api/rest.md#access-groups)), `allow_unauthenticated_remote` (`false`), `cors_origins`, `rate_limit_per_minute` (0), `max_upload_bytes` (50 MiB), `max_upload_files` (32), `ui_enabled` (`true`) |
 | **evaluation** | | `max_set_items` (1000): most questions one evaluation set may hold |
 | **logging** | | `level` (`INFO`), `json_format` (`false`) |
 | **telemetry** | | Opt-in OpenTelemetry export; see [Telemetry](#telemetry). `enabled` (`false`), `exporter` (`otlp` or `global`), `endpoint` (`http://127.0.0.1:4318`), `headers_env`, `allow_remote` (`false`), `local_hosts`, `traces` and `metrics` (`true`), `sample_ratio` (1.0), `metric_interval_s` (60), `timeout_s` (5), `service_name` (`rag-engine`), `resource_attributes` |
@@ -264,6 +266,35 @@ and larger models (DeBERTa-v3 small and base) were not distinguishable from the 
 (2026-12-04). The check stays off by default because it downloads a model and adds latency to
 every answer; `enforce` stays off because about three in ten supported citations fall below the
 threshold.
+
+## Multilingual collections
+
+The default model is English-only. For other languages, use `intfloat/multilingual-e5-small`
+(MIT, about 100 languages, 384 dimensions) with hybrid retrieval. fastembed does not list it, so
+it is loaded from the ONNX export in its repository with mean pooling:
+
+```toml
+[embedding]
+model = "intfloat/multilingual-e5-small"
+pooling = "mean"
+dimension = 384
+query_prefix = "query: "
+passage_prefix = "passage: "
+
+[retrieval]
+mode = "hybrid"
+```
+
+On MIRACL Swahili and Yoruba this configuration reaches nDCG@10 0.610 and 0.633, against 0.422
+and 0.505 for BM25 and 0.368 and 0.422 for hybrid retrieval with the static
+`minishlab/potion-multilingual-128M`. Dense e5 alone is better on Swahili (0.681) but no better
+than BM25 on Yoruba; hybrid is the safer choice for languages with less training data. Indexing
+is the cost: about 15-23 chunks/s on a 12-thread CPU, six times slower than the static model.
+Details are in the [experiment log](../research/experiment-log.md) (2026-12-04).
+
+The same settings load other ONNX exports: `pooling` is the model's pooling (`cls` for BGE
+models, `mean` for E5 and most sentence-transformers models), and `onnx_file` the file's path when
+it is not `onnx/model.onnx`.
 
 ## Changing models
 

@@ -424,6 +424,12 @@ class Documents(_Namespace):
             ops.update_documents_metadata(collection, document_ids, set, remove)
         )
 
+    async def set_access_groups(
+        self, collection: str, document_id: str, groups: Sequence[str]
+    ) -> Document:
+        """Replace the document's access groups (``[]``: visible to every API key)."""
+        return await self._client._run(ops.set_access_groups(collection, document_id, groups))
+
 
 class Ingestion(_Namespace):
     async def upload(
@@ -433,9 +439,15 @@ class Ingestion(_Namespace):
         *,
         metadata: Mapping[str, Any] | None = None,
         wait: bool = False,
+        access_groups: Sequence[str] | None = None,
     ) -> IngestionJob:
-        """Upload files; with ``wait`` the server ingests them before answering."""
-        return await self._client._run(ops.upload(collection, files, metadata, wait=wait))
+        """Upload files; with ``wait`` the server ingests them before answering.
+
+        ``access_groups`` sets the documents' groups (``[]``: none); unset, a replaced document
+        keeps its groups and a new one gets those of the API key."""
+        return await self._client._run(
+            ops.upload(collection, files, metadata, wait=wait, access_groups=access_groups)
+        )
 
     async def get(self, job_id: str) -> IngestionJob:
         return await self._client._run(ops.ingestion_job(job_id))

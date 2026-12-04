@@ -79,6 +79,8 @@ The English datasets use `BAAI/bge-small-en-v1.5` and the variants `bm25`, `dens
 `minishlab/potion-multilingual-128M`, a static multilingual embedding that is weak but fast enough
 to embed 132k passages on a CPU, and no reranker (the bundled one is English-only). Variant names
 are shared so that the suite can average them; the summary lists the model behind each.
+`benchmarks/suites/multilingual-v2.toml` adds `intfloat/multilingual-e5-small` on the two MIRACL
+datasets (about 2.5 hours of indexing on a 12-thread CPU).
 
 ### Datasets and verification
 
