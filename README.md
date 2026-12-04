@@ -153,6 +153,9 @@ rag-engine retrieve QUERY -C NAME [--mode dense|sparse|hybrid|auto] [--filter k=
 rag-engine query QUESTION -C NAME [--stream] [--json]
 rag-engine serve [--host 127.0.0.1 --port 8000]
 rag-engine benchmark run CONFIG.toml
+rag-engine benchmark datasets list|fetch|verify   public benchmark datasets, checksum-verified
+rag-engine benchmark suite run SUITE.toml         several benchmarks with a combined summary
+rag-engine benchmark compare BASE NEW             two reports query by query, with p-values
 ```
 
 ## REST API
@@ -201,18 +204,68 @@ are in [docs/guides/deployment.md](docs/guides/deployment.md).
 uv run rag-engine benchmark run benchmarks/configurations/smoke-retrieval.toml
 ```
 
-Datasets use the BEIR layout, so public BEIR datasets can be evaluated after downloading them
-(they are not redistributed here; check each dataset's license). Methodology and metric
-definitions: [docs/guides/evaluation.md](docs/guides/evaluation.md).
+```bash
+uv run rag-engine benchmark datasets fetch       # seven public datasets, verified by SHA-256
+uv run rag-engine benchmark suite run benchmarks/suites/retrieval-v1.toml
+```
+
+Datasets use the BEIR layout. The suite's six datasets (four English BEIR sets and MIRACL Swahili
+and Yoruba) are downloaded from their publishers, checked against pinned hashes and converted;
+they are not redistributed here (check each dataset's license). Suite reports compare every
+variant with BM25 query by query, with bootstrap intervals and Holm-adjusted p-values. Methodology
+and metric definitions: [docs/guides/evaluation.md](docs/guides/evaluation.md).
 
 ### Measured so far
 
-Two datasets have been evaluated on one CPU-only desktop (Ryzen 5 3600). Full reports, including
-hardware, model revisions and per-query output, are in [benchmarks/reports](benchmarks/reports);
-the analysis is in [docs/research/experiment-log.md](docs/research/experiment-log.md).
+All runs used one CPU-only desktop (Ryzen 5 3600). Full reports, including hardware, model
+revisions and per-query output, are in [benchmarks/reports](benchmarks/reports); the analysis is in
+[docs/research/experiment-log.md](docs/research/experiment-log.md).
 
-**BEIR SciFact** (test split, 5,183 abstracts, 300 queries; dataset downloaded separately, CC BY-NC
-2.0). Document-level ranking from the top 30 chunk hits; 95% bootstrap intervals over queries:
+**Benchmark suite `retrieval-v1`** (six public datasets, full corpora, 3,630 queries;
+[report](benchmarks/reports/20261203T183644Z_retrieval-v1/summary.md)). nDCG@10, document-level
+ranking from the top 30 chunk hits. English datasets use bge-small-en-v1.5; MIRACL uses the
+multilingual potion-multilingual-128M static embeddings and has no reranker variant (the
+MiniLM reranker is English-only):
+
+| Dataset | Docs | Queries | BM25 | Dense | Hybrid (RRF) | Hybrid + rerank |
+|---|---:|---:|---:|---:|---:|---:|
+| SciFact | 5,183 | 300 | 0.665 | **0.719** | 0.712 | 0.705 |
+| NFCorpus | 3,633 | 323 | 0.299 | 0.344 | 0.359 | **0.368** |
+| ArguAna | 8,674 | 1,406 | 0.418 | **0.599** | 0.548 | 0.427 |
+| SCIDOCS | 25,657 | 1,000 | 0.147 | **0.198** | 0.190 | 0.177 |
+| MIRACL Swahili | 131,924 | 482 | **0.422** | 0.201 | 0.368 | - |
+| MIRACL Yoruba | 49,043 | 119 | **0.505** | 0.286 | 0.422 | - |
+
+On the four English datasets every dense-based variant beats BM25 (paired randomization test,
+Holm-adjusted p < 0.05), except the reranker on ArguAna, probably because its task (finding the counter-argument)
+does not suit a cross-encoder trained on question relevance. On Swahili and Yoruba BM25 is clearly
+best: the static multilingual embeddings appear weak there, and hybrid fusion only partly recovers. A stronger
+multilingual embedding model is the obvious next experiment. A rerun reproduces the metrics
+exactly (`benchmark compare` on SciFact and NFCorpus).
+
+**Chunking on long documents** (Qasper: 416 NLP papers, mean 3,360 words, 1,309 questions with
+annotated evidence paragraphs; [report](benchmarks/reports/20261203T214130Z_chunking-v1/summary.md)). Share of the evidence text inside the
+first 1,024 tokens of retrieved chunks, searching within the question's paper:
+
+| Chunking (256 tokens unless noted) | BM25 | Dense | Hybrid |
+|---|---:|---:|---:|
+| Fixed 128 / 256 / 512 | 0.619 / 0.602 / 0.548 | 0.694 / 0.657 / 0.595 | 0.699 / 0.662 / 0.604 |
+| Recursive (default) | 0.651 | 0.720 | 0.726 |
+| Recursive without contextual headers | 0.641 | 0.713 | 0.725 |
+| Sentence | 0.604 | 0.677 | 0.674 |
+| Paragraph | 0.651 | 0.721 | 0.727 |
+| Structure (sections) | 0.677 | **0.762** | 0.753 |
+| Structure, 512 tokens | 0.631 | 0.734 | 0.719 |
+
+Structure-aware 256-token chunks beat the default with dense (+0.035) and hybrid (+0.027)
+retrieval (Holm-adjusted p < 0.05); the gain is largest at small budgets (0.419 against 0.355
+within 256 tokens, hybrid). Fixed and sentence chunks are worse; paragraph chunks behave like the
+default. Searching all 416 papers instead, the right paper is in the top 10 for only about half of
+the questions (they ask about "their model" or "the dataset" without naming the paper), and
+evidence recall drops to between 0.13 and 0.25.
+
+**BEIR SciFact, earlier detailed run** (test split, 5,183 abstracts, 300 queries; dataset
+downloaded separately, CC BY-NC 2.0). 95% bootstrap intervals over queries:
 
 | Variant | nDCG@10 [95% CI] | Recall@10 | p50 retrieval latency |
 |---|---:|---:|---:|
@@ -255,9 +308,10 @@ string-matching metrics are a coarse signal; see
   refers to a source that was in the context. It does not verify that the source supports the
   sentence. With small local models we observed correct retrieval followed by a wrong,
   validly-cited answer.
-- **Evaluation coverage is small.** One public dataset (SciFact, English, short documents) and a
-  toy corpus. No multilingual or long-document benchmark has been run, and no claims are made
-  about quality relative to other systems.
+- **Evaluation coverage is limited.** Six public retrieval datasets (four English BEIR sets of
+  short documents, MIRACL Swahili and Yoruba), passage-level retrieval on one long-document set
+  (Qasper, English NLP papers) and a toy corpus. Answer quality has only been measured on the toy
+  corpus, and no claims are made about quality relative to other systems.
 - **Indexing is slow on CPU**: about 10 chunks/s for SciFact abstracts with the default model on
   the test machine, almost entirely ONNX inference time.
 - **Token counts are approximate by default.** The default counter counts words and punctuation,
