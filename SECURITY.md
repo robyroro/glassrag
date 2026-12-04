@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-rag-engine is at 0.4.0, an early release. Security fixes are made on the main branch and go into
+rag-engine is at 0.5.0, an early release. Security fixes are made on the main branch and go into
 the next release; older releases are not patched.
 
 ## Reporting a vulnerability
