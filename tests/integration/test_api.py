@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -119,9 +120,12 @@ def test_background_ingestion_job(client: TestClient) -> None:
         files=[("files", ("a.txt", b"text", "text/plain"))],
     )
     assert response.status_code == 202
-    job = client.get(
-        f"/api/v1/ingestion/{response.json()['id']}"
-    ).json()  # TestClient runs background tasks
+    # The job runs on the ingestion queue's worker thread.
+    for _ in range(500):
+        job = client.get(f"/api/v1/ingestion/{response.json()['id']}").json()
+        if job["status"] in ("completed", "failed"):
+            break
+        time.sleep(0.01)
     assert job["status"] == "completed"
 
 

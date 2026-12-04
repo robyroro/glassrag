@@ -61,7 +61,7 @@ def store(rag: RAGEngine) -> SQLiteStore:
 
 
 def test_schema_version(store: SQLiteStore) -> None:
-    assert store.schema_version == len(MIGRATIONS) == 4
+    assert store.schema_version == len(MIGRATIONS) == 5
 
 
 def test_sets(store: SQLiteStore) -> None:
@@ -236,7 +236,7 @@ def test_upgrade_from_schema_v2_keeps_data(tmp_path: Path) -> None:
     conn.close()
     store = SQLiteStore(path)
     try:
-        assert store.schema_version == 4
+        assert store.schema_version == 5
         assert store._query("SELECT id FROM documents")[0][0] == "d1"
         assert store._query("SELECT name FROM collections")[0][0] == "docs"
         store.create_eval_set(eval_set())

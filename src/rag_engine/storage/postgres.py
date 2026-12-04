@@ -173,6 +173,17 @@ MIGRATIONS: tuple[str, ...] = (
     """
     ALTER TABLE documents ADD COLUMN access_groups JSONB NOT NULL DEFAULT '[]'::jsonb;
     """,
+    # v5: daily API usage per key, for quotas.
+    f"""
+    CREATE TABLE api_usage (
+        key_name TEXT {_K} NOT NULL,
+        day TEXT {_K} NOT NULL,
+        kind TEXT {_K} NOT NULL,
+        amount BIGINT NOT NULL,
+        PRIMARY KEY (key_name, day, kind)
+    );
+    CREATE INDEX api_usage_day ON api_usage (day);
+    """,
 )
 
 
@@ -765,6 +776,55 @@ class PostgresStore:
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
         }
+
+    # -- API usage quotas ---------------------------------------------------
+
+    def charge_usage(
+        self,
+        key_name: str,
+        day: str,
+        kind: str,
+        amount: int,
+        limit: int,
+        prune_before: str | None = None,
+    ) -> int | None:
+        """Add ``amount`` to a key's usage of ``kind`` on ``day`` if the total stays within
+        ``limit``; return the new total, or ``None`` (and change nothing) if it would not.
+
+        The first charge of a key, day and kind also deletes usage rows older than
+        ``prune_before``.
+        """
+        with self._transaction() as conn:
+            rows = conn.execute(
+                "SELECT amount FROM api_usage WHERE key_name = %s AND day = %s AND kind = %s",
+                (key_name, day, kind),
+            ).fetchall()
+            current = int(rows[0]["amount"]) if rows else 0
+            total = current + amount
+            if total > limit:
+                return None
+            if rows:
+                conn.execute(
+                    "UPDATE api_usage SET amount = %s "
+                    "WHERE key_name = %s AND day = %s AND kind = %s",
+                    (total, key_name, day, kind),
+                )
+            else:
+                conn.execute(
+                    "INSERT INTO api_usage VALUES (%s, %s, %s, %s)",
+                    (key_name, day, kind, total),
+                )
+                if prune_before is not None:
+                    conn.execute("DELETE FROM api_usage WHERE day < %s", (prune_before,))
+        return total
+
+    def usage_for(self, key_name: str, day: str) -> dict[str, int]:
+        """A key's usage on ``day`` by kind."""
+        rows = self._query(
+            "SELECT kind, amount FROM api_usage WHERE key_name = %s AND day = %s",
+            (key_name, day),
+        )
+        return {str(row["kind"]): int(row["amount"]) for row in rows}
 
     # -- evaluation ---------------------------------------------------------
 

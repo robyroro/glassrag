@@ -101,11 +101,19 @@ against, what is implemented, and what is not.
 
 - Request validation with size limits on queries and parameters; upload size and file-count limits
   (checked while reading).
-- Optional token-bucket rate limiting per API key or client address.
+- Optional token-bucket rate limiting per API key or client address, with a per-key override.
+- A request deadline (`api.request_timeout_s`, 300 s by default): a request that has not started
+  its response gets 504. A synchronous route's thread cannot be stopped; it finishes in the
+  background and still counts against its caller's concurrency limit.
+- Optional limits on requests in progress per key or client address.
+- Ingestion jobs run on a fixed number of workers behind a bounded queue (jobs and held bytes);
+  uploads beyond it are refused before anything is stored.
+- Optional daily quotas per key on queries and uploaded bytes, counted atomically in the metadata
+  store.
 - The server refuses to bind to non-loopback addresses without API keys unless explicitly
   overridden.
-- **Not implemented:** request timeouts at the server level, queueing of background ingestion,
-  per-key quotas.
+- **Not implemented:** distributed rate limiting (the per-minute rate and concurrency are counted
+  per process), quotas on retrieval, evaluation runs or tokens.
 
 ### Secret exposure
 

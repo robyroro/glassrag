@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
@@ -69,6 +70,23 @@ class ModelInfo(_ApiModel):
     embedding: EmbeddingModel
     reranker: RerankerModel | None
     generation: GenerationModel | None
+
+
+class UsageLimits(_ApiModel):
+    rate_limit_per_minute: int | None
+    max_concurrent_requests: int | None
+    queries_per_day: int | None
+    upload_bytes_per_day: int | None
+
+
+class Usage(_ApiModel):
+    """The caller's limits and today's usage (``GET /usage``); quotas reset at 00:00 UTC."""
+
+    key: str | None
+    day: str
+    resets_at: datetime
+    limits: UsageLimits
+    used: dict[str, int]
 
 
 class DeletedDocument(_ApiModel):

@@ -7,9 +7,12 @@ All routes are versioned under ``/api/v1``. Errors share one envelope::
 Internal exception details and stack traces are logged server-side only.
 """
 
+import asyncio
 import json
 import logging
+import math
 import re
+import threading
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
@@ -18,7 +21,6 @@ from pathlib import Path, PurePath
 from typing import Annotated, Any
 
 from fastapi import (
-    BackgroundTasks,
     Depends,
     FastAPI,
     File,
@@ -34,6 +36,17 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from rag_engine import __version__
 from rag_engine.api.evaluation import add_evaluation_routes
+from rag_engine.api.limits import (
+    ConcurrencyLimiter,
+    IngestionQueue,
+    LimitError,
+    QueueFullError,
+    QuotaExceededError,
+    Quotas,
+    RateLimitedError,
+    RequestLimits,
+    TooManyRequestsError,
+)
 from rag_engine.api.schemas import (
     AccessGroupsUpdate,
     BulkDelete,
@@ -51,6 +64,8 @@ from rag_engine.api.schemas import (
     QueryBody,
     Readiness,
     RetrievalBody,
+    Usage,
+    UsageLimits,
 )
 from rag_engine.api.security import (
     AuthenticationError,
@@ -60,7 +75,7 @@ from rag_engine.api.security import (
     check_bind_safety,
 )
 from rag_engine.api.ui import DEFAULT_UI_DIR, mount_ui
-from rag_engine.config import Settings, load_settings
+from rag_engine.config import ApiKeySettings, Settings, load_settings
 from rag_engine.core.errors import (
     AccessDeniedError,
     ConfigurationError,
@@ -98,10 +113,6 @@ _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 _UNSAFE_FILENAME_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 
-class RateLimitedError(RagEngineError):
-    code = "rate_limited"
-
-
 def status_for(exc: RagEngineError) -> int:
     mapping: list[tuple[type[RagEngineError], int]] = [
         (AuthenticationError, 401),
@@ -113,7 +124,10 @@ def status_for(exc: RagEngineError) -> int:
         (DocumentRejectedError, 422),
         (EvalSetRejectedError, 422),
         (InvalidInputError, 400),
+        (QueueFullError, 503),
         (RateLimitedError, 429),
+        (QuotaExceededError, 429),
+        (TooManyRequestsError, 429),
         (ConfigurationError, 503),
     ]
     for cls, status in mapping:
@@ -136,7 +150,7 @@ def _error(
     }
     if details is not None:
         body["details"] = details
-    headers = {"WWW-Authenticate": "Bearer"} if status == 401 else None
+    headers = {"WWW-Authenticate": "Bearer"} if status == 401 else {}
     return JSONResponse({"error": body}, status_code=status, headers=headers)
 
 
@@ -186,12 +200,47 @@ def create_app(
     limiter = RateLimiter(settings.api.rate_limit_per_minute)
     metrics = RequestMetrics()
     api = settings.api
+    concurrency = ConcurrencyLimiter()
+    quotas = Quotas(rag.store)
+
+    def _drop_job(job_id: str) -> None:
+        job = rag.store.get_job(job_id)
+        if job is not None:
+            rag.store.save_job(
+                job_id, job["collection"], "failed", job["total"], job["processed"], job["items"]
+            )
+
+    queue = IngestionQueue(
+        workers=api.ingestion_workers,
+        max_jobs=api.ingestion_queue_size,
+        max_bytes=api.ingestion_queue_bytes,
+        on_dropped=_drop_job,
+    )
+
+    def key_limits(who: Principal) -> ApiKeySettings | None:
+        return authenticator.key_settings(who.name) if authenticator.enabled else None
+
+    def identify(scope: Any) -> tuple[str, int] | None:
+        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope["headers"]}
+        default = api.max_concurrent_requests_per_key
+        if not authenticator.enabled:
+            client = scope.get("client")
+            return f"address:{client[0] if client else 'unknown'}", default
+        try:
+            who = authenticator.authenticate(headers.get("authorization"), headers.get("x-api-key"))
+        except AuthenticationError:
+            return None
+        limits = authenticator.key_settings(who.name)
+        own = None if limits is None else limits.max_concurrent_requests
+        return f"key:{who.name}", default if own is None else own
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         # Runs left queued or running by a previous process are marked interrupted.
         evaluator.recover()
         yield
+        # Jobs that have not started are marked failed; running ones get a few seconds.
+        await asyncio.to_thread(queue.shutdown)
         # A running evaluation stops after its current question instead of holding up shutdown.
         evaluator.shutdown()
         if owns_engine:
@@ -209,6 +258,15 @@ def create_app(
             404: {"model": ErrorResponse},
             422: {"model": ErrorResponse},
         },
+    )
+    # Innermost middleware: the deadline and concurrency apply to the route itself.
+    app.add_middleware(
+        RequestLimits,
+        timeout_s=api.request_timeout_s,
+        prefix=API_PREFIX,
+        exempt=(f"{API_PREFIX}/health",),
+        identify=identify,
+        limiter=concurrency,
     )
     if api.cors_origins:
         app.add_middleware(
@@ -263,9 +321,13 @@ def create_app(
     @app.exception_handler(RagEngineError)
     async def engine_error(request: Request, exc: RagEngineError) -> JSONResponse:
         status = status_for(exc)
-        if status >= 500:
+        if status >= 500 and not isinstance(exc, LimitError):
             logger.warning("request %s failed: %s", request.state.request_id, exc)
-        return _error(exc.code, str(exc), status, request, exc.details)
+        response = _error(exc.code, str(exc), status, request, exc.details)
+        retry_after = getattr(exc, "retry_after", None)
+        if retry_after is not None:
+            response.headers["Retry-After"] = str(retry_after)
+        return response
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -293,8 +355,10 @@ def create_app(
             if authenticator.enabled
             else (request.client.host if request.client else "unknown")
         )
-        if not limiter.allow(identity):
-            raise RateLimitedError("rate limit exceeded; retry later")
+        limits = key_limits(who)
+        wait = limiter.wait(identity, None if limits is None else limits.rate_limit_per_minute)
+        if wait > 0:
+            raise RateLimitedError("rate limit exceeded; retry later", retry_after=math.ceil(wait))
         return who
 
     Caller = Annotated[Principal, Depends(principal)]  # noqa: N806 - a type alias
@@ -543,7 +607,6 @@ def create_app(
         responses={413: {"model": ErrorResponse}},
     )
     async def ingest(
-        background: BackgroundTasks,
         who: Caller,
         collection: Annotated[str, Form()],
         files: Annotated[list[UploadFile], File(description="Documents to ingest.")],
@@ -575,6 +638,7 @@ def create_app(
         ):
             raise InvalidInputError("metadata must be a flat JSON object of scalar values")
         groups = _access_groups_form(access_groups, who.groups)
+        limits = key_limits(who)
         sources: list[IngestionSource] = []
         for upload in files:
             data = await upload.read(api.max_upload_bytes + 1)
@@ -594,16 +658,29 @@ def create_app(
                     access_groups=groups,
                 )
             )
+        size = sum(len(source.data) for source in sources)
+        byte_quota = None if limits is None else limits.upload_bytes_per_day
+        quotas.charge(who.name, "upload_bytes", size, byte_quota)
         job_id = uuid.uuid4().hex
-        rag.store.save_job(job_id, collection, "queued", len(sources), 0, [])
-        if wait:
+        recorded = threading.Event()
+
+        def run() -> None:
+            recorded.wait()  # the "queued" record is written before the job may start
             _run_job(job_id, collection, sources, who.groups)
-            status = 200
-        else:
-            background.add_task(_run_job, job_id, collection, sources, who.groups)
-            status = 202
+
+        try:
+            future = queue.submit(job_id, size, run)
+        except (QueueFullError, PayloadTooLargeError):
+            quotas.refund(who.name, "upload_bytes", size, byte_quota)
+            raise
+        try:
+            rag.store.save_job(job_id, collection, "queued", len(sources), 0, [])
+        finally:
+            recorded.set()
+        if wait:
+            await asyncio.wrap_future(future)
         job = rag.store.get_job(job_id)
-        return JSONResponse(job, status_code=status)
+        return JSONResponse(job, status_code=200 if wait else 202)
 
     @app.get(f"{API_PREFIX}/ingestion/{{job_id}}", response_model=IngestionJob, tags=["ingestion"])
     def ingestion_status(job_id: str, who: Caller) -> dict[str, Any]:
@@ -644,6 +721,8 @@ def create_app(
         ``delta`` and a final ``answer`` (or ``error``) event.
         """
         who.require(body.collection)
+        limits = key_limits(who)
+        quotas.charge(who.name, "queries", 1, None if limits is None else limits.queries_per_day)
         options = None
         if body.temperature is not None or body.max_tokens is not None:
             cfg = settings.generation
@@ -680,6 +759,43 @@ def create_app(
                 yield f"event: error\ndata: {json.dumps(payload)}\n\n"
 
         return StreamingResponse(events(), media_type="text/event-stream")
+
+    @app.get(f"{API_PREFIX}/usage", response_model=Usage, tags=["usage"])
+    def usage(who: Caller) -> Usage:
+        """The caller's limits and today's usage. Quotas reset at 00:00 UTC."""
+        limits = key_limits(who)
+        day, used, resets = quotas.usage(who.name)
+        if limits is None:
+            return Usage(
+                key=None,
+                day=day,
+                resets_at=resets,
+                limits=UsageLimits(
+                    rate_limit_per_minute=api.rate_limit_per_minute,
+                    max_concurrent_requests=api.max_concurrent_requests_per_key,
+                    queries_per_day=None,
+                    upload_bytes_per_day=None,
+                ),
+                used=dict.fromkeys(used, 0),
+            )
+        own_concurrency = limits.max_concurrent_requests
+        own_rate = limits.rate_limit_per_minute
+        return Usage(
+            key=who.name,
+            day=day,
+            resets_at=resets,
+            limits=UsageLimits(
+                rate_limit_per_minute=api.rate_limit_per_minute if own_rate is None else own_rate,
+                max_concurrent_requests=(
+                    api.max_concurrent_requests_per_key
+                    if own_concurrency is None
+                    else own_concurrency
+                ),
+                queries_per_day=limits.queries_per_day,
+                upload_bytes_per_day=limits.upload_bytes_per_day,
+            ),
+            used=used,
+        )
 
     add_evaluation_routes(
         app,

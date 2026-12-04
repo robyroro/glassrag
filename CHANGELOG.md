@@ -14,6 +14,22 @@ All notable changes to this project are documented here. The format follows
   the `postgres` extra and pgvector 0.8.0 or later; `rag-engine doctor` reports the version.
 - A vector store contract test suite that runs against the in-memory store, embedded Qdrant and
   pgvector. CI runs the whole test suite with metadata and vectors in PostgreSQL.
+- Server limits. A request deadline (`api.request_timeout_s`, 300 s by default; 504
+  `request_timeout`), a limit on requests in progress per key or client address
+  (`api.max_concurrent_requests_per_key`, per key `max_concurrent_requests`; 429
+  `too_many_requests`), and a bounded ingestion queue (`api.ingestion_workers`,
+  `ingestion_queue_size`, `ingestion_queue_bytes`; 503 `ingestion_queue_full`) that `?wait=true`
+  uploads also go through. Per key: `rate_limit_per_minute` overrides the server-wide rate, and
+  `queries_per_day` and `upload_bytes_per_day` are daily quotas counted in the metadata store
+  (429 `quota_exceeded`; migration 5 adds the `api_usage` table). `GET /api/v1/usage` and the
+  SDK's `usage()` return the caller's limits and today's usage. Every 429 and 503 from these
+  limits carries `Retry-After`.
+
+### Changed
+
+- The Python SDK honours `Retry-After` on 503 as well as on 429.
+- Uploads no longer start one ingestion task each: they wait in the bounded queue, which runs one
+  job at a time by default (`api.ingestion_workers`).
 
 ### Fixed
 

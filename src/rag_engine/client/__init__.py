@@ -28,6 +28,8 @@ from rag_engine.client.models import (
     Readiness,
     RerankerModel,
     ResultPage,
+    Usage,
+    UsageLimits,
 )
 
 __all__ = [
@@ -49,5 +51,7 @@ __all__ = [
     "ResultPage",
     "StreamError",
     "TransportError",
+    "Usage",
+    "UsageLimits",
     "WaitTimeoutError",
 ]

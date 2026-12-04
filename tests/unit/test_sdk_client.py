@@ -259,3 +259,26 @@ def test_owned_connections_close_and_injected_ones_stay_open() -> None:
         pass
     assert not http.is_closed
     http.close()
+
+
+def test_usage_and_retry_after_on_503() -> None:
+    body = {
+        "key": "k",
+        "day": "2026-12-04",
+        "resets_at": "2026-12-05T00:00:00+00:00",
+        "limits": {
+            "rate_limit_per_minute": 60,
+            "max_concurrent_requests": 0,
+            "queries_per_day": 100,
+            "upload_bytes_per_day": None,
+        },
+        "used": {"queries": 3, "upload_bytes": 0},
+    }
+    responses = iter(
+        [httpx.Response(503, headers={"Retry-After": "4"}), httpx.Response(200, json=body)]
+    )
+    client, requests, sleeps = make(lambda r: next(responses))
+    usage = client.usage()
+    assert requests[-1].url.path == "/api/v1/usage"
+    assert usage.limits.queries_per_day == 100 and usage.used["queries"] == 3
+    assert sleeps == [4.0]
