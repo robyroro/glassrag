@@ -1,13 +1,14 @@
 # Threat model
 
-Scope: rag-engine 0.2.0 as a library, CLI and single-node API server. This document lists the
-assets, trust boundaries and threats we design against, what is implemented, and what is not.
+Scope: rag-engine 0.3.0 as a library, CLI and API server (one process, or several sharing a
+PostgreSQL metadata store). This document lists the assets, trust boundaries and threats we design
+against, what is implemented, and what is not.
 
 ## Assets
 
 - Document content and metadata in collections.
-- Credentials: provider API keys (environment variables), API keys for the server (stored as
-  SHA-256 hashes in configuration).
+- Credentials: provider API keys and the PostgreSQL connection string (environment variables),
+  API keys for the server (stored as SHA-256 hashes in configuration).
 - Availability of the API process and the host's CPU, memory and disk.
 
 ## Trust boundaries
@@ -19,7 +20,9 @@ assets, trust boundaries and threats we design against, what is implemented, and
 | Retrieved text placed in prompts | Untrusted | May contain adversarial instructions. |
 | Queries and API request bodies | Untrusted | Validated by Pydantic schemas. |
 | Model output | Untrusted | Rendered as text; citations validated. |
-| Model weights from the Hugging Face Hub | Trusted publisher, verified by the hub client | Downloaded on first use. |
+| Model weights from the Hugging Face Hub | Trusted publisher, verified by the hub client | Downloaded on first use (embedding, reranking and, when enabled, entailment models); `grounding.revision` pins the entailment model's files. |
+| PostgreSQL metadata store | Trusted (operator) | Shared by every process; whoever can write to its schema controls what every process retrieves. |
+| Benchmark datasets | Verified by pinned SHA-256 | Downloaded only by the benchmark tooling, never at query time. |
 
 ## Threats and mitigations
 
@@ -61,9 +64,10 @@ assets, trust boundaries and threats we design against, what is implemented, and
 
 ### Cross-collection leakage and unauthorized access
 
-- Every SQLite query that reads documents, chunks or postings is scoped by collection; vector
-  search is per collection (separate Qdrant collections). Chunk hydration only returns chunks
-  belonging to the requested collection. Tests cover each retrieval mode.
+- Every metadata store query (SQLite or PostgreSQL) that reads documents, chunks or postings is
+  scoped by collection; vector search is per collection (separate Qdrant collections). Chunk
+  hydration only returns chunks belonging to the requested collection. Tests cover each retrieval
+  mode.
 - API keys can be limited to a list of collections; the check happens server-side on every
   request. Collection listing is filtered by scope.
 - **Not implemented:** per-document access control within a collection; multi-tenant isolation
@@ -103,7 +107,8 @@ assets, trust boundaries and threats we design against, what is implemented, and
 ### Injection into storage
 
 - All SQL uses parameters. Metadata filter keys are validated against a strict pattern before
-  they are used in JSON paths; values are always bound parameters.
+  they are used in JSON paths; values are always bound parameters. The PostgreSQL schema name
+  is always quoted as an identifier.
 
 ### Cross-site scripting
 

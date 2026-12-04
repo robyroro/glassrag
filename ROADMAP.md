@@ -34,14 +34,15 @@ Release checklist:
 - [x] OpenTelemetry traces and metrics export (opt-in)
 - [x] Evaluation endpoint and dashboard
 
-## v0.3.0 — Research infrastructure
+## v0.3.0 — Research infrastructure (released 2026-12-04)
 
-- Reproducible benchmark suite over several public datasets, including multilingual (e.g. MIRACL)
-- Chunking experiments on long structured documents
-- Query routing and adaptive retrieval depth
-- Context allocation experiments (budgeting, compression)
-- Entailment-based citation checking to complement lexical support
-- PostgreSQL metadata store for multi-process deployments
+- [x] Reproducible benchmark suite over several public datasets, including multilingual (e.g.
+  MIRACL)
+- [x] Chunking experiments on long structured documents
+- [x] Query routing and adaptive retrieval depth
+- [x] Context allocation experiments (budgeting, compression)
+- [x] Entailment-based citation checking to complement lexical support
+- [x] PostgreSQL metadata store for multi-process deployments
 
 ## Later
 
