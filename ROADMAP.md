@@ -62,4 +62,4 @@ Release checklist:
 ## Later
 
 Graph-based retrieval, multimodal ingestion, agentic retrieval, distributed indexing, additional
-vector stores, a JavaScript SDK, external data connectors and fine-grained access control.
+vector stores, external data connectors and access control finer than per-document groups.

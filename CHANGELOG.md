@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- CI lints and format-checks `examples/` too; `examples/python_quickstart.py` no longer has a line
+  over the length limit.
+- The roadmap's "Later" list no longer names a JavaScript SDK (shipped in 0.5.0) and narrows
+  access control to what is left beyond per-document groups.
+
 ## [0.5.0] - 2026-12-04
 
 ### Added
