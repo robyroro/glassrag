@@ -59,7 +59,12 @@ Release checklist:
 - [x] Server limits: request timeouts, a bounded ingestion queue and per-key quotas
 - [x] JavaScript/TypeScript SDK for the REST API
 
+## v0.6.0 — Harder questions
+
+- [x] Multi-step (agentic) retrieval: the generation model writes follow-up search queries,
+  measured on a public multi-hop benchmark (HotpotQA)
+
 ## Later
 
-Graph-based retrieval, multimodal ingestion, agentic retrieval, distributed indexing, additional
+Graph-based retrieval, multimodal ingestion, distributed indexing, additional
 vector stores, external data connectors and access control finer than per-document groups.

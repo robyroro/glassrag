@@ -168,6 +168,18 @@ restricts it to. Reports keep these scores per question, so `rag-engine benchmar
 `benchmarks/configurations/answers/qasper-answers.toml` compares two local models on `qasper-qa`
 this way.
 
+Multi-step retrieval is measured on multi-hop questions: `hotpotqa` (fetch it with `rag-engine
+benchmark datasets fetch hotpotqa`) is the HotpotQA distractor dev set with the context
+paragraphs of all 7,405 questions pooled into one corpus of 66,635 paragraphs, so each question
+searches every paragraph, including other questions' distractors. Each question has two
+supporting paragraphs (its relevance judgments), a short reference answer and its type
+(`bridge` or `comparison`) in `metadata.type`. `complete@k` tells whether both supporting
+paragraphs were retrieved. `benchmarks/configurations/multihop/hotpotqa-multistep.toml` answers
+500 questions with two local models, each with single-step and multi-step retrieval, and
+`scripts/multihop_analysis.py REPORT --pair single-3b:multi-3b` breaks the result down by
+question type, rounds and stop reasons. The mirror the catalog downloads from is pinned to a
+commit and verified by SHA-256, because the original host serves the file over plain HTTP only.
+
 Query routing (`retrieval.mode = "auto"`) needs no new run: it picks one of the modes a suite
 already ran on the same index, so its per-query score is that mode's score.
 `scripts/routing_analysis.py SUITE_REPORT` routes every query of a suite report with `bm25`,
@@ -219,6 +231,7 @@ and only the first occurrence counts. The runner retrieves `3 × max(k)` chunks 
 | MRR@k | 1 / rank of the first relevant document within k, else 0 |
 | nDCG@k | DCG with gain `2^grade − 1` and `log2(rank + 1)` discount, divided by the ideal DCG |
 | Hit@k | 1 if any relevant document is in the top k |
+| complete@k | 1 if every relevant document is in the top k (multi-hop: all supporting passages); benchmark runner only |
 
 Answer metrics (SQuAD-style normalization: lowercase, no punctuation or English articles):
 

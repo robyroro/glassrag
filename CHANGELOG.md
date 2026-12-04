@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Multi-step retrieval (`[retrieval.multi_step]`, off by default): retrieval runs in rounds, and
+  before each follow-up round the generation model reads the question and the passages found so
+  far and writes one short search query for the missing fact (or `NONE`). Each follow-up round's
+  top `follow_up_k` hits are placed into the result (`merge = "quota"`, or `"rrf"`), which keeps
+  `top_k` hits. Per request with `multi_step` (REST, Python and TypeScript SDKs) or
+  `--multi-step/--single-step` (CLI). The trace gains a `multi_step` stage with each round's query,
+  new hits and latency and the stop reason. A multi-step `/retrieval` counts against the API key's
+  daily query quota.
+- HotpotQA in the benchmark catalog (`hotpotqa`: the distractor dev set, all 66,635 context
+  paragraphs pooled into one corpus, 7,405 questions with two supporting paragraphs each), a
+  multi-hop benchmark configuration and `scripts/multihop_analysis.py`.
+- `complete@k` in benchmark reports: 1 when every relevant document is in the top k.
+
 ### Changed
 
 - CI lints and format-checks `examples/` too; `examples/python_quickstart.py` no longer has a line

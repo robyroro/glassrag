@@ -16,6 +16,8 @@ export function TracePane({ state }: { state: PlaygroundState }) {
   const generation = state.answer?.generation;
   const routing = trace?.stages.find((stage) => stage.name === "routing");
   const depth = trace?.stages.find((stage) => stage.name === "adaptive_depth");
+  const multi = trace?.stages.find((stage) => stage.name === "multi_step");
+  const rounds = (multi?.detail.rounds ?? []) as { query: string; new_hits: number }[];
   return (
     <section className="pane" aria-labelledby="trace-title">
       <div className="pane-header">
@@ -44,6 +46,27 @@ export function TracePane({ state }: { state: PlaygroundState }) {
               Adaptive depth kept {String(depth.detail.kept)} of {String(depth.detail.top_k)} hits
               (signal: <span className="mono">{String(depth.detail.signal)}</span>)
             </p>
+          )}
+          {multi && rounds.length < 2 && (
+            <p className="hint">
+              Multi-step retrieval stopped after one round (
+              <span className="mono">{String(multi.detail.stop_reason)}</span>)
+            </p>
+          )}
+          {multi && rounds.length > 1 && (
+            <>
+              <p className="hint">
+                Multi-step retrieval: {rounds.length} rounds (stopped:{" "}
+                <span className="mono">{String(multi.detail.stop_reason)}</span>)
+              </p>
+              <ol className="trace-rounds" aria-label="Follow-up queries">
+                {rounds.slice(1).map((round) => (
+                  <li key={round.query}>
+                    <code className="mono">{round.query}</code> · {round.new_hits} new
+                  </li>
+                ))}
+              </ol>
+            </>
           )}
           {trace.warnings.length > 0 && (
             <ul className="trace-warnings">

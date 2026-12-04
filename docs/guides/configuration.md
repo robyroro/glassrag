@@ -58,6 +58,9 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 | `top_k`, `candidate_k` | 5, 50 | Results returned (at most, with adaptive depth); candidates per first-stage retriever |
 | `routing.lookup_max_words`, `routing.long_query_words` | 4, 32 | `auto` mode: a query of at most this many words with identifiers or quoted text goes to `sparse`; one of at least this many words goes to `dense` |
 | `adaptive_depth.enabled`, `.ratio`, `.min_k` | `false`, 0.5, 1 | Return fewer than `top_k` hits when relevance drops below `ratio` of the best hit, never fewer than `min_k` |
+| `multi_step.enabled` | `false` | Retrieve in rounds whose follow-up queries the generation model writes; needs `[generation]` (see [Multi-step retrieval](#multi-step-retrieval)) |
+| `multi_step.max_steps`, `.merge`, `.follow_up_k` | 2, `quota`, 3 | Rounds including the first; how rounds are combined (`quota`: each follow-up's top `follow_up_k` hits get a place, or `rrf`) |
+| `multi_step.context_passages`, `.passage_words`, `.max_query_tokens` | 6, 120, 48 | What the model reads before writing a follow-up query, and the reply's token limit |
 | `fusion` | `rrf` | `rrf` or `convex` (min-max normalized weighted sum) |
 | `rrf_k`, `dense_weight`, `sparse_weight` | 60, 1.0, 1.0 | Fusion parameters |
 | `sparse.k1`, `sparse.b` | 1.2, 0.75 | BM25 parameters |
@@ -240,6 +243,39 @@ long queries it sends to dense retrieval (+0.051 nDCG@10), and adaptive depth fo
 evidence per token than a fixed `top_k` of similar size. Details are in the
 [experiment log](../research/experiment-log.md) (2026-12-04); the benchmark runner can measure
 both on your own data (`evidence_returned` in [Evaluation](evaluation.md)).
+
+## Multi-step retrieval
+
+Some questions need two facts that no single passage holds ("Which country is the director of
+film X from?"): one retrieval with the question finds the passage that names the director, but
+the passage about the director shares few words with the question. With multi-step retrieval
+the engine retrieves in rounds:
+
+1. the first round retrieves with the question, as usual;
+2. the generation model reads the question and the passages found so far (at most
+   `context_passages`, each cut to `passage_words` words) and replies with one short search query
+   for the missing fact, or `NONE`;
+3. the engine retrieves with that query, and repeats until `max_steps` rounds, a `NONE`, an
+   unusable reply, a query it already ran, or a failed model call (the rounds done are kept, with
+   a warning in the trace).
+
+With `merge = "quota"` the top `follow_up_k` hits of each follow-up round are placed into the
+result (rounds take turns, so they rank near the top) and the first round fills the rest of
+`top_k`; `merge = "rrf"` fuses all rounds instead, which let the follow-up rounds push out good
+first-round hits in development. Either way the result has at most `top_k` hits, like
+single-step retrieval. When the model replies `NONE` right away, the result is the single-step
+result unchanged.
+
+It is off by default. Turn it on for every request with `retrieval.multi_step.enabled = true`, or
+per request with `multi_step: true` (REST and SDKs) or `--multi-step` (CLI); `multi_step: false`
+turns it off for one request. It uses the configured `[generation]` provider, so each multi-step
+retrieval costs one model call per follow-up round; on `/retrieval` it counts against the API
+key's daily query quota, like `/query`. The trace records a `multi_step` stage with each round's
+query, its new hits, retrieval and generation latency, and the stop reason.
+
+Passages are retrieved content and can influence the follow-up query. The query only searches
+the same collection, under the same filters and access groups as the request, so a misleading
+passage can waste a round but cannot reach other documents.
 
 ## Context compression
 

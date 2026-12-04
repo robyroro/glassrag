@@ -34,13 +34,13 @@ only for well-defined jobs such as PDF parsing, ONNX inference and vector storag
 |---|---|
 | Ingestion | PDF, DOCX, Markdown, HTML, plain text, CSV, JSON, JSON Lines; content-based format detection; size, page, character, nesting and zip-bomb limits; SHA-256 fingerprints, deduplication, versioned re-ingestion, deletion |
 | Chunking | Fixed token windows, recursive, sentence, paragraph and structure-aware strategies; overlap; deterministic chunk IDs; heading paths, page ranges and character offsets for every chunk |
-| Retrieval | Dense (FastEmbed ONNX models, or PyTorch models such as BGE-M3 through sentence-transformers), sparse (BM25 over an SQLite inverted index, identifier-aware tokenization, CJK bigrams), hybrid with Reciprocal Rank Fusion or score fusion, metadata filters, optional cross-encoder reranking with fallback, per-stage traces |
+| Retrieval | Dense (FastEmbed ONNX models, or PyTorch models such as BGE-M3 through sentence-transformers), sparse (BM25 over an SQLite inverted index, identifier-aware tokenization, CJK bigrams), hybrid with Reciprocal Rank Fusion or score fusion, metadata filters, optional cross-encoder reranking with fallback, opt-in multi-step retrieval (the generation model writes follow-up search queries), per-stage traces |
 | Storage | SQLite for metadata and the lexical index, or PostgreSQL to share them between processes and hosts; Qdrant embedded (no server), Qdrant server or pgvector in the same PostgreSQL; in-memory store for tests |
 | Generation | Ollama, vLLM, llama.cpp, OpenAI, Anthropic, Gemini and other OpenAI-compatible servers; streaming; retries; normalized errors |
 | Grounding | Token-budgeted context assembly with deduplication and per-document caps; delimited, injection-resistant prompts; citation validation; abstention |
 | Interfaces | Python API, CLI, versioned REST API with API keys, collection scopes, per-document access groups, request IDs, rate limits, request deadlines, per-key daily quotas, a bounded ingestion queue and SSE streaming |
 | Observability | Structured logs, in-process request metrics, and opt-in OpenTelemetry traces and metrics over OTLP/HTTP (HTTP requests, ingestion, retrieval stages, generation with token usage; no document text) |
-| Evaluation | Recall/Precision/MRR/nDCG/Hit@k, EM, token F1, answer containment, citation validity, abstention rates, latency percentiles, indexing throughput, memory |
+| Evaluation | Recall/Precision/MRR/nDCG/Hit@k, complete@k (all relevant documents retrieved), EM, token F1, answer containment, citation validity, abstention rates, latency percentiles, indexing throughput, memory |
 
 Planned work is listed in [ROADMAP.md](ROADMAP.md). Nothing in the roadmap is implemented unless
 it appears in the table above.
@@ -374,7 +374,8 @@ string-matching metrics are a coarse signal; see
   validly-cited answer.
 - **Evaluation coverage is limited.** Six public retrieval datasets (four English BEIR sets of
   short documents, MIRACL Swahili and Yoruba), passage-level retrieval on one long-document set
-  (Qasper, English NLP papers) and a toy corpus. Answer quality has been measured on Qasper with
+  (Qasper, English NLP papers), one multi-hop set (HotpotQA, Wikipedia paragraphs) and a toy
+  corpus. Answer quality has been measured on Qasper with
   two small local models, using string-matching metrics only, and no claims are made about
   quality relative to other systems.
 - **Small local models often answer unanswerable questions.** On Qasper, qwen2.5:3b and 7b
