@@ -398,6 +398,56 @@ Decision: adaptive depth stays off by default; `top_k` is the better control of 
 evidence/cost trade-off. Reranking stays opt-in for its latency, with this result noted in the
 configuration guide.
 
+## 2026-12-04 — Context allocation (`20261204T014009Z_qasper-context`)
+
+Config: `benchmarks/configurations/context/qasper-context.toml`, commit ae23e23 (clean tree).
+Qasper, one index (recursive 256-token chunks, bge-small-en-v1.5; 9,356 chunks, indexed in
+828 s), hybrid retrieval of 20 hits, within the question's paper (`document`) and across all
+papers (`corpus`), 1,309 questions with evidence. Every variant assembles its context from the
+same hits; the metric is the share of the evidence text inside that context at a budget of B
+tokens (best annotator). Values are means of the per-query scores.
+
+Document scope:
+
+| Variant | @512 | @1024 | @2048 | hit@1024 | hit@2048 | items@1024 |
+|---|---:|---:|---:|---:|---:|---:|
+| default (cap 3, whole chunks) | 0.523 | 0.593 | 0.593 | 0.653 | 0.653 | 3.0 |
+| no cap | 0.525 | 0.722 | 0.889 | 0.776 | 0.921 | 5.3 |
+| extractive, lexical, w 0.3 | 0.456 | 0.677 | 0.886 | 0.759 | 0.925 | 11.4 |
+| extractive, lexical, w 0 | 0.410 | 0.638 | 0.874 | 0.720 | 0.924 | 12.7 |
+| extractive, lexical, w 0.6 | 0.516 | 0.725 | 0.890 | 0.784 | 0.927 | 8.9 |
+| extractive, dense, w 0.3 | 0.489 | 0.684 | 0.876 | 0.791 | 0.945 | 12.0 |
+
+Corpus scope, evidence recall at 512 / 1,024 / 2,048: default 0.157 / 0.218 / 0.258, no cap
+0.157 / 0.238 / 0.305, lexical w 0.6 0.157 / 0.244 / 0.310, the other compression variants lower.
+
+Paired comparisons (no cap against the default, each compression variant against no cap; paired
+bootstrap interval, randomization test Holm-adjusted over the 10 comparisons per metric and
+budget):
+
+- The cap. Inside one paper every hit comes from the same document, so a cap of 3 stops the
+  context at three chunks (about 610 tokens) whatever the budget. Without it, evidence recall is
+  +0.129 [+0.113, +0.145] at 1,024 tokens and +0.296 [+0.273, +0.319] at 2,048 (p < 0.01); at 512
+  tokens three chunks already fill the budget and the two are equal. Across papers the cap also
+  costs evidence (+0.020 at 1,024 and +0.047 at 2,048 without it), but Qasper's questions have
+  their evidence in one paper, so this benchmark cannot show what diversity is worth for
+  questions that need several sources.
+- Compression. No setting puts more evidence into the same budget. The prespecified lexical
+  scorer with rank weight 0.3 loses -0.069 [-0.088, -0.049] at 512 and -0.045 at 1,024 (both
+  p < 0.01) and is equal at 2,048; without the rank prior (w 0) it loses more. With w 0.6 the
+  rank prior dominates, the selection is close to whole leading chunks, and the differences are
+  within ±0.01 at every budget. The dense scorer loses recall (-0.036, -0.038, -0.013) although it
+  half-covers some passage more often at 2,048 tokens (hit +0.024 [+0.011, +0.037]): it spreads
+  the budget over more chunks (15.8 at 2,048) and keeps the sentences closest to the question,
+  but Qasper's evidence is whole paragraphs, and the sentences of a paragraph that do not echo
+  the question are left out.
+
+Decision: the per-document cap no longer applies when all hits come from one document (the
+"no cap" rows above are what the default now gives inside one document); across documents it
+stays at 3 until a multi-source benchmark can measure it. Compression stays off by default, and
+`compression_rank_weight` stays at 0.3: the sensitivity check found no weight that helps, so
+there is nothing to tune it towards.
+
 ## Next experiments
 
 1. Persist the BM25 arrays across restarts if start-up rebuilds matter for large collections.
@@ -407,3 +457,5 @@ configuration guide.
 4. Evaluate a second generation model to separate model effects from prompt effects.
 5. Replace or complement lexical support with an NLI-style entailment check and measure its
    precision on mis-citations.
+6. Measure the per-document cap on questions whose evidence spans several documents
+   (multi-document QA), where source diversity should matter.

@@ -58,7 +58,7 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 | `depth` | 20 | Candidates reranked (at least `top_k`) |
 | **context** | | |
 | `budget_tokens` | 1500 | Maximum context tokens passed to the model |
-| `max_chunks_per_document` | 3 | Source diversity cap (`null` disables it) |
+| `max_chunks_per_document` | 3 | Source diversity cap, applied only when the hits come from more than one document (`null` disables it) |
 | `min_score` | — | Drop hits below this final score (score semantics depend on mode) |
 | `dedup_jaccard` | 0.85 | Token-set similarity at which a hit counts as a duplicate |
 | `ordering` | `rank` | `rank` or `document` (group by document, reading order) |
@@ -164,9 +164,22 @@ sentences are added while they fit. Each chunk that kept a sentence becomes one 
 its kept sentences verbatim, in reading order, with ` … ` between pieces that are not adjacent.
 
 Citations still point to the chunk, and each context item lists the character ranges of the
-chunk it contains (`spans`). Measurements are in the
-[experiment log](../research/experiment-log.md); the benchmark runner measures it on your data
-with `context_budgets` (see [Evaluation](evaluation.md)).
+chunk it contains (`spans`).
+
+Measured on Qasper (questions over one paper, budgets of 512 to 2,048 tokens), no compression
+setting put more evidence into the context than whole chunks: the lexical scorer with the default
+rank weight lost 0.07 evidence recall at 512 tokens and 0.04 at 1,024, the dense scorer lost
+0.01-0.04, and a rank weight of 0.6 was indistinguishable from whole chunks. Compression stays
+off by default; it may still suit documents where the relevant sentences are scattered rather
+than in whole paragraphs. Details are in the [experiment log](../research/experiment-log.md)
+(2026-12-04); the benchmark runner measures it on your data with `context_budgets` (see
+[Evaluation](evaluation.md)).
+
+The per-document cap keeps one document from filling the context when several are retrieved. It
+does not apply when every hit comes from the same document (a metadata filter on one document,
+or a one-document collection): there it would only cut the context short. On Qasper, a cap of 3
+within one paper held 0.59 of the evidence at 1,024 and 2,048 tokens, against 0.72 and 0.89
+without it.
 
 ## Changing models
 

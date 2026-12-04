@@ -272,6 +272,13 @@ but finds no more evidence per token than a fixed `top_k`
 ([report](benchmarks/reports/20261204T004310Z_qasper-depth/summary.md)); the reranker adds +0.044 evidence recall at five hits.
 Both features stay off by default.
 
+**Context allocation.** With hybrid retrieval of 20 hits per question on Qasper, the per-document
+cap of 3 limited the context inside one paper to about 610 tokens whatever the budget: removing
+it raises the evidence in the context from 0.59 to 0.72 at 1,024 tokens and to 0.89 at 2,048. The
+cap now applies only when the hits come from several documents. Extractive compression (keeping
+the query-relevant sentences of more chunks) did not beat whole chunks at any budget and stays
+off ([report](benchmarks/reports/20261204T014009Z_qasper-context/summary.md)).
+
 **BEIR SciFact, earlier detailed run** (test split, 5,183 abstracts, 300 queries; dataset
 downloaded separately, CC BY-NC 2.0). 95% bootstrap intervals over queries:
 
