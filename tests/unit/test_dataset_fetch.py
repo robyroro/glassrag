@@ -104,6 +104,7 @@ def test_catalog_entries_are_well_formed() -> None:
         "miracl-yo",
         "qasper",
         "qasper-qa",
+        "hotpotqa",
     }
     filenames = set()
     sources = set()
@@ -396,3 +397,56 @@ def test_qasper_qa_keeps_unanswerable_questions(tmp_path: Path) -> None:
         assert [(q.id, q.answerable) for q in dataset.queries] == [("q1", True), ("q2", False)]
         assert all(q.metadata["document"] == "p1" for q in dataset.queries)
         assert dataset.queries[1].answers == ()
+
+
+def test_hotpotqa_conversion_pools_paragraphs(tmp_path: Path) -> None:
+    from rag_engine.evaluation.fetch import hotpot_paragraph_id
+
+    def question(qid: str, kind: str, context: list[list[Any]], facts: list[list[Any]]) -> dict:
+        return {"_id": qid, "question": f"  {qid} question? ", "answer": "yes", "type": kind,
+                "level": "hard", "context": context, "supporting_facts": facts}  # fmt: skip
+
+    shared = ["Ed Wood", ["Edward Wood was ", "an American filmmaker."]]
+    records = [
+        question("q1", "comparison",
+                 [["Scott Derrickson", ["Scott is American."]], shared, ["Noise", ["Other."]]],
+                 [["Scott Derrickson", 0], ["Ed Wood", 1], ["Ed Wood", 0]]),
+        # The same title with another text is a different paragraph.
+        question("q2", "bridge", [shared, ["Noise", ["Different text."]]],
+                 [["Ed Wood", 0], ["Noise", 0]]),
+    ]  # fmt: skip
+    payload = json.dumps(records).encode()
+    url = "https://example.org/hotpot.json"
+    source = _source(url, payload, "hotpotqa_json")
+    probe = replace(_spec("hotpotqa", (source,), split="dev", fp="0" * 64), documents=4, queries=2)
+    with pytest.raises(FetchError, match=r"converted fingerprint ([0-9a-f]{64})") as info_:
+        fetch_dataset(probe, tmp_path / "a", client=Server({url: payload}).client())
+    digest = re.search(r"fingerprint ([0-9a-f]{64})", str(info_.value))
+    assert digest is not None
+    target = fetch_dataset(
+        replace(probe, fingerprint=digest.group(1)),
+        tmp_path / "b",
+        client=Server({url: payload}).client(),
+    )
+    dataset = load_beir(target, "dev")
+    ed = hotpot_paragraph_id("Ed Wood", "Edward Wood was an American filmmaker.")
+    scott = hotpot_paragraph_id("Scott Derrickson", "Scott is American.")
+    noise2 = hotpot_paragraph_id("Noise", "Different text.")
+    assert len(dataset.corpus) == 4
+    assert {d.id: d.title for d in dataset.corpus}[ed] == "Ed Wood"
+    assert dataset.qrels == {"q1": {ed: 1, scott: 1}, "q2": {ed: 1, noise2: 1}}
+    first = dataset.queries[0]
+    assert first.text == "q1 question?" and first.answers == ("yes",)
+    assert first.metadata == {"type": "comparison", "level": "hard"}
+
+
+def test_hotpotqa_conversion_rejects_missing_supporting_paragraphs(tmp_path: Path) -> None:
+    from rag_engine.evaluation.fetch import _convert_hotpotqa
+
+    path = tmp_path / "hotpot.json"
+    path.write_text(json.dumps([{"_id": "q", "question": "?", "answer": "a", "type": "bridge",
+                                 "level": "hard", "context": [["A", ["x"]]],
+                                 "supporting_facts": [["B", 0]]}]), encoding="utf-8")  # fmt: skip
+    spec = _spec("hotpotqa", (), split="dev")
+    with pytest.raises(FetchError, match="supporting paragraph"):
+        _convert_hotpotqa(spec, path, tmp_path / "out")

@@ -179,6 +179,35 @@ class AdaptiveDepthSettings(_Section):
     )
 
 
+class MultiStepSettings(_Section):
+    """Retrieval in rounds: the generation model writes follow-up search queries.
+
+    See ``rag_engine.retrieval.multistep``. Needs a ``[generation]`` provider.
+    """
+
+    enabled: bool = False
+    max_steps: int = Field(
+        default=2, ge=1, le=5, description="Retrieval rounds, including the first one."
+    )
+    context_passages: int = Field(
+        default=6, ge=1, le=20, description="Passages shown to the model before each round."
+    )
+    passage_words: int = Field(
+        default=120, ge=10, le=1000, description="Each passage is cut to this many words."
+    )
+    max_query_tokens: int = Field(
+        default=48, ge=8, le=512, description="Token limit of the follow-up query reply."
+    )
+    merge: Literal["quota", "rrf"] = Field(
+        default="quota",
+        description="quota: each follow-up round's top follow_up_k hits get a place and the first "
+        "round fills the rest; rrf: reciprocal rank fusion of all rounds.",
+    )
+    follow_up_k: int = Field(
+        default=3, ge=1, le=50, description="Hits each follow-up round places (quota merge)."
+    )
+
+
 class RetrievalSettings(_Section):
     mode: RetrievalMode = RetrievalMode.HYBRID
     top_k: int = Field(default=5, ge=1, le=200)
@@ -190,6 +219,7 @@ class RetrievalSettings(_Section):
     sparse: SparseSettings = Field(default_factory=SparseSettings)
     routing: RoutingSettings = Field(default_factory=RoutingSettings)
     adaptive_depth: AdaptiveDepthSettings = Field(default_factory=AdaptiveDepthSettings)
+    multi_step: MultiStepSettings = Field(default_factory=MultiStepSettings)
 
 
 class RerankingSettings(_Section):

@@ -70,3 +70,12 @@ def test_latency_summary() -> None:
         "p95_ms": 3.85,
         "max_ms": 4.0,
     }
+
+
+def test_complete_at_k_needs_every_relevant_document() -> None:
+    from rag_engine.evaluation.metrics import complete_at_k
+
+    qrels = {"a": 1, "b": 2, "c": 0}
+    assert complete_at_k(["a", "x", "b"], qrels, 3) == 1.0
+    assert complete_at_k(["a", "x", "b"], qrels, 2) == 0.0
+    assert complete_at_k(["a"], {"a": 0}, 1) == 0.0  # nothing relevant: never complete

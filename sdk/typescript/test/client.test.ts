@@ -67,6 +67,14 @@ describe("requests", () => {
     });
   });
 
+  it("sends multi_step when it is set", async () => {
+    const { client, sent } = fakeClient([jsonResponse({}), jsonResponse({})]);
+    await client.retrieve("q", "docs", { multi_step: true });
+    await client.query("why?", "docs", { multi_step: false });
+    expect(JSON.parse(String(sent[0]?.body))).toEqual({ query: "q", collection: "docs", multi_step: true });
+    expect(JSON.parse(String(sent[1]?.body))).toMatchObject({ question: "why?", multi_step: false });
+  });
+
   it("reads the API key from RAG_ENGINE_API_KEY unless one is given", async () => {
     vi.stubEnv("RAG_ENGINE_API_KEY", "from-env");
     const env = fakeClient([jsonResponse({ status: "ok", version: "1" })], { apiKey: undefined });

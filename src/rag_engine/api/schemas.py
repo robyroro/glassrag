@@ -124,6 +124,11 @@ class RetrievalBody(_Body):
     filters: MetadataFilter | None = None
     rerank: bool | None = None
     candidate_k: int | None = Field(default=None, ge=1, le=1000)
+    multi_step: bool | None = Field(
+        default=None,
+        description="Retrieve in rounds whose follow-up queries the generation model writes. "
+        "None: the server default (retrieval.multi_step.enabled).",
+    )
 
 
 class QueryBody(_Body):
@@ -136,6 +141,11 @@ class QueryBody(_Body):
     budget_tokens: int | None = Field(default=None, ge=64, le=200_000)
     temperature: float | None = Field(default=None, ge=0.0, le=2.0)
     max_tokens: int | None = Field(default=None, ge=1, le=32768)
+    multi_step: bool | None = Field(
+        default=None,
+        description="Retrieve in rounds whose follow-up queries the generation model writes. "
+        "None: the server default (retrieval.multi_step.enabled).",
+    )
     stream: bool = False
 
 

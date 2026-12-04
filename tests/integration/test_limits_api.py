@@ -83,6 +83,29 @@ def test_query_quota(tmp_path: Path) -> None:
         assert usage["limits"]["upload_bytes_per_day"] is None
 
 
+def test_multi_step_retrieval_counts_as_a_query(tmp_path: Path) -> None:
+    keys = [key("q", queries_per_day=1)]
+    for client in client_for(tmp_path, api_keys=keys):
+        assert upload(client, **auth("q")).status_code == 200
+
+        def retrieve(**body: object):
+            payload = {"collection": "docs", "query": "ECONNRESET", **body}
+            return client.post("/api/v1/retrieval", json=payload, headers=auth("q"))
+
+        single = retrieve()
+        assert single.status_code == 200
+        assert all(stage["name"] != "multi_step" for stage in single.json()["trace"]["stages"])
+        multi = retrieve(multi_step=True)
+        assert multi.status_code == 200
+        stages = {stage["name"]: stage for stage in multi.json()["trace"]["stages"]}
+        assert stages["multi_step"]["detail"]["rounds"][0]["query"] == "ECONNRESET"
+        assert retrieve().status_code == 200  # single-step retrieval is never charged
+        refused = retrieve(multi_step=True)
+        assert refused.status_code == 429
+        assert refused.json()["error"]["code"] == "quota_exceeded"
+        assert ask(client, **auth("q")).status_code == 429
+
+
 def test_upload_quota_refusals_are_not_charged(tmp_path: Path) -> None:
     keys = [key("u", upload_bytes_per_day=len(DOC) + 10)]
     for client in client_for(tmp_path, api_keys=keys):
