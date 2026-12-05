@@ -37,6 +37,16 @@ QUESTION = "Which country is the director of Midnight Harbor from?"
         ("Search query - Ana Petrescu", "Ana Petrescu", "query"),
         ("**Follow-up query:** birthplace of Ana Petrescu?", "birthplace of Ana Petrescu", "query"),
         ("<think>The film names the director.</think>\nAna Petrescu", "Ana Petrescu", "query"),
+        # qwen2.5:7b sometimes appends NONE after the query: keep the query, drop the NONE.
+        ("Phylica origin NONE", "Phylica origin", "query"),
+        (
+            "TimeCamp enables invoices from a seller to a buyer. NONE",
+            "TimeCamp enables invoices from a seller to a buyer",
+            "query",
+        ),
+        ("Stephanocereus origin - NONE", "Stephanocereus origin", "query"),
+        ('"Spyder Turner backup groups" (NONE)', "Spyder Turner backup groups", "query"),
+        ("songs recorded by None of the Above", "songs recorded by None of the Above", "query"),
         ("NONE", None, "none"),
         ("None.", None, "none"),
         ("none - the passages are enough", None, "none"),

@@ -39,6 +39,12 @@ All notable changes to this project are documented here. The format follows
 - The roadmap's "Later" list no longer names a JavaScript SDK (shipped in 0.5.0) and narrows
   access control to what is left beyond per-document groups.
 
+### Fixed
+
+- Multi-step retrieval drops an all-caps `NONE` that the model appends after a follow-up query
+  (`Phylica origin NONE`) instead of searching for it; qwen2.5:7b did this on 38 replies in the
+  HotpotQA run.
+
 ## [0.5.0] - 2026-12-04
 
 ### Added

@@ -52,6 +52,9 @@ _PREFIX_RE = re.compile(
     re.IGNORECASE,
 )
 _NONE_RE = re.compile(r"^none\b", re.IGNORECASE)
+# An all-caps NONE after a query ("origin NONE", "query. NONE", "query (NONE)"): models sometimes
+# append the stop word to a real query. Case-sensitive, so "None of the Above" stays in a query.
+_TRAILING_NONE_RE = re.compile(r"(?<=\S)[\s\-–—,;:(\[]*\bNONE\b[\s)\].!]*$")
 
 
 @dataclass(frozen=True)
@@ -73,6 +76,7 @@ def parse_follow_up(text: str, *, max_chars: int = MAX_FOLLOW_UP_CHARS) -> Follo
     previous = None
     while line != previous:  # quotes and punctuation in any order: '"query".' or "'query?'"
         previous = line
+        line = _TRAILING_NONE_RE.sub("", line)
         line = line.strip("\"'`*“”‘’ ").rstrip(".?!;:,").strip()
     if _NONE_RE.match(line):
         return FollowUp(None, "none")
