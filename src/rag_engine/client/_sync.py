@@ -226,9 +226,18 @@ class Client:
         temperature: float | None = None,
         max_tokens: int | None = None,
         multi_step: bool | None = None,
+        answerability_check: bool | None = None,
     ) -> Answer:
         options = _query_options(
-            top_k, mode, filters, rerank, budget_tokens, temperature, max_tokens, multi_step
+            top_k,
+            mode,
+            filters,
+            rerank,
+            budget_tokens,
+            temperature,
+            max_tokens,
+            multi_step,
+            answerability_check,
         )
         return self._run(ops.query(question, collection, options))
 
@@ -245,9 +254,18 @@ class Client:
         temperature: float | None = None,
         max_tokens: int | None = None,
         multi_step: bool | None = None,
+        answerability_check: bool | None = None,
     ) -> QueryStream:
         options = _query_options(
-            top_k, mode, filters, rerank, budget_tokens, temperature, max_tokens, multi_step
+            top_k,
+            mode,
+            filters,
+            rerank,
+            budget_tokens,
+            temperature,
+            max_tokens,
+            multi_step,
+            answerability_check,
         )
         return QueryStream(self, ops.query_body(question, collection, options, stream=True))
 
@@ -261,6 +279,7 @@ def _query_options(
     temperature: float | None,
     max_tokens: int | None,
     multi_step: bool | None,
+    answerability_check: bool | None,
 ) -> dict[str, Any]:
     return {
         "top_k": top_k,
@@ -271,6 +290,7 @@ def _query_options(
         "temperature": temperature,
         "max_tokens": max_tokens,
         "multi_step": multi_step,
+        "answerability_check": answerability_check,
     }
 
 

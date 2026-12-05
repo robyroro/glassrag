@@ -751,6 +751,7 @@ def create_app(
             "options": options,
             "access_groups": who.groups,
             "multi_step": body.multi_step,
+            "answerability_check": body.answerability_check,
         }
         if not body.stream:
             return rag.query(body.question, body.collection, **kwargs)

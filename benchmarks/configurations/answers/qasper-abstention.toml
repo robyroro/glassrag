@@ -1,0 +1,56 @@
+# The answerability check on Qasper, with two local models (Ollama).
+# Fetch the dataset with: rag-engine benchmark datasets fetch qasper-qa
+# Requires `ollama serve` with qwen2.5:3b and qwen2.5:7b pulled. No data leaves the machine.
+#
+#   rag-engine benchmark run benchmarks/configurations/answers/qasper-abstention.toml
+#
+# The same questions, retrieval, context and generation settings as qasper-answers.toml, with
+# grounding.answerability_check on: before answering, the model is asked whether the sources
+# state the answer, and the query abstains when it says no. Compare each variant with the same
+# model in the qasper-answers report (benchmark compare <that report> <this report>).
+#
+# The check prompt was chosen on the Qasper dev split (qasper-qa-dev), never on these questions
+# (see docs/superpowers/specs/2026-12-05-answer-abstention-design.md).
+
+name = "qasper-abstention"
+dataset = "../../datasets/qasper-qa"
+split = "test"
+k_values = [1, 5, 10]
+seed = 13
+max_queries = 300
+unanswerable_queries = 79
+scopes = ["document"]
+
+[base.embedding]
+provider = "fastembed"
+model = "BAAI/bge-small-en-v1.5"
+
+[base.chunking]
+strategy = "recursive"
+max_tokens = 256
+overlap_tokens = 32
+
+[base.retrieval]
+mode = "hybrid"
+top_k = 8
+
+[base.grounding]
+entailment = "onnx"
+answerability_check = true
+
+[base.generation]
+provider = "ollama"
+model = "qwen2.5:3b"
+temperature = 0.0
+max_tokens = 256
+timeout_s = 600
+
+[[variants]]
+name = "qwen2.5-3b"
+
+[[variants]]
+name = "qwen2.5-7b"
+generation = { model = "qwen2.5:7b" }
+
+[generation]
+variants = ["qwen2.5-3b", "qwen2.5-7b"]

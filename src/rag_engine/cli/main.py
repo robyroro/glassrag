@@ -524,6 +524,13 @@ def query(
             help="Retrieve in rounds with follow-up queries the generation model writes.",
         ),
     ] = None,
+    check_answerable: Annotated[
+        bool | None,
+        typer.Option(
+            "--check-answerable/--no-check-answerable",
+            help="Ask the model first whether the sources state the answer; abstain if not.",
+        ),
+    ] = None,
     stream: Annotated[bool, typer.Option(help="Stream the answer as it is generated.")] = False,
     json_output: JsonOption = False,
 ) -> None:
@@ -540,6 +547,7 @@ def query(
                     mode=mode,
                     rerank=rerank,
                     multi_step=multi_step,
+                    answerability_check=check_answerable,
                 ):
                     if event.type == "delta":
                         typer.echo(event.data, nl=False)
@@ -554,6 +562,7 @@ def query(
                     mode=mode,
                     rerank=rerank,
                     multi_step=multi_step,
+                    answerability_check=check_answerable,
                 )
         if answer is None:
             return

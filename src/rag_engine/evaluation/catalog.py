@@ -209,6 +209,27 @@ _QASPER_QA = replace(
     unanswerable_queries=True,
 )
 
+# The dev split of the same release, for tuning answer behaviour (prompts, abstention thresholds)
+# without looking at the test questions.
+_QASPER_QA_DEV = replace(
+    _QASPER_QA,
+    name="qasper-qa-dev",
+    title="Qasper dev (answers, with unanswerable questions)",
+    split="dev",
+    documents=281,
+    queries=952,
+    fingerprint="a8fad8280c33754995a600df52ce32b3e0ac1834745891ba24de496ceb52d7a2",
+    files=(
+        SourceFile(
+            "https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-train-dev-v0.3.tgz",
+            "a28fdf966db827bcee3d873107d6b6669864fb7ca8fbf73a192f5e39191bdb5a",
+            10835856,
+            "qasper_tgz",
+            member="qasper-dev-v0.3.json",
+        ),
+    ),
+)
+
 # The original host (curtis.ml.cmu.edu) serves the file over plain HTTP only, which the fetcher
 # refuses; this Hugging Face mirror is pinned to a commit and verified by hash. Its conversion
 # matches the published dev set: 7,405 questions, two supporting paragraphs each.
@@ -326,6 +347,7 @@ CATALOG: dict[str, DatasetSpec] = {
         ),
         _QASPER,
         _QASPER_QA,
+        _QASPER_QA_DEV,
         _HOTPOTQA,
     )
 }

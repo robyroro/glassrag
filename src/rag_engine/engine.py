@@ -41,6 +41,7 @@ from rag_engine.core.errors import (
 )
 from rag_engine.core.models import (
     Answer,
+    AnswerabilityCheck,
     AnswerStatus,
     AssembledContext,
     BulkDeleteReport,
@@ -88,7 +89,12 @@ from rag_engine.factory import (
 )
 from rag_engine.grounding.citations import check_grounding
 from rag_engine.grounding.entailment import EntailmentScorer
-from rag_engine.grounding.prompts import build_messages
+from rag_engine.grounding.prompts import (
+    ANSWERABILITY_MAX_TOKENS,
+    build_answerability_messages,
+    build_messages,
+    parse_answerability,
+)
 from rag_engine.ingestion.detect import SUPPORTED_EXTENSIONS, DocumentFormat, detect_format
 from rag_engine.ingestion.parsers import parse
 from rag_engine.ingestion.sandbox import ParserSandbox
@@ -1176,7 +1182,13 @@ class RAGEngine:
         return GenerationOptions(temperature=cfg.temperature, max_tokens=cfg.max_tokens)
 
     def _abstain(
-        self, question: str, retrieval: RetrievalResult, context: AssembledContext
+        self,
+        question: str,
+        retrieval: RetrievalResult,
+        context: AssembledContext,
+        *,
+        reason: str = "no relevant evidence was retrieved",
+        answerability: AnswerabilityCheck | None = None,
     ) -> Answer:
         return Answer(
             query=question,
@@ -1184,10 +1196,54 @@ class RAGEngine:
             status=AnswerStatus.ABSTAINED,
             text="",
             citations=(),
-            abstain_reason="no relevant evidence was retrieved",
+            abstain_reason=reason,
             retrieval=retrieval,
             context=context,
+            answerability=answerability,
         )
+
+    def uses_answerability_check(self, requested: bool | None) -> bool:
+        """Whether a query with ``answerability_check=requested`` asks the model first."""
+        return self.settings.grounding.answerability_check if requested is None else requested
+
+    def _check_answerability(
+        self,
+        generator: GenerationProvider,
+        question: str,
+        context: AssembledContext,
+        span: Span,
+    ) -> AnswerabilityCheck:
+        options = GenerationOptions(temperature=0.0, max_tokens=ANSWERABILITY_MAX_TOKENS)
+        result = self._generate(
+            generator, build_answerability_messages(question, context), options, span
+        )
+        check = AnswerabilityCheck(
+            answerable=parse_answerability(result.text),
+            reply=result.text.strip()[:200],
+            latency_ms=result.latency_ms,
+        )
+        span.set("rag.answer.answerable", check.answerable)
+        return check
+
+    def _declined(
+        self,
+        generator: GenerationProvider,
+        question: str,
+        retrieval: RetrievalResult,
+        context: AssembledContext,
+        requested: bool | None,
+        span: Span,
+    ) -> tuple[Answer | None, AnswerabilityCheck | None]:
+        """Run the answerability check if it is on; an abstention when the model says no."""
+        if not self.uses_answerability_check(requested):
+            return None, None
+        check = self._check_answerability(generator, question, context, span)
+        if check.answerable:
+            return None, check
+        reason = "the model judged that the sources do not answer the question"
+        return self._abstain(
+            question, retrieval, context, reason=reason, answerability=check
+        ), check
 
     def _answer(
         self,
@@ -1195,6 +1251,7 @@ class RAGEngine:
         retrieval: RetrievalResult,
         context: AssembledContext,
         generation: GenerationResult,
+        answerability: AnswerabilityCheck | None = None,
     ) -> Answer:
         grounding = self.settings.grounding
         check = check_grounding(
@@ -1216,6 +1273,7 @@ class RAGEngine:
             retrieval=retrieval,
             context=context,
             generation=generation,
+            answerability=answerability,
         )
 
     def query(
@@ -1231,8 +1289,13 @@ class RAGEngine:
         options: GenerationOptions | None = None,
         access_groups: frozenset[str] | None = None,
         multi_step: bool | None = None,
+        answerability_check: bool | None = None,
     ) -> Answer:
-        """Retrieve evidence, assemble context, generate an answer and validate its citations."""
+        """Retrieve evidence, assemble context, generate an answer and validate its citations.
+
+        With ``answerability_check`` (default: ``grounding.answerability_check``) the model is
+        first asked whether the sources state the answer, and the query abstains when it says no.
+        """
         generator = self._require_generator()
         with self.telemetry.span(
             "rag.query", {"rag.collection": collection, "rag.stream": False}
@@ -1254,10 +1317,16 @@ class RAGEngine:
             if not context.items:
                 answer = self._abstain(question, retrieval, context)
             else:
-                generation = self._generate(
-                    generator, build_messages(question, context), self._options(options), span
+                declined, check = self._declined(
+                    generator, question, retrieval, context, answerability_check, span
                 )
-                answer = self._answer(question, retrieval, context, generation)
+                if declined is not None:
+                    answer = declined
+                else:
+                    generation = self._generate(
+                        generator, build_messages(question, context), self._options(options), span
+                    )
+                    answer = self._answer(question, retrieval, context, generation, check)
             span.set("rag.answer.status", answer.status.value)
             return answer
 
@@ -1308,6 +1377,7 @@ class RAGEngine:
         options: GenerationOptions | None = None,
         access_groups: frozenset[str] | None = None,
         multi_step: bool | None = None,
+        answerability_check: bool | None = None,
     ) -> Iterator[QueryEvent]:
         """Like :meth:`query` but yields retrieval, context, text deltas and the final answer.
 
@@ -1338,10 +1408,17 @@ class RAGEngine:
             if not context.items:
                 answer = self._abstain(question, retrieval, context)
             else:
-                generation = yield from self._stream_generation(
-                    generator, build_messages(question, context), self._options(options), root
-                )
-                answer = self._answer(question, retrieval, context, generation)
+                with root.activate():
+                    declined, check = self._declined(
+                        generator, question, retrieval, context, answerability_check, root
+                    )
+                if declined is not None:
+                    answer = declined
+                else:
+                    generation = yield from self._stream_generation(
+                        generator, build_messages(question, context), self._options(options), root
+                    )
+                    answer = self._answer(question, retrieval, context, generation, check)
             root.set("rag.answer.status", answer.status.value)
             yield QueryEvent("answer", answer)
         except GeneratorExit:

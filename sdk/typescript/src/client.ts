@@ -248,6 +248,7 @@ const QUERY_KEYS = [
   "temperature",
   "max_tokens",
   "multi_step",
+  "answerability_check",
 ] as const;
 const RUN_KEYS = [
   "mode",

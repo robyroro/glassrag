@@ -33,6 +33,15 @@ SYSTEM_PROMPT = "\n".join(
     ]
 )
 
+# The answerability check (``grounding.answerability_check``): the same messages as the answer,
+# with this question appended. Chosen on the Qasper dev split (see the 2026-12-05 spec).
+ANSWERABILITY_INSTRUCTION = (
+    "Do the sources above state the answer to the question? Reply YES if they state it, NO if "
+    "they do not. Reply with one word."
+)
+ANSWERABILITY_MAX_TOKENS = 4
+_DECLINE_RE = re.compile(rf"^(NO|NONE|{ABSTAIN_TOKEN})\b", re.IGNORECASE)
+
 _DELIMITER_RE = re.compile(r"<\s*(/?)\s*(sources?)\b", re.IGNORECASE)
 
 
@@ -71,3 +80,15 @@ def build_messages(question: str, context: AssembledContext) -> list[ChatMessage
         ChatMessage(role="system", content=SYSTEM_PROMPT),
         ChatMessage(role="user", content=user),
     ]
+
+
+def build_answerability_messages(question: str, context: AssembledContext) -> list[ChatMessage]:
+    """The answer messages with the answerability question appended to the user message."""
+    system, user = build_messages(question, context)
+    content = f"{user.content}\n\n{ANSWERABILITY_INSTRUCTION}"
+    return [system, ChatMessage(role="user", content=content)]
+
+
+def parse_answerability(text: str) -> bool:
+    """False when the reply declines (NO, NONE or the abstain token); anything else answers."""
+    return _DECLINE_RE.match(text.strip().lstrip("*_`\"' ")) is None

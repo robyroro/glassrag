@@ -39,6 +39,9 @@ def answer_record(answer: Answer, *, answerable: bool, references: Sequence[str]
         "completion_tokens": (generation.usage.completion_tokens or 0) if generation else 0,
         "generation_latency_ms": generation.latency_ms if generation else None,
     }
+    if answer.answerability is not None:
+        record["answerability_answerable"] = answer.answerability.answerable
+        record["answerability_latency_ms"] = answer.answerability.latency_ms
     if answerable and references:
         text = "" if answer.status is AnswerStatus.ABSTAINED else answer.text
         record["exact_match"] = exact_match(text, references)

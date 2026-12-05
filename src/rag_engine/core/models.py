@@ -463,6 +463,14 @@ class AnswerStatus(StrEnum):
     """No answer was produced because the evidence was missing or judged insufficient."""
 
 
+class AnswerabilityCheck(_Frozen):
+    """The generation model's judgement, before answering, of whether the sources answer."""
+
+    answerable: bool
+    reply: str
+    latency_ms: float
+
+
 class Answer(_Frozen):
     query: str
     collection: str
@@ -474,6 +482,7 @@ class Answer(_Frozen):
     retrieval: RetrievalResult
     context: AssembledContext
     generation: GenerationResult | None = None
+    answerability: AnswerabilityCheck | None = None
 
 
 @dataclass(frozen=True)
