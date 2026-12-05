@@ -681,15 +681,71 @@ The run used a worktree at commit `c2aa571` whose dataset and model cache direct
 to the main checkout; the manifest's resolved paths were rewritten to the relative paths a normal
 run records. No measured value was changed. Multi-step retrieval stays off by default.
 
+## 2026-12-05 — Answerability check on Qasper (`20261205T074435Z_qasper-abstention`)
+
+Config: `benchmarks/configurations/answers/qasper-abstention.toml`: the questions, retrieval,
+context and generation settings of `qasper-answers.toml` (300 test questions, all 79
+unanswerable; document scope; hybrid, top 8; temperature 0, 256 answer tokens; Ollama 0.40.19 on
+the GPU) with `grounding.answerability_check = true`. Each variant is compared query by query
+with the same model in `20261204T112356Z_qasper-answers`. Run from a worktree at `5c45c3b`.
+
+| Metric | 3B off | 3B on | 7B off | 7B on |
+|---|---:|---:|---:|---:|
+| Correct abstention (79 unanswerable) | 51.9% | 94.9% | 59.5% | 74.7% |
+| False abstention (221 answerable) | 11.8% | 65.2% | 9.5% | 15.4% |
+| Contains answer (answerable) | 0.403 | 0.154 | 0.480 | 0.462 |
+| Contains answer, when it answered | 0.456 | 0.442 | 0.530 | 0.545 |
+| Token F1 (answerable) | 0.252 | 0.116 | 0.262 | 0.246 |
+| Check p50 | | 4.6 s | | 9.8 s |
+| Check + answer p50 / p95 | 5.1 / 6.2 s | 4.7 / 5.7 s | 13.0 / 19.5 s | 11.3 / 16.0 s |
+
+| On − off [95% CI], p | qwen2.5:3b | qwen2.5:7b |
+|---|---:|---:|
+| Correct abstention | +0.430 [+0.317, +0.544], <0.001 | +0.152 [+0.076, +0.228], 0.001 |
+| False abstention | +0.534 [+0.466, +0.597], <0.001 | +0.059 [+0.027, +0.095], 0.001 |
+| Contains answer | −0.249 [−0.308, −0.195], <0.001 | −0.018 [−0.036, −0.005], 0.125 |
+| Token F1 | −0.137 [−0.165, −0.109], <0.001 | −0.016 [−0.027, −0.007], 0.001 |
+
+Intervals: paired bootstrap; p: paired randomization test, not adjusted.
+
+- qwen2.5:7b: the check said NO to 89 questions, 57 unanswerable and 32 answerable; 63 of the 89
+  had already been declined without it. It newly declined 12 unanswerable and 13 answerable
+  questions, and only 3 of those 13 had been answered correctly. Answers that remained are
+  slightly more often right (0.545 against 0.530 when it answered). Token F1 falls more clearly
+  than containment because a declined answer scores 0 while a wrong one still gets partial
+  credit.
+- qwen2.5:3b: the check said NO to 216 of 300 questions, as on the dev split (64% of the
+  answerable dev questions). The small model does not distinguish the two cases.
+- Latency: with Ollama the answer call reuses the prompt the check has already processed
+  (prompt caching), so the answer generation p50 fell from 13.0 s to 2.3 s for the 7B model,
+  and the check carries the prompt processing (9.8 s p50). With the questions it declines,
+  which skip the answer, a query took less time than without the check. A provider without
+  prompt caching processes the context twice.
+- Reproducibility: 67 of the 211 answers the 7B model gave after a YES differ in wording from the
+  baseline run, although the prompt is identical (the 3B baseline had reproduced exactly between
+  two runs without the check). The reused prompt cache changes the numbers slightly, and at
+  temperature 0 that can change the output. Only one of them changed status, and containment on
+  those answers moved by one question (103 to 102).
+
+Development, on the Qasper dev split only (`qasper-qa-dev`, all 60 unanswerable and 100
+answerable questions, seed 7): the best retrieval score separated unanswerable questions poorly
+(AUROC 0.634 with the cross-encoder reranker, 0.579 dense, 0.499 BM25 over all 952 dev
+questions), so no score gate. Repeating the abstain rule after the question declined many more
+questions of both kinds (7B: 53/60 unanswerable but 41/100 answerable, containment 0.42 to 0.28).
+The check prompt gave 36/60 and 18/100 with the 7B model (containment 0.42 to 0.40) and 57/60
+and 64/100 with the 3B model; it was kept and run once on the test questions. Some questions
+Qasper marks unanswerable read as answerable from the paper ("What is the performance of their
+method?"), which caps correct abstention for any method. The check stays off by default.
+
 ## Next experiments
 
 1. Persist the BM25 arrays across restarts if start-up rebuilds matter for large collections.
 2. Measure structure chunking on the short BEIR documents before making it the default.
 3. Measure multilingual-e5-base or BGE-M3 on MIRACL, and a multilingual reranker, now that
    e5-small has closed the gap with BM25.
-4. Measure whether a prompt change (or a model with native citation support) lowers the share
-   of unanswerable Qasper questions that get answered, and compare a thinking model with enough
-   token budget.
+4. Measure the answerability check with larger or thinking models (with enough token budget),
+   and on a second dataset with unanswerable questions; the prompt changes tried so far only
+   moved along the abstention trade-off.
 5. Measure the entailment check on answers generated by the engine (cited sentences labelled as
    supported or not), and on sentences that need two sources together.
 6. Measure the per-document cap on questions whose evidence spans several documents

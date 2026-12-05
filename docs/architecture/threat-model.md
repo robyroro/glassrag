@@ -66,6 +66,10 @@ trust boundaries and threats we design against, what is implemented, and what is
   the same collection with the request's filters and access groups, and is at most 200
   characters; the worst case is a wasted round or less relevant hits, never another
   collection's or a hidden document's text.
+- The answerability check (opt-in) asks the model, with the same sources as the answer, whether
+  they state the answer. An injected instruction can make it reply NO, so the query abstains, or
+  YES, so it answers as it would without the check; it adds no capability beyond the answer
+  prompt.
 
 ### Cross-collection leakage and unauthorized access
 

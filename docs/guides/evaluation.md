@@ -166,7 +166,11 @@ restricts it to. Reports keep these scores per question, so `rag-engine benchmar
 --metric token_f1` (or `false_abstention`, `correct_abstention`, `exact_match`,
 `contains_answer`) compares two models with a paired test.
 `benchmarks/configurations/answers/qasper-answers.toml` compares two local models on `qasper-qa`
-this way.
+this way, and `qasper-abstention.toml` measures the answerability check on the same questions.
+`qasper-qa-dev` (fetch it with `rag-engine benchmark datasets fetch qasper-qa-dev`) is the Qasper
+dev split in the same form (281 papers, 952 questions, 60 unanswerable): tune prompts and
+thresholds on it and keep the test split for the final comparison. With the check on, each
+answer record also has `answerability_answerable` and `answerability_latency_ms`.
 
 Multi-step retrieval is measured on multi-hop questions: `hotpotqa` (fetch it with `rag-engine
 benchmark datasets fetch hotpotqa`) is the HotpotQA distractor dev set with the context
