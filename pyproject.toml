@@ -1,6 +1,6 @@
 [project]
 name = "rag-engine"
-version = "0.5.0"
+version = "0.6.0"
 description = "A modular, provider-agnostic, self-hosted retrieval and context engineering engine."
 readme = "README.md"
 license = "Apache-2.0"

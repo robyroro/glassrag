@@ -1,6 +1,6 @@
 {
   "name": "rag-engine-client",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "TypeScript client for the rag-engine REST API",
   "license": "Apache-2.0",
   "type": "module",
