@@ -365,6 +365,17 @@ def _convert_hotpotqa(spec: DatasetSpec, path: Path, target: Path) -> None:
             qrels.extend((qid, paragraphs[title]) for title in supporting)
         except (KeyError, TypeError, ValueError) as exc:
             raise FetchError(f"question {number}: invalid record") from exc
+    _write_pooled(spec, target, corpus, queries, qrels)
+
+
+def _write_pooled(
+    spec: DatasetSpec,
+    target: Path,
+    corpus: dict[str, dict[str, Any]],
+    queries: list[dict[str, Any]],
+    qrels: list[tuple[str, str]],
+) -> None:
+    """Write a pooled multi-hop dataset (one corpus for all questions) in the BEIR layout."""
     target.mkdir(parents=True, exist_ok=True)
     _write_jsonl(target / "corpus.jsonl", iter(corpus.values()))
     _write_jsonl(target / "queries.jsonl", iter(queries))
@@ -373,6 +384,61 @@ def _convert_hotpotqa(spec: DatasetSpec, path: Path, target: Path) -> None:
         out.write("query-id\tcorpus-id\tscore\n")
         for qid, doc_id in qrels:
             out.write(f"{qid}\t{doc_id}\t1\n")
+
+
+def musique_paragraph_id(title: str, text: str) -> str:
+    """Corpus ID of a MuSiQue paragraph: titles repeat with different texts."""
+    digest = hashlib.sha256(f"{title}\n{text}".encode()).hexdigest()
+    return f"mq-{digest[:16]}"
+
+
+_MUSIQUE_SHAPE = re.compile(r"([234])hop\d*")
+
+
+def _convert_musique(spec: DatasetSpec, path: Path, target: Path) -> None:
+    """Pool every question's paragraphs into one corpus; supporting ones are judged."""
+    corpus: dict[str, dict[str, Any]] = {}
+    queries: list[dict[str, Any]] = []
+    qrels: list[tuple[str, str]] = []
+    with path.open(encoding="utf-8") as lines:
+        for number, line in enumerate(lines, start=1):
+            if not line.strip():
+                continue
+            try:
+                record = json.loads(line)
+                qid = str(record["id"])
+                shape = qid.split("__", maxsplit=1)[0]
+                hops = _MUSIQUE_SHAPE.fullmatch(shape)
+                if hops is None:
+                    raise FetchError(f"question {number}: unknown hop count in {qid!r}")
+                if not record["answerable"]:
+                    raise FetchError(f"question {number}: unanswerable question in MuSiQue-Ans")
+                supporting: list[str] = []
+                for paragraph in record["paragraphs"]:
+                    title = str(paragraph["title"])
+                    text = str(paragraph["paragraph_text"]).strip()
+                    doc_id = musique_paragraph_id(title, text)
+                    corpus.setdefault(doc_id, {"_id": doc_id, "title": title, "text": text})
+                    if paragraph["is_supporting"] and doc_id not in supporting:
+                        supporting.append(doc_id)
+                if not supporting:
+                    raise FetchError(f"question {number}: no supporting paragraph")
+                answers = [_one_line(record["answer"])]
+                for alias in record.get("answer_aliases") or []:
+                    if _one_line(alias) and _one_line(alias) not in answers:
+                        answers.append(_one_line(alias))
+                queries.append(
+                    {
+                        "_id": qid,
+                        "text": _one_line(record["question"]),
+                        "answers": answers,
+                        "metadata": {"type": f"{hops.group(1)}-hop", "shape": shape},
+                    }
+                )
+                qrels.extend((qid, doc_id) for doc_id in supporting)
+            except (KeyError, TypeError, ValueError, AttributeError) as exc:
+                raise FetchError(f"question {number}: invalid record") from exc
+    _write_pooled(spec, target, corpus, queries, qrels)
 
 
 def convert(spec: DatasetSpec, downloads: Mapping[str, Path], target: Path) -> None:
@@ -384,6 +450,8 @@ def convert(spec: DatasetSpec, downloads: Mapping[str, Path], target: Path) -> N
         _convert_qasper(spec, downloads["qasper_tgz"], target)
     elif "hotpotqa_json" in downloads:
         _convert_hotpotqa(spec, downloads["hotpotqa_json"], target)
+    elif "musique_jsonl" in downloads:
+        _convert_musique(spec, downloads["musique_jsonl"], target)
     else:
         _convert_miracl(spec, downloads, target)
 

@@ -55,6 +55,7 @@ class SourceFile:
         "qasper_tgz",
         "scifact_claims",
         "hotpotqa_json",
+        "musique_jsonl",
     ]
     member: str | None = None  # the archive member to read, for archives with several files
 
@@ -260,6 +261,36 @@ _HOTPOTQA = DatasetSpec(
     ),
 )
 
+# MuSiQue's authors distribute it from Google Drive, which has no stable file URL; this Hugging
+# Face mirror is pinned to a commit and verified by hash (a second, independent mirror,
+# bdsaglam/musique, holds a byte-identical file). 2,417 questions, all answerable, with 2-4
+# supporting paragraphs among 20 per question.
+_MUSIQUE_REV = "c8f4f8c9465fb69d31a8eae894c3fd509c4ca321"
+_MUSIQUE = DatasetSpec(
+    name="musique",
+    title="MuSiQue-Ans (dev, pooled)",
+    task="2- to 4-hop questions over the pooled paragraphs of all dev questions",
+    language="en",
+    split="dev",
+    documents=21100,
+    queries=2417,
+    fingerprint="111d6236ec9c2172b6490733eb6ca06506b444e003b95ca57180ea08987725ca",
+    license="CC BY 4.0",
+    citation=(
+        "Trivedi et al., MuSiQue: Multihop Questions via Single-hop Question Composition, TACL 2022"
+    ),
+    homepage="https://github.com/StonyBrookNLP/musique",
+    files=(
+        SourceFile(
+            "https://huggingface.co/datasets/dgslibisey/MuSiQue/resolve/"
+            f"{_MUSIQUE_REV}/musique_ans_v1.0_dev.jsonl",
+            "15fa63794d18a94ce12411aca6e2327e65b6e83b0b1490efab3f1962e48abf3b",
+            30439728,
+            "musique_jsonl",
+        ),
+    ),
+)
+
 CATALOG: dict[str, DatasetSpec] = {
     spec.name: spec
     for spec in (
@@ -349,6 +380,7 @@ CATALOG: dict[str, DatasetSpec] = {
         _QASPER_QA,
         _QASPER_QA_DEV,
         _HOTPOTQA,
+        _MUSIQUE,
     )
 }
 

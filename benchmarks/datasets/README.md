@@ -13,11 +13,12 @@ Datasets use the BEIR layout: `corpus.jsonl`, `queries.jsonl` and `qrels/<split>
 ## Public datasets (not included)
 
 Public datasets are not redistributed. The catalog (`src/rag_engine/evaluation/catalog.py`) lists
-the six datasets of the retrieval suite, Qasper (the chunking suite) and `qasper-qa` (answer
-quality); they are installed here with:
+the six datasets of the retrieval suite, Qasper (the chunking suite), `qasper-qa` and
+`qasper-qa-dev` (answer quality and abstention) and two multi-hop sets, `hotpotqa` and `musique`
+(multi-step retrieval); they are installed here with:
 
 ```bash
-rag-engine benchmark datasets fetch              # all eight, or name some: scifact qasper
+rag-engine benchmark datasets fetch              # the whole catalog, or name some: scifact qasper
 rag-engine benchmark datasets verify
 ```
 
@@ -35,6 +36,9 @@ Everything here except the smoke set is git-ignored.
 | `miracl-yo` | as above | as above | as above |
 | `qasper` | AllenAI S3 `qasper-test-and-evaluator-v0.3.tgz`, test split | CC BY 4.0 | Dasigi et al., NAACL 2021 |
 | `qasper-qa` | the same archive; adds the 79 questions every annotator marked unanswerable (`answerable: false`, paper in `metadata.document`) | as above | as above |
+| `qasper-qa-dev` | AllenAI S3 `qasper-train-dev-v0.3.tgz`, dev split, in the same form (for tuning) | as above | as above |
+| `hotpotqa` | Hugging Face mirror `namlh2004/hotpotqa` (pinned commit) of `hotpot_dev_distractor_v1.json`; context paragraphs of all questions pooled | CC BY-SA 4.0 | Yang et al., EMNLP 2018 |
+| `musique` | Hugging Face mirror `dgslibisey/MuSiQue` (pinned commit) of `musique_ans_v1.0_dev.jsonl`; paragraphs of all questions pooled | CC BY 4.0 | Trivedi et al., TACL 2022 |
 
 BEIR archives: Thakur et al., NeurIPS Datasets and Benchmarks 2021. The SciFact archive is the
 same file (SHA-256 `536e14446a0ba56ed1398ab1055f39fe852686ecad24a6306c80c490fa8e0165`) that the
