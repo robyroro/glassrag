@@ -104,6 +104,7 @@ def test_catalog_entries_are_well_formed() -> None:
         "miracl-yo",
         "qasper",
         "qasper-qa",
+        "qasper-qa-dev",
         "hotpotqa",
     }
     filenames = set()

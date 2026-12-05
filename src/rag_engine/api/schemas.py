@@ -146,6 +146,11 @@ class QueryBody(_Body):
         description="Retrieve in rounds whose follow-up queries the generation model writes. "
         "None: the server default (retrieval.multi_step.enabled).",
     )
+    answerability_check: bool | None = Field(
+        default=None,
+        description="Ask the generation model first whether the sources state the answer, and "
+        "abstain when it says no. None: the server default (grounding.answerability_check).",
+    )
     stream: bool = False
 
 

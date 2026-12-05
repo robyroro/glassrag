@@ -275,6 +275,11 @@ class GroundingSettings(_Section):
         default=False,
         description="Mark an answer unsupported when none of its citations is entailed.",
     )
+    answerability_check: bool = Field(
+        default=False,
+        description="Before answering, ask the generation model whether the sources state the "
+        "answer, and decline when it says no (one extra short model call).",
+    )
     max_length: int = Field(default=512, ge=32, le=4096)
     batch_size: int = Field(default=16, ge=1)
     threads: int | None = Field(default=None, ge=1)

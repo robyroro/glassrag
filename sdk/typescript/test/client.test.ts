@@ -75,6 +75,12 @@ describe("requests", () => {
     expect(JSON.parse(String(sent[1]?.body))).toMatchObject({ question: "why?", multi_step: false });
   });
 
+  it("sends answerability_check when it is set", async () => {
+    const { client, sent } = fakeClient([jsonResponse({})]);
+    await client.query("why?", "docs", { answerability_check: true });
+    expect(JSON.parse(String(sent[0]?.body))).toMatchObject({ question: "why?", answerability_check: true });
+  });
+
   it("reads the API key from RAG_ENGINE_API_KEY unless one is given", async () => {
     vi.stubEnv("RAG_ENGINE_API_KEY", "from-env");
     const env = fakeClient([jsonResponse({ status: "ok", version: "1" })], { apiKey: undefined });

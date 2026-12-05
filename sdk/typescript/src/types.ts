@@ -249,6 +249,14 @@ export interface Answer {
   retrieval: RetrievalResult;
   context: AssembledContext;
   generation: GenerationResult | null;
+  /** Present when the answerability check ran before answering. */
+  answerability?: AnswerabilityCheck | null;
+}
+
+export interface AnswerabilityCheck {
+  answerable: boolean;
+  reply: string;
+  latency_ms: number;
 }
 
 export type EvalRunStatus =
@@ -538,6 +546,8 @@ export interface QueryOptions extends RequestOptions {
   max_tokens?: number;
   /** Retrieve in rounds with follow-up queries the generation model writes (server default when unset). */
   multi_step?: boolean;
+  /** Ask the model first whether the sources state the answer; abstain if not (server default when unset). */
+  answerability_check?: boolean;
 }
 
 export interface ListOptions extends RequestOptions {
