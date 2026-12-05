@@ -59,7 +59,7 @@ Release checklist:
 - [x] Server limits: request timeouts, a bounded ingestion queue and per-key quotas
 - [x] JavaScript/TypeScript SDK for the REST API
 
-## v0.6.0 — Harder questions
+## v0.6.0 — Harder questions (released 2026-12-05)
 
 - [x] Multi-step (agentic) retrieval: the generation model writes follow-up search queries,
   measured on a public multi-hop benchmark (HotpotQA)
