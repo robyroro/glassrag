@@ -375,6 +375,25 @@ points, p = 0.053). Comparison questions name both entities and are already comp
 106 with one round. The cost is one model call per question, which takes retrieval from 0.17 s
 to 1.5 s (3B) or 3.2 s (7B) on the GPU, so multi-step retrieval stays opt-in.
 
+**Answerability check on Qasper** (the same 300 questions; before answering, the model is asked
+whether the sources state the answer, and the query abstains if it says no;
+[report](benchmarks/reports/20261205T074435Z_qasper-abstention/summary.md)):
+
+| Model | Check | Correct abstention | False abstention | Contains answer | Model time p50 |
+|---|---|---:|---:|---:|---:|
+| qwen2.5:3b | off | 51.9% | 11.8% | 0.403 | 5.1 s |
+| qwen2.5:3b | on | 94.9% | 65.2% | 0.154 | 4.7 s |
+| qwen2.5:7b | off | 59.5% | 9.5% | 0.480 | 13.0 s |
+| qwen2.5:7b | on | 74.7% | 15.4% | 0.462 | 11.3 s |
+
+With the 7B model the check declines 15 points more of the unanswerable questions (paired
+randomization p = 0.001) and 6 points more of the answerable ones (p = 0.001); of those 13
+answerable questions the model had answered only 3 correctly, so answer accuracy barely moves
+(−0.018, p = 0.125). The 3B model replies NO to most questions, so the check is not useful with
+it. The check was tuned on the Qasper dev split, never on these questions, and stays opt-in
+(`grounding.answerability_check`). Query time did not grow because Ollama reuses the processed
+prompt for the answer.
+
 The bundled **smoke corpus** (17 documents written for this project, 27 judged plus 3
 unanswerable queries) saturates — most variants score 1.0 — and only checks that the pipeline and
 metrics behave.
@@ -402,7 +421,9 @@ string-matching metrics are a coarse signal; see
   systems.
 - **Small local models often answer unanswerable questions.** On Qasper, qwen2.5:3b and 7b
   declined about half of the questions the paper does not answer, and qwen2.5:3b left citation
-  markers out of most answers.
+  markers out of most answers. The opt-in answerability check raises this to three in four with
+  qwen2.5:7b, at the cost of declining 6% more answerable questions; with qwen2.5:3b it declines
+  most questions.
 - **Indexing is slow on CPU**: about 10 chunks/s for SciFact abstracts with the default model on
   the test machine, almost entirely ONNX inference time.
 - **Token counts are approximate by default.** The default counter counts words and punctuation,

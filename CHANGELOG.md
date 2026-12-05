@@ -21,6 +21,16 @@ All notable changes to this project are documented here. The format follows
   paragraphs pooled into one corpus, 7,405 questions with two supporting paragraphs each), a
   multi-hop benchmark configuration and `scripts/multihop_analysis.py`.
 - `complete@k` in benchmark reports: 1 when every relevant document is in the top k.
+- Answerability check (`grounding.answerability_check`, off by default): before answering, the
+  generation model is asked whether the sources state the answer, and the query abstains when it
+  says no. Per request with `answerability_check` on `/query` (REST, Python and TypeScript SDKs)
+  or `--check-answerable/--no-check-answerable` (CLI). Answers carry the check's reply and
+  latency (`answerability`). On 300 Qasper test questions with qwen2.5:7b it raised correct
+  abstentions from 59.5% to 74.7%, with false abstentions from 9.5% to 15.4%; with qwen2.5:3b it
+  declines most answerable questions too.
+- The Qasper dev split in the benchmark catalog (`qasper-qa-dev`: 281 papers, 952 questions, 60
+  unanswerable), for tuning answer behaviour without the test questions, and
+  `benchmarks/configurations/answers/qasper-abstention.toml`.
 
 ### Changed
 

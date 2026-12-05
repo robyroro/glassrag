@@ -85,6 +85,7 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 | `premise`, `window_sentences` | `sentences`, 2 | Score windows of consecutive sentences of the cited text and keep the best (`sentences`), or the whole text as one premise (`passage`) |
 | `threshold` | 0.09 | Entailment probability at which a citation counts as entailed (chosen on SciFact for the default model; recalibrate for another model) |
 | `enforce` | `false` | Mark an answer `unsupported` when none of its citations is entailed |
+| `answerability_check` | `false` | Before answering, ask the generation model whether the sources state the answer and abstain if it says no; see [Answerability check](#answerability-check) |
 | `max_length`, `batch_size`, `threads`, `cache_dir` | 512, 16, auto, `<data_dir>/models` | Inference options |
 | **generation** | | |
 | `provider` | `none` | `none`, `ollama`, `vllm`, `llamacpp`, `openai`, `anthropic`, `gemini`, `openai_compatible` |
@@ -352,6 +353,35 @@ and larger models (DeBERTa-v3 small and base) were not distinguishable from the 
 (2026-12-04). The check stays off by default because it downloads a model and adds latency to
 every answer; `enforce` stays off because about three in ten supported citations fall below the
 threshold.
+
+## Answerability check
+
+The answer prompt tells the model to reply `INSUFFICIENT_EVIDENCE` when the sources do not
+contain the answer, but small local models often answer anyway, especially when the sources
+discuss the question's topic without answering it. With `grounding.answerability_check = true`
+the engine first sends the model the same sources and question with one more instruction: "Do
+the sources above state the answer to the question? Reply YES if they state it, NO if they do
+not. Reply with one word." If the reply starts with NO (or NONE, or `INSUFFICIENT_EVIDENCE`), the
+query abstains without generating an answer (`abstain_reason`: "the model judged that the
+sources do not answer the question"); any other reply, including an unclear one, answers as
+usual. The answer carries `answerability` with the check's `answerable`, `reply` and
+`latency_ms`.
+
+It costs one more model call per question, with a reply of at most 4 tokens but the whole
+context as input. Per request, `answerability_check: true|false` on `/query` (REST and SDKs) or
+`--check-answerable/--no-check-answerable` (CLI) overrides the setting.
+
+Whether it helps depends on the model. On 300 Qasper test questions (79 that the paper does not
+answer), with `qwen2.5:7b` it raised correct abstentions from 59.5% to 74.7% and false
+abstentions from 9.5% to 15.4%; of the 13 more answerable questions it declined, the model had
+answered only 3 correctly before, so the share of answers containing the reference fell only
+from 0.480 to 0.462 (p = 0.125). With `qwen2.5:3b` it replied NO to most questions: correct
+abstentions rose to 94.9%, but false abstentions to 65.2% and the answers containing the
+reference fell from 0.403 to 0.154. Try it on questions from your own collection, with your
+model, before turning it on. With Ollama the whole query was not slower (7B: 11.3 s p50 against
+13.0 s): the answer reuses the prompt the check has already processed, and declined questions
+skip the answer. A provider without prompt caching processes the context twice. Details are in
+the [experiment log](../research/experiment-log.md).
 
 ## Multilingual collections
 

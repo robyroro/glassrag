@@ -63,6 +63,8 @@ Release checklist:
 
 - [x] Multi-step (agentic) retrieval: the generation model writes follow-up search queries,
   measured on a public multi-hop benchmark (HotpotQA)
+- [x] Abstention on unanswerable questions: an opt-in answerability check before answering,
+  tuned on the Qasper dev split and measured on the test questions
 
 ## Later
 

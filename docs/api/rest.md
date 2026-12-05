@@ -260,6 +260,12 @@ A multi-step `/retrieval` calls the model, so it needs a generation provider and
 the key's daily query quota. See the
 [configuration guide](../guides/configuration.md#multi-step-retrieval).
 
+`/query` also accepts `answerability_check` (`true`/`false`; unset: the server's
+`grounding.answerability_check`): the model is first asked whether the sources state the answer,
+and the query abstains when it says no. The answer then has `answerability` (`answerable`,
+`reply`, `latency_ms`); it is absent (`null`) when the check did not run. See the
+[configuration guide](../guides/configuration.md#answerability-check).
+
 A query response contains `status` (`answered`, `unsupported`, `abstained`), `text`,
 `citations[]` (document, chunk, location, excerpt, retrieval rank/score and `lexical_support`),
 `invalid_citation_markers`, the full `retrieval` result, the assembled `context` (including
