@@ -598,6 +598,89 @@ Both reports were produced from a worktree whose dataset and model cache directo
 to the main checkout; the manifests' resolved paths were rewritten to the relative paths a normal
 run records. No measured value was changed.
 
+## 2026-12-04 — Multi-step retrieval on HotpotQA (`20261204T190017Z_hotpotqa-multistep`)
+
+Config: `benchmarks/configurations/multihop/hotpotqa-multistep.toml`. Dataset `hotpotqa`
+(HotpotQA distractor dev set from the pinned file, CC BY-SA 4.0): the context paragraphs of all
+7,405 questions pooled into one corpus of 66,635 paragraphs, each question judged against its two
+supporting paragraphs. A sample of 500 questions (seed 13: 394 bridge, 106 comparison), each
+searching the whole corpus. bge-small-en-v1.5, hybrid retrieval, top_k 10, document-level
+ranking. Each model ran once with single-step retrieval and once with multi-step retrieval
+(`max_steps` 2, so at most one follow-up query; quota merge, `follow_up_k` 3), where the same
+model writes the follow-up query (temperature 0, at most 48 tokens) and then the answer
+(temperature 0, at most 64 tokens). Generation ran through Ollama 0.40.19 on the GPU (Radeon RX
+6600 XT); everything else on the CPU. The whole run took 5 h 14 min.
+
+complete@k is 1 when both supporting paragraphs are in the top k.
+
+| Variant | complete@10 | complete@5 | Recall@10 | Contains answer | Token F1 | Retrieval p50 / p95 |
+|---|---:|---:|---:|---:|---:|---:|
+| single-3b | 0.780 | 0.654 | 0.886 | 0.456 | 0.115 | 0.17 / 0.19 s |
+| multi-3b | 0.794 | 0.674 | 0.893 | 0.456 | 0.117 | 1.5 / 2.1 s |
+| single-7b | 0.780 | 0.654 | 0.886 | 0.540 | 0.136 | 0.17 / 0.20 s |
+| multi-7b | 0.796 | 0.698 | 0.894 | 0.560 | 0.137 | 3.2 / 4.5 s |
+
+Single-step retrieval does not use the model, so both single variants retrieve the same
+passages.
+
+| Multi − single [95% CI], p | qwen2.5:3b | qwen2.5:7b |
+|---|---:|---:|
+| complete@10 | +0.014 [+0.002, +0.028], 0.064 | +0.016 [+0.004, +0.030], 0.021 |
+| complete@5 | +0.020 [−0.006, +0.046], 0.19 | +0.044 [+0.026, +0.064], <0.001 |
+| Recall@10 | +0.007 [+0.001, +0.014], 0.064 | +0.008 [+0.002, +0.015], 0.021 |
+| Contains answer | +0.000 [−0.026, +0.026], 1.0 | +0.020 [+0.002, +0.038], 0.053 |
+| Token F1 | +0.002 [−0.004, +0.008], 0.42 | +0.002 [−0.002, +0.006], 0.31 |
+
+Intervals: paired bootstrap; p: paired randomization test (`rag-engine benchmark compare`), not
+adjusted for the ten comparisons. For complete@10 the bootstrap interval excludes zero with the
+3B model while p is 0.064: only 11 questions change, and the two tests treat so few changes
+differently.
+
+| By question type (`scripts/multihop_analysis.py`) | single | multi-3b | multi-7b |
+|---|---:|---:|---:|
+| complete@10, bridge (394) | 0.723 | 0.741 | 0.744 |
+| complete@10, comparison (106) | 0.991 | 0.991 | 0.991 |
+| complete@5, bridge | 0.581 | 0.619 | 0.635 |
+| complete@5, comparison | 0.925 | 0.877 | 0.934 |
+
+- Every change in complete@10 is on a bridge question: 9 gained and 2 lost with the 3B model,
+  9 gained and 1 lost with the 7B model. Comparison questions name both entities, so the first
+  round already finds both paragraphs for 105 of 106.
+- The follow-up queries that helped name the bridge entity the first round had found: "Who owns
+  the Circus Circus Hotel and Casino", "Morgan Paull Blade Runner author", "Capgemini employees
+  2015". Twice the 7B model replied with the answer itself ("Charles J. Guiteau", "Billy J.
+  Kramer"), which retrieved the paragraph about that person. Losses came from follow-ups about
+  the wrong entity ("Dele Alli Tottenham Hotspur team") whose hits displaced a supporting
+  paragraph from the first round.
+- The 7B model stops more: it replied `NONE` for 345 questions (69%) and ran a follow-up for 155,
+  against 129 and 370 for the 3B model (and one repeated query). Most follow-ups were for
+  questions the first round had already answered completely (295 of 370 with 3B, 125 of 155 with
+  7B). They rarely cost a supporting paragraph from the top 10, but with the 3B model they push
+  the second comparison paragraph below rank 5 often enough to lower complete@5 on comparisons
+  (0.925 to 0.877).
+- The 7B model sometimes added `NONE` after a query ("Taipa island location query MACAU NONE");
+  the parser keeps such replies as queries.
+- With the 7B model answers contain the reference slightly more often (+2.0 points, p = 0.053);
+  with the 3B model they do not change. Exact match is 0 and token F1 low for all variants: the
+  models answer in sentences with citation markers, HotpotQA's references are a few words.
+- Cost: one generation call per question, 1.3 s p50 with the 3B model and 3.3 s with the 7B model
+  on this GPU, so retrieval p50 grows from 0.17 s to 1.5 and 3.2 s.
+
+Development: prompt, merge and round count were chosen with `qwen2.5:3b` on 80 other dev
+questions (seed 7, none in the evaluation sample) over a smaller corpus (their own paragraphs
+plus 3,000 random ones); the evaluation sample was not looked at before this run. The first
+prompt asked whether the passages already contain every needed fact; the model replied `NONE`
+to all 80 questions (and to all 60 of a first smoke run). A two-line "Found: / Search:" format
+stopped as often. The prompt that was kept says such questions usually need two facts from two
+passages and asks which needed fact is missing. With it, complete@10 on the slice was 0.800
+single-step, 0.775 with RRF over two rounds (+4/−6 questions) and 0.812 with the quota merge
+(`follow_up_k` 2 or 3). A third round mostly rephrased the second query (0.812 and 0.800), so
+`max_steps` defaults to 2.
+
+The run used a worktree at commit `c2aa571` whose dataset and model cache directories were links
+to the main checkout; the manifest's resolved paths were rewritten to the relative paths a normal
+run records. No measured value was changed. Multi-step retrieval stays off by default.
+
 ## Next experiments
 
 1. Persist the BM25 arrays across restarts if start-up rebuilds matter for large collections.
@@ -611,3 +694,6 @@ run records. No measured value was changed.
    supported or not), and on sentences that need two sources together.
 6. Measure the per-document cap on questions whose evidence spans several documents
    (multi-document QA), where source diversity should matter.
+7. Measure multi-step retrieval with a follow-up placement that keeps the first round's top
+   hits (for example after rank 5), and on MuSiQue or 2WikiMultiHopQA, whose questions need more
+   than two hops.

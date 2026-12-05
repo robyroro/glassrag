@@ -132,6 +132,17 @@ rounds and stop reasons per variant). The defaults stay as they are (multi-step 
 result shows a significant gain, and even then it stays opt-in because it adds model calls to
 retrieval.
 
+### Result
+
+Report `benchmarks/reports/20261204T190017Z_hotpotqa-multistep`. complete@10 single-step 0.780;
+multi-step 0.794 with `qwen2.5:3b` (+0.014 [+0.002, +0.028], p = 0.064; 9 questions gained, 2
+lost) and 0.796 with `qwen2.5:7b` (+0.016 [+0.004, +0.030], p = 0.021; 9 gained, 1 lost), all on
+bridge questions. With the 7B model complete@5 rose from 0.654 to 0.698 (p < 0.001) and answers
+contained the reference slightly more often (0.540 to 0.560, p = 0.053). Retrieval p50 grew from
+0.17 s to 1.5 s (3B) and 3.2 s (7B). The gain is small but consistent across both models, and the
+cost is a model call per question, so the defaults stay as they are: multi-step off, opt-in per
+configuration or request. Analysis in the experiment log.
+
 ## Out of scope
 
 - A second, smaller model for follow-up queries; learned or fine-tuned query writers.

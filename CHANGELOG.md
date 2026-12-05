@@ -15,7 +15,8 @@ All notable changes to this project are documented here. The format follows
   `top_k` hits. Per request with `multi_step` (REST, Python and TypeScript SDKs) or
   `--multi-step/--single-step` (CLI). The trace gains a `multi_step` stage with each round's query,
   new hits and latency and the stop reason. A multi-step `/retrieval` counts against the API key's
-  daily query quota.
+  daily query quota. On 500 HotpotQA questions it raised complete@10 from 0.780 to 0.794
+  (qwen2.5:3b) and 0.796 (qwen2.5:7b), at 1.5-3.2 s retrieval p50 instead of 0.17 s.
 - HotpotQA in the benchmark catalog (`hotpotqa`: the distractor dev set, all 66,635 context
   paragraphs pooled into one corpus, 7,405 questions with two supporting paragraphs each), a
   multi-hop benchmark configuration and `scripts/multihop_analysis.py`.

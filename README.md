@@ -353,6 +353,28 @@ passage. Token F1 against Qasper's free-form references is low for both and unde
 paraphrases; no model judges the answers. Generation ran on a consumer GPU (Radeon RX 6600 XT,
 8 GB); a rerun reproduced the 3B results exactly.
 
+**Multi-step retrieval on HotpotQA** (500 questions from the distractor dev set, each searching
+all 66,635 paragraphs of the pooled set; hybrid retrieval, top 10; the same model writes the
+follow-up query and the answer;
+[report](benchmarks/reports/20261204T190017Z_hotpotqa-multistep/summary.md)). complete@k is the
+share of questions with both supporting paragraphs in the top k:
+
+| Model | Retrieval | complete@10 | complete@5 | Contains answer | Retrieval p50 |
+|---|---|---:|---:|---:|---:|
+| qwen2.5:3b | single-step | 0.780 | 0.654 | 0.456 | 0.17 s |
+| qwen2.5:3b | multi-step | 0.794 | 0.674 | 0.456 | 1.5 s |
+| qwen2.5:7b | single-step | 0.780 | 0.654 | 0.540 | 0.17 s |
+| qwen2.5:7b | multi-step | 0.796 | 0.698 | 0.560 | 3.2 s |
+
+The follow-up query finds the missing paragraph for a few bridge questions (the second fact is
+about an entity named only in the first paragraph): complete@10 rises by 1.4 points with the 3B
+model (9 questions gained, 2 lost; paired randomization p = 0.064) and by 1.6 points with the 7B
+model (9 gained, 1 lost; p = 0.021). With the 7B model the second paragraph also ranks higher
+(complete@5 +4.4 points, p < 0.001) and answers contain the reference slightly more often (+2.0
+points, p = 0.053). Comparison questions name both entities and are already complete for 105 of
+106 with one round. The cost is one model call per question, which takes retrieval from 0.17 s
+to 1.5 s (3B) or 3.2 s (7B) on the GPU, so multi-step retrieval stays opt-in.
+
 The bundled **smoke corpus** (17 documents written for this project, 27 judged plus 3
 unanswerable queries) saturates — most variants score 1.0 — and only checks that the pipeline and
 metrics behave.
@@ -375,9 +397,9 @@ string-matching metrics are a coarse signal; see
 - **Evaluation coverage is limited.** Six public retrieval datasets (four English BEIR sets of
   short documents, MIRACL Swahili and Yoruba), passage-level retrieval on one long-document set
   (Qasper, English NLP papers), one multi-hop set (HotpotQA, Wikipedia paragraphs) and a toy
-  corpus. Answer quality has been measured on Qasper with
-  two small local models, using string-matching metrics only, and no claims are made about
-  quality relative to other systems.
+  corpus. Answer quality has been measured on Qasper and HotpotQA with two small local models,
+  using string-matching metrics only, and no claims are made about quality relative to other
+  systems.
 - **Small local models often answer unanswerable questions.** On Qasper, qwen2.5:3b and 7b
   declined about half of the questions the paper does not answer, and qwen2.5:3b left citation
   markers out of most answers.
