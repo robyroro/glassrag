@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- GitHub Actions is no longer used: the CI and Security workflows are disabled (their files stay
+  in `.github/workflows/`) and Dependabot version updates are removed. Tests, linting, type
+  checks, `pip-audit` and the license check run locally before a merge.
+
 ## [0.6.0] - 2026-12-05
 
 ### Added
