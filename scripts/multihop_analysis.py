@@ -2,12 +2,12 @@
 
     uv run python scripts/multihop_analysis.py benchmarks/reports/<run> --pair single-3b:multi-3b
 
-Reads ``per_query.jsonl`` and the dataset named in the manifest (for ``metadata.type``, relative
-to the current directory). For each variant and question type it prints complete@10, recall@10
-and the answer scores; for multi-step variants the share of questions that ran a follow-up round,
-the stop reasons and the follow-up generation latency; for each ``--pair`` the questions where
-the second variant gained or lost a complete retrieval. Paired significance tests come from
-``rag-engine benchmark compare``.
+Reads ``per_query.jsonl`` and the dataset named in the manifest, for ``metadata.type`` (the
+manifest abbreviates the home directory as ``~``). For each variant and question type it prints
+complete@10, recall@10 and the answer scores; for multi-step variants the share of questions that
+ran a follow-up round, the stop reasons and the follow-up generation latency; for each ``--pair``
+the questions where the second variant gained or lost a complete retrieval. Paired significance
+tests come from ``rag-engine benchmark compare``.
 """
 
 from __future__ import annotations
@@ -36,7 +36,8 @@ def main() -> None:
     args = parser.parse_args()
 
     manifest = json.loads((args.report / "manifest.json").read_text(encoding="utf-8"))
-    dataset = load_beir(Path(manifest["dataset"]["path"]), manifest["dataset"]["split"])
+    dataset_path = Path(manifest["dataset"]["path"]).expanduser()
+    dataset = load_beir(dataset_path, manifest["dataset"]["split"])
     kinds = {q.id: str(q.metadata.get("type", "all")) for q in dataset.queries}
     rows = [
         json.loads(line)

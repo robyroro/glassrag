@@ -273,6 +273,16 @@ retrieval costs one model call per follow-up round; on `/retrieval` it counts ag
 key's daily query quota, like `/query`. The trace records a `multi_step` stage with each round's
 query, its new hits, retrieval and generation latency, and the stop reason.
 
+On 500 HotpotQA questions searching 66,635 Wikipedia paragraphs (hybrid retrieval, top 10), one
+follow-up round raised the share of questions with both supporting paragraphs in the top 10 from
+0.780 to 0.794 with `qwen2.5:3b` and to 0.796 with `qwen2.5:7b` (p = 0.064 and 0.021), all on
+questions whose second fact is about an entity named in the first passage. The 7B model also
+ranked the second paragraph higher (both in the top 5: 0.654 to 0.698) and replied `NONE` for 69%
+of the questions, the 3B model for 26%. Retrieval p50 went from 0.17 s to 1.5 s (3B) and 3.2 s
+(7B) on a consumer GPU. Turn it on where questions combine facts from several documents and a
+few seconds per retrieval are acceptable; for single-fact questions it adds latency for little
+gain. Details are in the [experiment log](../research/experiment-log.md).
+
 Passages are retrieved content and can influence the follow-up query. The query only searches
 the same collection, under the same filters and access groups as the request, so a misleading
 passage can waste a round but cannot reach other documents.
