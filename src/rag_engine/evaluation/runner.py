@@ -36,6 +36,7 @@ from typing import Any
 
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 
+from rag_engine import __version__
 from rag_engine.config import Settings
 from rag_engine.core.errors import ConfigurationError, InvalidInputError
 from rag_engine.core.models import MAX_QUERY_CHARS, IngestionStatus, RetrievedChunk
@@ -235,7 +236,6 @@ def git_state(directory: Path | None = None) -> dict[str, Any]:
 
 def _versions() -> dict[str, str | None]:
     packages = [
-        "rag-engine",
         "numpy",
         "pydantic",
         "fastembed",
@@ -243,7 +243,7 @@ def _versions() -> dict[str, str | None]:
         "qdrant-client",
         "pypdf",
     ]
-    versions: dict[str, str | None] = {}
+    versions: dict[str, str | None] = {"rag-engine": __version__}
     for name in packages:
         try:
             versions[name] = importlib_metadata.version(name)
