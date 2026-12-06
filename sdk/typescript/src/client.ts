@@ -42,7 +42,7 @@ import type {
   WaitOptions,
 } from "./types.js";
 
-export const VERSION = "0.6.0";
+export const VERSION = "0.7.0";
 export const DEFAULT_BASE_URL = "http://127.0.0.1:8000";
 export const API_KEY_ENV = "RAG_ENGINE_API_KEY";
 
