@@ -3,8 +3,8 @@
 #
 #   rag-engine benchmark run benchmarks/configurations/graph/musique-placement.toml
 #
-# Same sample, embedding model and retrieval as multihop/musique-graph.toml (500 questions, seed 13,
-# hybrid, top_k = 10).
+# Same sample, embedding model and retrieval as multihop/musique-graph.toml (500
+# questions, seed 13, hybrid, top_k = 10).
 # Variants: single (no graph expansion), graph (the placement of the first graph reports: two
 # linked chunks at ranks 2 and 4) and graph-placed (the placement chosen on the development data:
 # one linked chunk at rank 6; see the experiment log, 2026-12-06).
