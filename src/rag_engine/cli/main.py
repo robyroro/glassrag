@@ -447,6 +447,13 @@ def retrieve(
             help="Retrieve in rounds with follow-up queries the generation model writes.",
         ),
     ] = None,
+    graph: Annotated[
+        bool | None,
+        typer.Option(
+            "--graph/--no-graph",
+            help="Place chunks linked to the top hits by shared names among the hits.",
+        ),
+    ] = None,
     filter_: Annotated[
         list[str] | None, typer.Option("--filter", help="key=value (repeatable)")
     ] = None,
@@ -465,6 +472,7 @@ def retrieve(
                 rerank=rerank,
                 filters=_parse_filters(filter_),
                 multi_step=multi_step,
+                graph=graph,
             )
         if json_output:
             _print_json(result.model_dump(mode="json"))
@@ -491,6 +499,12 @@ def retrieve(
                     for number, step in enumerate(stage.detail["rounds"], start=1):
                         typer.echo(f"  round {number}: {step['query']} ({step['new_hits']} new)")
                     typer.echo(f"  stopped: {stage.detail['stop_reason']}")
+                if stage.name == "graph":
+                    for placed in stage.detail["placed"]:
+                        typer.echo(
+                            f"  placed {placed['chunk_id']} (link {placed['link']:.2f}, "
+                            f"query {placed['query']:.2f})"
+                        )
             typer.echo(f"{'total':<17} {result.trace.total_latency_ms:>9.2f} ms")
         for warning in result.trace.warnings:
             _err(f"warning: {warning}")
@@ -524,6 +538,13 @@ def query(
             help="Retrieve in rounds with follow-up queries the generation model writes.",
         ),
     ] = None,
+    graph: Annotated[
+        bool | None,
+        typer.Option(
+            "--graph/--no-graph",
+            help="Place chunks linked to the top hits by shared names among the hits.",
+        ),
+    ] = None,
     check_answerable: Annotated[
         bool | None,
         typer.Option(
@@ -547,6 +568,7 @@ def query(
                     mode=mode,
                     rerank=rerank,
                     multi_step=multi_step,
+                    graph=graph,
                     answerability_check=check_answerable,
                 ):
                     if event.type == "delta":
@@ -562,6 +584,7 @@ def query(
                     mode=mode,
                     rerank=rerank,
                     multi_step=multi_step,
+                    graph=graph,
                     answerability_check=check_answerable,
                 )
         if answer is None:

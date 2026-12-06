@@ -70,7 +70,10 @@ trust boundaries and threats we design against, what is implemented, and what is
   steer which chunks are linked (by naming other entities), but neighbours come only from the
   same collection and are checked against the request's filters and access groups in the
   metadata store, so a crafted document can only change the order of visible hits. The graph
-  holds every chunk's entity keys in memory (no chunk text).
+  holds every chunk's entity keys in memory (no chunk text). Any caller can ask for it per
+  request (`graph: true`) even when the server default is off, and it is not charged against the
+  query quota: the first such request after a write rebuilds the collection's graph (seconds per
+  100k chunks, about 1.5 KB of memory per chunk), and later ones reuse it until the next write.
 - The answerability check (opt-in) asks the model, with the same sources as the answer, whether
   they state the answer. An injected instruction can make it reply NO, so the query abstains, or
   YES, so it answers as it would without the check; it adds no capability beyond the answer

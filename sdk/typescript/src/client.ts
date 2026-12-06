@@ -238,7 +238,7 @@ async function* pages<T>(fetchPage: (offset: number) => Promise<Page<T>>): Async
   }
 }
 
-const RETRIEVE_KEYS = ["top_k", "mode", "filters", "rerank", "candidate_k", "multi_step"] as const;
+const RETRIEVE_KEYS = ["top_k", "mode", "filters", "rerank", "candidate_k", "multi_step", "graph"] as const;
 const QUERY_KEYS = [
   "top_k",
   "mode",
@@ -248,6 +248,7 @@ const QUERY_KEYS = [
   "temperature",
   "max_tokens",
   "multi_step",
+  "graph",
   "answerability_check",
 ] as const;
 const RUN_KEYS = [

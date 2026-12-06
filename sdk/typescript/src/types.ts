@@ -534,6 +534,8 @@ export interface RetrieveOptions extends RequestOptions {
   candidate_k?: number;
   /** Retrieve in rounds with follow-up queries the generation model writes (server default when unset). */
   multi_step?: boolean;
+  /** Place chunks linked to the top hits by shared names among the hits; no model (server default when unset). */
+  graph?: boolean;
 }
 
 export interface QueryOptions extends RequestOptions {
@@ -546,6 +548,8 @@ export interface QueryOptions extends RequestOptions {
   max_tokens?: number;
   /** Retrieve in rounds with follow-up queries the generation model writes (server default when unset). */
   multi_step?: boolean;
+  /** Place chunks linked to the top hits by shared names among the hits; no model (server default when unset). */
+  graph?: boolean;
   /** Ask the model first whether the sources state the answer; abstain if not (server default when unset). */
   answerability_check?: boolean;
 }

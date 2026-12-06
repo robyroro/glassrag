@@ -1085,11 +1085,14 @@ class RAGEngine:
         candidate_k: int | None = None,
         access_groups: frozenset[str] | None = None,
         multi_step: bool | None = None,
+        graph: bool | None = None,
     ) -> RetrievalResult:
         """Retrieve chunks; ``access_groups`` (a caller's) limits them to documents it may see.
 
         With ``multi_step`` (default: ``retrieval.multi_step.enabled``) retrieval runs in rounds
-        whose follow-up queries the generation model writes (see ``retrieval.multistep``).
+        whose follow-up queries the generation model writes (see ``retrieval.multistep``). With
+        ``graph`` (default: ``retrieval.graph.enabled``) chunks linked to the top hits by shared
+        entities are placed among them (see ``retrieval.graph``).
         """
         if isinstance(query, RetrievalRequest):
             request = query
@@ -1097,6 +1100,8 @@ class RAGEngine:
                 request = request.model_copy(update={"access_groups": access_groups})
             if multi_step is not None:
                 request = request.model_copy(update={"multi_step": multi_step})
+            if graph is not None:
+                request = request.model_copy(update={"graph": graph})
         else:
             if collection is None:
                 raise InvalidInputError("collection is required")
@@ -1110,6 +1115,7 @@ class RAGEngine:
                     rerank=rerank,
                     candidate_k=candidate_k,
                     multi_step=multi_step,
+                    graph=graph,
                     access_groups=access_groups,
                 )
             except ValueError as exc:
@@ -1125,10 +1131,12 @@ class RAGEngine:
                 result = self.pipeline.retrieve(request)
             else:
                 result = self._multi_step(request, generator, span)
-            graph = self.settings.retrieval.graph
-            if graph.enabled:
+            if self.uses_graph(request.graph):
                 result = GraphExpander(
-                    cache=self.graph_cache, store=self.store, sparse=self.sparse, settings=graph
+                    cache=self.graph_cache,
+                    store=self.store,
+                    sparse=self.sparse,
+                    settings=self.settings.retrieval.graph,
                 ).expand(request, result, top_k=request.top_k or self.settings.retrieval.top_k)
                 stage = result.trace.stage("graph")
                 if stage is not None:
@@ -1155,6 +1163,10 @@ class RAGEngine:
     def uses_multi_step(self, requested: bool | None) -> bool:
         """Whether a request with ``multi_step=requested`` retrieves in rounds."""
         return self.settings.retrieval.multi_step.enabled if requested is None else requested
+
+    def uses_graph(self, requested: bool | None) -> bool:
+        """Whether a request with ``graph=requested`` runs graph expansion."""
+        return self.settings.retrieval.graph.enabled if requested is None else requested
 
     def _multi_step(
         self, request: RetrievalRequest, generator: GenerationProvider, span: Span
@@ -1306,6 +1318,7 @@ class RAGEngine:
         options: GenerationOptions | None = None,
         access_groups: frozenset[str] | None = None,
         multi_step: bool | None = None,
+        graph: bool | None = None,
         answerability_check: bool | None = None,
     ) -> Answer:
         """Retrieve evidence, assemble context, generate an answer and validate its citations.
@@ -1326,6 +1339,7 @@ class RAGEngine:
                 rerank=rerank,
                 access_groups=access_groups,
                 multi_step=multi_step,
+                graph=graph,
             )
             context = self.assembler.assemble(
                 retrieval.hits, budget_tokens=budget_tokens, query=question
@@ -1394,6 +1408,7 @@ class RAGEngine:
         options: GenerationOptions | None = None,
         access_groups: frozenset[str] | None = None,
         multi_step: bool | None = None,
+        graph: bool | None = None,
         answerability_check: bool | None = None,
     ) -> Iterator[QueryEvent]:
         """Like :meth:`query` but yields retrieval, context, text deltas and the final answer.
@@ -1415,6 +1430,7 @@ class RAGEngine:
                     rerank=rerank,
                     access_groups=access_groups,
                     multi_step=multi_step,
+                    graph=graph,
                 )
             yield QueryEvent("retrieval", retrieval)
             context = self.assembler.assemble(

@@ -324,8 +324,10 @@ expansion runs on the merged rounds), and the trace records a `graph` stage with
 entities, neighbour count, the placed chunks and their link and query scores, and whether the
 graph was rebuilt.
 
-It is off by default; turn it on with `retrieval.graph.enabled = true` (server-wide; there is no
-per-request switch yet). The extractor relies on capitalization, so in scripts without case
+It is off by default. Turn it on for every request with `retrieval.graph.enabled = true`, or per
+request with `graph: true` (REST and SDKs) or `--graph` (CLI); `graph: false` turns it off for
+one request. It calls no model, so a graph request is not charged against the query quota. The
+extractor relies on capitalization, so in scripts without case
 (Chinese, Japanese, Arabic, ...) chunks are linked only through document titles, and documents
 whose titles are file names gain little.
 

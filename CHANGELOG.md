@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Graph expansion per request: `graph` on `/retrieval` and `/query`, `graph=` on
+  `RAGEngine.retrieve`, `query` and `stream_query` and in both SDKs (`graph` option in the
+  TypeScript SDK), and `--graph/--no-graph` on `rag-engine retrieve` and `query`. Unset, the
+  server's `retrieval.graph.enabled` applies; the CLI trace lists the placed chunks.
+
 ## [0.7.0] - 2026-12-06
 
 ### Added

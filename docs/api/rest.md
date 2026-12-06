@@ -260,6 +260,13 @@ A multi-step `/retrieval` calls the model, so it needs a generation provider and
 the key's daily query quota. See the
 [configuration guide](../guides/configuration.md#multi-step-retrieval).
 
+Both also accept `graph` (`true`/`false`; unset: the server's `retrieval.graph.enabled`): chunks
+linked to the top hits by shared entities (document titles and names) are placed among the hits,
+and the trace gains a `graph` stage (`detail.placed[]` with each placed chunk's `chunk_id`, `link`
+and `query` scores, plus the seed, entity and neighbour counts and whether the graph was rebuilt).
+It calls no model and is not charged against the query quota. See the
+[configuration guide](../guides/configuration.md#graph-expansion).
+
 `/query` also accepts `answerability_check` (`true`/`false`; unset: the server's
 `grounding.answerability_check`): the model is first asked whether the sources state the answer,
 and the query abstains when it says no. The answer then has `answerability` (`answerable`,
