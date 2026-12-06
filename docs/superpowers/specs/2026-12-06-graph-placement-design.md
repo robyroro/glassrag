@@ -71,3 +71,14 @@ configuration guide.
 
 Incremental or background graph updates, LLM entity extraction, learned placement or a
 reranker over the linked chunks, and per-request placement settings.
+
+## Outcome
+
+The development data chose `expand_k` 1, `first_rank` 6 and no ratio (MuSiQue slice complete@10
+0.233 → 0.292, NFCorpus dev nDCG@10 −0.13 points). On the evaluation sets it passed the rule:
+complete@10 0.228 → 0.268 (MuSiQue) and 0.780 → 0.834 (HotpotQA), p < 0.001, no hop count or
+question type down, nDCG@10 and MRR@10 on SciFact and NFCorpus within 0.04 points (p > 0.4). The
+defaults changed accordingly; `first_rank` is lowered when `top_k` is too small for it (rank 5 at
+the engine's default `top_k` 5, not measured). Graph expansion stays off until the next item.
+See the experiment log, 2026-12-06.
+

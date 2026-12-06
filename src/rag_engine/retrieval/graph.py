@@ -18,6 +18,7 @@ without any model, and places the best-linked chunks among the hits:
 4. the top ``expand_k`` neighbours are placed from rank ``first_rank`` on, taking turns with the
    remaining hits (with ``first_rank`` 2: the first hit, the best neighbour, the second hit, ...);
    the hits above ``first_rank`` keep their ranks and the hits fill the rest up to ``top_k``.
+   ``first_rank`` is lowered when needed so the placed chunks fit within ``top_k``.
 
 The graph is derived from the stored chunks and kept in memory per collection, keyed by the
 collection's revision: the first graph query after any write rebuilds it. Neighbours are limited
@@ -362,8 +363,13 @@ class GraphExpander:
         *,
         first_rank: int = 2,
     ) -> list[RetrievedChunk]:
-        """Hits above ``first_rank`` stay; from there placed chunks and hits take turns."""
+        """Hits above ``first_rank`` stay; from there placed chunks and hits take turns.
+
+        ``first_rank`` is lowered when needed so every placed chunk lands within ``top_k`` (with
+        ``top_k`` 5 and one placed chunk: rank 5).
+        """
         graph_hits = [hit for _, hit in placed]
+        first_rank = max(2, min(first_rank, top_k - 2 * (len(graph_hits) - 1)))
         head = list(hits[: first_rank - 1])
         kept = {hit.chunk.id for hit in head}
         tail = [hit for hit in graph_hits if hit.chunk.id not in kept]

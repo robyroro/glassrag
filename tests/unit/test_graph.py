@@ -108,7 +108,7 @@ def _engine(tmp_path: Path, generator: FakeGenerator | None = None, **graph: obj
         retrieval={
             "mode": "sparse",
             "top_k": 3,
-            "graph": {"enabled": True, "seed_k": 1, "expand_k": 1, **graph},
+            "graph": {"enabled": True, "seed_k": 1, "expand_k": 1, "first_rank": 2, **graph},
         },
     )
     engine.create_collection("c")
@@ -339,6 +339,17 @@ def test_placement_from_a_later_rank_keeps_the_first_hits() -> None:
     linked = [(_Neighbour(h.chunk.id, 1.0, 0.0, 1.0), h) for h in _hits("be")]
     ids = [h.chunk.id for h in GraphExpander._place(hits, linked, 6, first_rank=3)]
     assert ids == ["a", "b", "e", "c", "d", "f"]
+
+
+def test_placement_fits_within_top_k() -> None:
+    from rag_engine.retrieval.graph import _Neighbour
+
+    hits = _hits("abcdef")
+    one = [(_Neighbour("x", 1.0, 0.0, 1.0), _hits("x")[0])]
+    two = [(_Neighbour(h.chunk.id, 1.0, 0.0, 1.0), h) for h in _hits("xy")]
+    assert [h.chunk.id for h in GraphExpander._place(hits, one, 5, first_rank=6)] == list("abcdx")
+    assert [h.chunk.id for h in GraphExpander._place(hits, two, 5, first_rank=6)] == list("abxcy")
+    assert [h.chunk.id for h in GraphExpander._place(hits, one, 10, first_rank=6)][5] == "x"
 
 
 def test_min_query_ratio_drops_linked_chunks_that_miss_the_question(tmp_path: Path) -> None:
