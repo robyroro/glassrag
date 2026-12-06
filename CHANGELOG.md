@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-06
+
 ### Added
 
 - MuSiQue-Ans in the benchmark catalog (`musique`: the dev set, the paragraphs of all 2,417
