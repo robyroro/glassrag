@@ -56,17 +56,17 @@ feature earns a default.
 Graph expansion runs after retrieval (single-step or multi-step) and before the result is
 returned:
 
-1. **Seeds**: the top `seed_k` hits (default 5), weight `1 / rank`.
+1. **Seeds**: the top `seed_k` hits (default 3), weight `1 / rank`.
 2. **Neighbours**: every chunk that shares a usable entity with a seed. A link counts fully when
    one side is *about* the entity and the other mentions it (the seed mentions Steve Hillage, the
    neighbour is the Steve Hillage page, or the other way round); two chunks that both mention it,
-   or are both about it, count `co_mention_weight` (default chosen on the slice; 0 disables).
+   or are both about it, count `co_mention_weight` (default 0.25; 0 disables).
    `graph(c) = Σ_seeds w_s · Σ_shared e weight(e) · link(s, c, e)`. Seeds are not neighbours.
 3. **Query match**: neighbours are many (an album page names its label, producer, studio and
    country) and the question says which one is wanted ("spouse"). Each neighbour's BM25 score for
    the query is computed on the collection's BM25 index restricted to the neighbours. The final
    score is `graph(c) / max graph + query_weight · bm25(c) / max bm25`.
-4. **Placement**: the top `expand_k` neighbours (default 3) are interleaved with the original hits
+4. **Placement**: the top `expand_k` neighbours (default 2) are interleaved with the original hits
    the way multi-step's quota merge places a follow-up round: original 1st, neighbour 1st,
    original 2nd, neighbour 2nd, ... and the original hits fill the rest up to `top_k`. A neighbour
    that is already among the hits further down moves up to its slot.
@@ -82,8 +82,8 @@ reciprocal rank (`score_kind` `merged_graph`).
 
 ## Configuration
 
-`[retrieval.graph]`: `enabled` (false), `seed_k` (5), `expand_k` (3), `max_entity_chunks` (50),
-`co_mention_weight`, `query_weight` (defaults set from the development slice). Server-wide only
+`[retrieval.graph]`: `enabled` (false), `seed_k` (3), `expand_k` (2), `max_entity_chunks` (50),
+`co_mention_weight` (0.25), `query_weight` (1.0), set from the development slice. Server-wide only
 in this item: per-request switches, console controls and SDK parameters wait until the feature
 has earned them. It needs no model and no extra dependency, so it works without `[generation]`
 and composes with multi-step retrieval (graph expansion runs on the merged rounds).

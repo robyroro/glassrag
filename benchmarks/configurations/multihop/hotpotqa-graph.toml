@@ -1,0 +1,30 @@
+# Graph expansion on HotpotQA (distractor dev, pooled), retrieval only. No model is needed.
+# Fetch the dataset with: rag-engine benchmark datasets fetch hotpotqa
+#
+#   rag-engine benchmark run benchmarks/configurations/multihop/hotpotqa-graph.toml
+#
+# Same sample, embedding model and retrieval as hotpotqa-multistep.toml (500 questions, seed 13,
+# hybrid, top_k = 10). Graph expansion uses its defaults, which were chosen on a MuSiQue
+# development slice: HotpotQA tests that choice out of sample.
+
+name = "hotpotqa-graph"
+dataset = "../../datasets/hotpotqa"
+split = "dev"
+k_values = [2, 5, 10]
+seed = 13
+max_queries = 500
+
+[base.embedding]
+provider = "fastembed"
+model = "BAAI/bge-small-en-v1.5"
+
+[base.retrieval]
+mode = "hybrid"
+top_k = 10
+
+[[variants]]
+name = "single"
+
+[[variants]]
+name = "graph"
+retrieval = { graph = { enabled = true } }

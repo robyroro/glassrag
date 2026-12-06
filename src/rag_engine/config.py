@@ -216,9 +216,9 @@ class GraphSettings(_Section):
     """
 
     enabled: bool = False
-    seed_k: int = Field(default=5, ge=1, le=50, description="Top hits whose entities are followed.")
+    seed_k: int = Field(default=3, ge=1, le=50, description="Top hits whose entities are followed.")
     expand_k: int = Field(
-        default=3, ge=1, le=50, description="Linked chunks placed among the hits."
+        default=2, ge=1, le=50, description="Linked chunks placed among the hits."
     )
     max_entity_chunks: int = Field(
         default=50,
