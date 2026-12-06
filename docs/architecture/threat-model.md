@@ -130,7 +130,8 @@ trust boundaries and threats we design against, what is implemented, and what is
 - Log records pass through a redaction filter for common credential shapes; the engine logs IDs,
   counts and timings, not document text.
 - Provider error messages are truncated and never include request headers.
-- CI includes secret scanning (TruffleHog) and `.gitignore` excludes `.env` and local data.
+- `.gitignore` excludes `.env` and local data. Up to 0.6.0 every change was also scanned for
+  secrets (TruffleHog) in GitHub Actions, which is now turned off.
 
 ### Injection into storage
 
@@ -146,8 +147,10 @@ trust boundaries and threats we design against, what is implemented, and what is
 
 ### Dependency and supply-chain risk
 
-- Locked dependencies (`uv.lock`), weekly `pip-audit`, Dependabot, and license checks in CI.
-  GitHub Actions are pinned to commit SHAs.
+- Locked dependencies (`uv.lock`); `pip-audit` and the license check (`make audit`,
+  `make licenses`) run locally. Up to 0.6.0 they also ran in GitHub Actions (pinned to commit
+  SHAs) and Dependabot proposed updates; both are now turned off, so dependency updates are
+  manual.
 
 ### Telemetry
 

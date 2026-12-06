@@ -73,8 +73,8 @@ an interrupted write can never surface deleted content. Details:
 
 ## Requirements
 
-- Python 3.12 or newer (tested locally on 3.12 and 3.14 on Windows 11; the CI workflow targets
-  Linux and Windows but has not run yet because the repository has no remote)
+- Python 3.12 or newer (tested on 3.12 and 3.14 on Windows 11; up to 0.6.0 every change was also
+  tested on Linux with 3.12-3.14 in GitHub Actions, which is now turned off)
 - [uv](https://docs.astral.sh/uv/) for development (pip works for installation)
 - About 70 MB of disk for the default embedding model (plus about 80 MB if the optional reranker
   is enabled), downloaded on first use from the Hugging Face Hub
@@ -198,8 +198,8 @@ docker compose --profile ollama up --build   # also run Ollama
 ```
 
 The stack has been run end to end (ingestion, sparse/dense/hybrid retrieval with filters,
-grounded answers with streaming, restart persistence, CLI inside the container), and CI runs
-`scripts/compose_smoke.sh` against it. Configuration for the Ollama profile, upgrades and backups
+grounded answers with streaming, restart persistence, CLI inside the container), and
+`scripts/compose_smoke.sh` checks it (it ran in GitHub Actions on every change up to 0.6.0). Configuration for the Ollama profile, upgrades and backups
 are in [docs/guides/deployment.md](docs/guides/deployment.md).
 
 ## Evaluation
