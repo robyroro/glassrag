@@ -193,6 +193,14 @@ single-step and multi-step retrieval on 500 of them. The authors distribute MuSi
 Drive, so the catalog downloads it from a Hugging Face mirror pinned to a commit and verified by
 SHA-256 (a second, independent mirror holds the same file).
 
+Graph expansion is measured on both: `benchmarks/configurations/multihop/musique-graph.toml`
+compares single-step retrieval, graph expansion and graph expansion on top of multi-step retrieval
+(answers from qwen2.5:7b for the first two), and `hotpotqa-graph.toml` compares single-step
+retrieval with graph expansion, retrieval only. Per-query rows of a graph variant carry a `graph`
+object (neighbour and entity counts, the placed documents, the build time when the query built
+the graph). `benchmarks/configurations/graph/scifact-graph-check.toml` and
+`nfcorpus-graph-check.toml` measure what it costs on single-hop questions.
+
 Query routing (`retrieval.mode = "auto"`) needs no new run: it picks one of the modes a suite
 already ran on the same index, so its per-query score is that mode's score.
 `scripts/routing_analysis.py SUITE_REPORT` routes every query of a suite report with `bm25`,

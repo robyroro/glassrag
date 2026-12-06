@@ -120,3 +120,12 @@ LLM entity or relation extraction, personalized PageRank over the whole graph, p
 graph or updating it incrementally, per-request switches and console or SDK controls, entity
 linking across spellings ("Hillage" alone, aliases), and graph-based answers (community
 summaries).
+
+## Outcome
+
+Both multi-hop sets passed the rule (complete@10: MuSiQue 0.228 → 0.286, HotpotQA 0.780 → 0.852,
+p < 0.001; no hop count or question type fell; build 22–38 s per 100k chunks). A check the rule
+had left out, single-hop BEIR sets, showed nDCG@10 −0.7 (SciFact, p = 0.11) and −1.1 points
+(NFCorpus, p < 0.001), and MRR@10 fell by one to two points on every set, so the default stays
+off and the feature is documented as opt-in for multi-hop collections. See the experiment log,
+2026-12-06.

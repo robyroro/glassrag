@@ -70,8 +70,11 @@ Release checklist:
 
 - [x] Multi-step retrieval on questions that need more than two hops (MuSiQue): more rounds
   measured against the default; the defaults stay
+- [x] Graph-based retrieval: opt-in expansion over a rule-based entity graph, measured on
+  MuSiQue and HotpotQA (and on single-hop sets, where it costs, so it stays off by default)
 
 ## Later
 
-Graph-based retrieval, multimodal ingestion, distributed indexing, additional
-vector stores, external data connectors and access control finer than per-document groups.
+Graph expansion that keeps the first hits in place and updates incrementally, multimodal
+ingestion, distributed indexing, additional vector stores, external data connectors and access
+control finer than per-document groups.

@@ -14,6 +14,15 @@ All notable changes to this project are documented here. The format follows
   and `benchmarks/configurations/multihop/musique-multistep.toml`. On 500 questions multi-step
   retrieval raised complete@10 from 0.228 to 0.246 with qwen2.5:7b (p = 0.004) and to 0.238 with
   qwen2.5:3b (p = 0.27); a third round added one question, so the defaults do not change.
+- Opt-in graph expansion (`[retrieval.graph]`, off by default): after retrieval, chunks linked to
+  the top hits by the names they share (document titles and capitalized phrases, no model) are
+  scored by their links and their BM25 match with the query and placed among the hits. The entity
+  graph is built in memory from the stored chunks and rebuilt after a write; filters and access
+  groups apply, it composes with multi-step retrieval and the trace gets a `graph` stage. On 500
+  questions complete@10 rose from 0.228 to 0.286 on MuSiQue and from 0.780 to 0.852 on HotpotQA
+  (p < 0.001), but nDCG@10 fell by about a point on SciFact and NFCorpus, so it stays off.
+  Benchmark configurations in `benchmarks/configurations/multihop/*-graph.toml` and
+  `benchmarks/configurations/graph/`.
 
 ### Changed
 

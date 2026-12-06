@@ -13,7 +13,8 @@ rag_engine/
 ├── chunking/        strategies returning character spans; chunk construction with provenance
 ├── embeddings/      FastEmbed (ONNX) and a hashing baseline
 ├── storage/         SQLite metadata + inverted index; Qdrant and in-memory vector stores
-├── retrieval/       lexical tokenizer, BM25, dense retriever, fusion, query processing, pipeline
+├── retrieval/       lexical tokenizer, BM25, dense retriever, fusion, query processing, pipeline,
+│                    multi-step rounds, entity graph expansion
 ├── reranking/       cross-encoder reranker (FastEmbed)
 ├── context/         context assembly under a token budget
 ├── grounding/       prompt construction, citation extraction/validation, lexical support

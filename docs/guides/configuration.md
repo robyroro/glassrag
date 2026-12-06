@@ -61,6 +61,9 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 | `multi_step.enabled` | `false` | Retrieve in rounds whose follow-up queries the generation model writes; needs `[generation]` (see [Multi-step retrieval](#multi-step-retrieval)) |
 | `multi_step.max_steps`, `.merge`, `.follow_up_k` | 2, `quota`, 3 | Rounds including the first; how rounds are combined (`quota`: each follow-up's top `follow_up_k` hits get a place, or `rrf`) |
 | `multi_step.context_passages`, `.passage_words`, `.max_query_tokens` | 6, 120, 48 | What the model reads before writing a follow-up query, and the reply's token limit |
+| `graph.enabled` | `false` | Place chunks linked to the top hits by shared entities among the hits; no model needed (see [Graph expansion](#graph-expansion)) |
+| `graph.seed_k`, `.expand_k` | 3, 2 | Top hits whose entities are followed; linked chunks placed among the hits |
+| `graph.max_entity_chunks`, `.co_mention_weight`, `.query_weight` | 50, 0.25, 1.0 | Entities linked to more chunks are not followed; weight of links between chunks that both mention an entity; weight of a linked chunk's BM25 match with the query |
 | `fusion` | `rrf` | `rrf` or `convex` (min-max normalized weighted sum) |
 | `rrf_k`, `dense_weight`, `sparse_weight` | 60, 1.0, 1.0 | Fusion parameters |
 | `sparse.k1`, `sparse.b` | 1.2, 0.75 | BM25 parameters |
@@ -294,6 +297,53 @@ round never completes; keep the default of 2. Retrieval p50 went from 0.07 s to 
 Passages are retrieved content and can influence the follow-up query. The query only searches
 the same collection, under the same filters and access groups as the request, so a misleading
 passage can waste a round but cannot reach other documents.
+
+## Graph expansion
+
+Multi-hop questions often need a passage that the question does not describe but a passage it
+does describe names: "Who is the spouse of the Green performer?" finds the album page, which
+mentions Steve Hillage, whose page names his spouse. Graph expansion follows such names without
+a model:
+
+- every chunk is *about* its document's title (also without a trailing "(...)" and before a
+  comma) and *mentions* the proper-noun phrases in its text (runs of capitalized words, plus any
+  shorter part of a run that is some chunk's title);
+- after retrieval, the entities of the top `seed_k` hits lead to linked chunks. A link weighs 1
+  when one chunk mentions what the other is about, and `co_mention_weight` when both mention it
+  (or are both about it); rarer entities weigh more, and entities linked to more than
+  `max_entity_chunks` chunks are not followed;
+- linked chunks are ranked by their link score plus `query_weight` times their BM25 match with
+  the question (each scaled to the best one), and the top `expand_k` take turns with the hits
+  like a follow-up round of multi-step retrieval (first hit, best linked chunk, second hit, ...);
+  the hits fill the rest of `top_k`.
+
+The entity graph is built in memory from the stored chunks on the first graph query of a
+collection and rebuilt on the first query after any write (21,523 chunks: 4.7 s). Neighbours
+respect the request's filters and access groups. It composes with multi-step retrieval (graph
+expansion runs on the merged rounds), and the trace records a `graph` stage with the seeds,
+entities, neighbour count, the placed chunks and their link and query scores, and whether the
+graph was rebuilt.
+
+It is off by default; turn it on with `retrieval.graph.enabled = true` (server-wide; there is no
+per-request switch yet). The extractor relies on capitalization, so in scripts without case
+(Chinese, Japanese, Arabic, ...) chunks are linked only through document titles, and documents
+whose titles are file names gain little.
+
+On 500 MuSiQue questions (two to four paragraphs each, 21,100 paragraphs, hybrid retrieval, top
+10), graph expansion raised the share of questions with every supporting paragraph in the top 10
+from 0.228 to 0.286 (p < 0.001), more than a follow-up query from qwen2.5:7b (0.246) at 4.5 ms
+instead of 2.2 s per question; on top of multi-step retrieval it reached 0.304. On 500 HotpotQA
+questions (66,635 paragraphs), with the settings chosen on MuSiQue, it raised the same share from
+0.780 to 0.852 (p < 0.001). Building the graph took 4.7 s for 21,523 chunks and 26 s for 68,257
+(about 100 MiB).
+
+It stays off by default because placing two linked chunks at ranks 2 and 4 costs where the first
+hits are already right: the original hits at ranks 2 and 3 move down, so MRR@10 fell by one to two
+points on both multi-hop sets, and nDCG@10 fell by 0.7 points on SciFact (p = 0.11) and 1.1 on
+NFCorpus (p < 0.001), whose questions need one passage. The rebuild after each write also runs on
+the next query. Turn it on for collections whose questions chain facts across documents with
+useful titles (encyclopedic pages, product or people directories), and see the experiment log
+(2026-12-06) for the per-question analysis.
 
 ## Context compression
 
