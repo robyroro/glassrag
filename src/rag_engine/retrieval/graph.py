@@ -13,10 +13,11 @@ without any model, and places the best-linked chunks among the hits:
    ``max_entity_chunks`` chunks are ignored;
 3. a neighbour's score is its link score (scaled to the best neighbour's) plus ``query_weight``
    times its BM25 score for the query (scaled the same way), since the question says which of an
-   album's producer, label and studio is wanted;
-4. the top ``expand_k`` neighbours are interleaved with the hits like a follow-up round of
-   multi-step retrieval (the first hit, the best neighbour, the second hit, ...), and the hits
-   fill the rest up to ``top_k``.
+   album's producer, label and studio is wanted. With ``min_query_ratio`` a neighbour whose BM25
+   score is below that fraction of the top hit's is dropped;
+4. the top ``expand_k`` neighbours are placed from rank ``first_rank`` on, taking turns with the
+   remaining hits (with ``first_rank`` 2: the first hit, the best neighbour, the second hit, ...);
+   the hits above ``first_rank`` keep their ranks and the hits fill the rest up to ``top_k``.
 
 The graph is derived from the stored chunks and kept in memory per collection, keyed by the
 collection's revision: the first graph query after any write rebuilds it. Neighbours are limited
@@ -237,13 +238,20 @@ class GraphExpander:
                 self._store.filtered_chunk_ids(collection, request.filters, request.access_groups)
             )
             links = {chunk_id: s for chunk_id, s in links.items() if chunk_id in allowed}
-        ranked = self._rank(links, result.trace.processed_query, collection)
+        top_hit = result.hits[0].chunk.id if result.hits else None
+        ranked, top_match = self._rank(links, result.trace.processed_query, collection, top_hit)
+        below_ratio = 0
+        if settings.min_query_ratio > 0 and top_match > 0:
+            threshold = settings.min_query_ratio * top_match
+            kept = [n for n in ranked if n.query >= threshold]
+            below_ratio = len(ranked) - len(kept)
+            ranked = kept
         placed = self._hydrate(ranked, collection)
 
         hits = list(result.hits)
         candidates: list[Candidate] = []
         if placed:
-            hits = self._place(result.hits, placed, top_k)
+            hits = self._place(result.hits, placed, top_k, first_rank=settings.first_rank)
             candidates = [
                 Candidate(chunk_id=hit.chunk.id, score=hit.score, rank=hit.rank) for hit in hits
             ]
@@ -266,6 +274,9 @@ class GraphExpander:
                 "graph_entities": graph.entities,
                 "seed_k": settings.seed_k,
                 "expand_k": settings.expand_k,
+                "first_rank": settings.first_rank,
+                "min_query_ratio": settings.min_query_ratio,
+                "below_ratio": below_ratio,
             },
         )
         trace = result.trace
@@ -283,15 +294,23 @@ class GraphExpander:
             ),
         )
 
-    def _rank(self, links: dict[str, float], query: str, collection: str) -> list[_Neighbour]:
+    def _rank(
+        self, links: dict[str, float], query: str, collection: str, top_hit: str | None
+    ) -> tuple[list[_Neighbour], float]:
+        """Neighbours by score, and the top hit's BM25 score (0 without the ratio threshold)."""
         if not links:
-            return []
+            return [], 0.0
         settings = self._settings
+        ratio = settings.min_query_ratio > 0 and top_hit is not None
+        scored = [*links, top_hit] if ratio and top_hit is not None else list(links)
         matches = (
-            self._sparse.score_ids(query, collection, list(links))
-            if settings.query_weight > 0
+            self._sparse.score_ids(query, collection, scored)
+            if settings.query_weight > 0 or ratio
             else {}
         )
+        top_hit_match = matches.get(top_hit, 0.0) if ratio and top_hit is not None else 0.0
+        if top_hit is not None and top_hit not in links:
+            matches.pop(top_hit, None)
         top_link = max(links.values())
         top_match = max(matches.values(), default=0.0)
         neighbours = [
@@ -309,7 +328,7 @@ class GraphExpander:
             for chunk_id, link in links.items()
         ]
         neighbours.sort(key=lambda n: (-n.score, -n.link, n.chunk_id))
-        return neighbours
+        return neighbours, top_hit_match
 
     def _hydrate(
         self, ranked: Sequence[_Neighbour], collection: str
@@ -340,9 +359,16 @@ class GraphExpander:
         hits: Sequence[RetrievedChunk],
         placed: Sequence[tuple[_Neighbour, RetrievedChunk]],
         top_k: int,
+        *,
+        first_rank: int = 2,
     ) -> list[RetrievedChunk]:
+        """Hits above ``first_rank`` stay; from there placed chunks and hits take turns."""
         graph_hits = [hit for _, hit in placed]
-        merged = interleave([list(hits), graph_hits], max(top_k, len(hits)))
+        head = list(hits[: first_rank - 1])
+        kept = {hit.chunk.id for hit in head}
+        tail = [hit for hit in graph_hits if hit.chunk.id not in kept]
+        limit = max(top_k, len(hits))
+        merged = head + interleave([tail, list(hits[first_rank - 1 :])], limit - len(head))
         original = {hit.chunk.id: hit for hit in hits}
         linked = {hit.chunk.id: hit for hit in graph_hits}
         result: list[RetrievedChunk] = []

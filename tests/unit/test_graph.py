@@ -309,3 +309,70 @@ def test_a_neighbour_already_among_the_hits_moves_up() -> None:
     assert [h.chunk.id for h in placed] == ["a", "d", "b", "c"]
     assert placed[1].stage_scores == {"sparse": 1.0, "graph": 2.0}
     assert [h.score for h in placed] == [1.0, 0.5, 1 / 3, 0.25]
+
+
+def _hits(ids: str) -> list:  # type: ignore[type-arg]
+    from rag_engine.core.models import ChunkMetadata, DocumentChunk, RetrievedChunk, SourceLocation
+
+    hits = []
+    for rank, chunk_id in enumerate(ids, start=1):
+        metadata = ChunkMetadata.model_construct(document_id=chunk_id, document_title=chunk_id,
+                                                 location=SourceLocation.model_construct())  # fmt: skip
+        chunk = DocumentChunk.model_construct(
+            id=chunk_id, collection="c", text="", metadata=metadata
+        )
+        hits.append(RetrievedChunk(chunk=chunk, rank=rank, score=1.0, score_kind="bm25",
+                                   stage_scores={"sparse": 1.0}))  # fmt: skip
+    return hits
+
+
+def test_placement_from_a_later_rank_keeps_the_first_hits() -> None:
+    from rag_engine.retrieval.graph import _Neighbour
+
+    hits = _hits("abcdef")
+    placed = [(_Neighbour(h.chunk.id, 1.0, 0.0, 1.0), h) for h in _hits("xy")]
+    ids = [h.chunk.id for h in GraphExpander._place(hits, placed, 8, first_rank=4)]
+    assert ids == ["a", "b", "c", "x", "d", "y", "e", "f"]
+    ids = [h.chunk.id for h in GraphExpander._place(hits, placed, 8)]
+    assert ids == ["a", "x", "b", "y", "c", "d", "e", "f"]  # first_rank 2, as before
+    # A neighbour already above first_rank keeps its place; one further down moves up.
+    linked = [(_Neighbour(h.chunk.id, 1.0, 0.0, 1.0), h) for h in _hits("be")]
+    ids = [h.chunk.id for h in GraphExpander._place(hits, linked, 6, first_rank=3)]
+    assert ids == ["a", "b", "e", "c", "d", "f"]
+
+
+def test_min_query_ratio_drops_linked_chunks_that_miss_the_question(tmp_path: Path) -> None:
+    from rag_engine.config import GraphSettings
+    from rag_engine.core.models import RetrievalRequest
+
+    engine = _engine(tmp_path)
+    try:
+        base = engine.pipeline.retrieve(
+            RetrievalRequest(query="album Green", collection="c", top_k=1)
+        )
+
+        def expand(query: str, ratio: float) -> tuple[list[str], int]:
+            asked = base.model_copy(
+                update={"trace": base.trace.model_copy(update={"processed_query": query})}
+            )
+            expander = GraphExpander(
+                cache=engine.graph_cache,
+                store=engine.store,
+                sparse=engine.sparse,
+                settings=GraphSettings(enabled=True, seed_k=1, expand_k=2, min_query_ratio=ratio),
+            )
+            result = expander.expand(RetrievalRequest(query=query, collection="c"), asked, top_k=3)
+            stage = result.trace.stage("graph")
+            assert stage is not None and stage.detail["min_query_ratio"] == ratio
+            return _titles(result), stage.detail["below_ratio"]
+
+        # The album matches "album": the Steve Hillage page, which matches nothing, is dropped,
+        # Virgin Records' page ("a British label") stays.
+        titles, dropped = expand("album label", 0.0)
+        assert titles == ["Green (album)", "Virgin Records", "Steve Hillage"] and dropped == 0
+        titles, dropped = expand("album label", 0.01)
+        assert titles == ["Green (album)", "Virgin Records"] and dropped >= 1
+        # A top hit without a BM25 score for the query sets no threshold.
+        assert expand("British label", 1.0)[1] == 0
+    finally:
+        engine.close()

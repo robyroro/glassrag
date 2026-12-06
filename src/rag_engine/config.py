@@ -239,6 +239,19 @@ class GraphSettings(_Section):
         le=10.0,
         description="Weight of a linked chunk's BM25 match with the query, next to its link score.",
     )
+    first_rank: int = Field(
+        default=2,
+        ge=2,
+        le=50,
+        description="Rank of the first placed chunk; the hits above it keep their ranks.",
+    )
+    min_query_ratio: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=10.0,
+        description="Place a linked chunk only if its BM25 score for the query is at least this "
+        "fraction of the top hit's (0: no threshold).",
+    )
 
 
 class RetrievalSettings(_Section):
