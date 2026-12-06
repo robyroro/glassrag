@@ -218,7 +218,7 @@ class GraphSettings(_Section):
     enabled: bool = False
     seed_k: int = Field(default=3, ge=1, le=50, description="Top hits whose entities are followed.")
     expand_k: int = Field(
-        default=2, ge=1, le=50, description="Linked chunks placed among the hits."
+        default=1, ge=1, le=50, description="Linked chunks placed among the hits."
     )
     max_entity_chunks: int = Field(
         default=50,
@@ -238,6 +238,20 @@ class GraphSettings(_Section):
         ge=0.0,
         le=10.0,
         description="Weight of a linked chunk's BM25 match with the query, next to its link score.",
+    )
+    first_rank: int = Field(
+        default=6,
+        ge=2,
+        le=50,
+        description="Rank of the first placed chunk; the hits above it keep their ranks. Lowered "
+        "when needed so the placed chunks fit within top_k.",
+    )
+    min_query_ratio: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=10.0,
+        description="Place a linked chunk only if its BM25 score for the query is at least this "
+        "fraction of the top hit's (0: no threshold).",
     )
 
 

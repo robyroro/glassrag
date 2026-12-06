@@ -73,8 +73,14 @@ Release checklist:
 - [x] Graph-based retrieval: opt-in expansion over a rule-based entity graph, measured on
   MuSiQue and HotpotQA (and on single-hop sets, where it costs, so it stays off by default)
 
+## v0.8.0 — Planned
+
+- [x] Graph expansion placement that keeps the first hits: one linked chunk at rank 6 keeps two
+  thirds of the multi-hop gain with no measurable cost on single-hop sets
+- [ ] Graph updates that do not block the first query after a write (incremental or in the
+  background), then graph expansion on by default
+
 ## Later
 
-Graph expansion that keeps the first hits in place and updates incrementally, multimodal
-ingestion, distributed indexing, additional vector stores, external data connectors and access
-control finer than per-document groups.
+Multimodal ingestion, distributed indexing, additional vector stores, external data connectors
+and access control finer than per-document groups.

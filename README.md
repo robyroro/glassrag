@@ -422,6 +422,24 @@ two placed chunks, and the same shift costs one to two points of MRR@10. On sing
 graph is built in memory on the first query after a write: 4.7 s for 21,523 chunks, 26 s for
 68,257.
 
+**Graph expansion placement** (the same samples, retrieval only; the default now places one
+linked chunk at rank 6 and leaves the first five hits alone, chosen on MuSiQue and NFCorpus
+development questions; reports:
+[MuSiQue](benchmarks/reports/20261206T181754Z_musique-placement/summary.md),
+[HotpotQA](benchmarks/reports/20261206T184531Z_hotpotqa-placement/summary.md),
+[SciFact](benchmarks/reports/20261206T180222Z_scifact-placement/summary.md),
+[NFCorpus](benchmarks/reports/20261206T175217Z_nfcorpus-placement/summary.md)):
+
+| Placement | MuSiQue complete@10 | HotpotQA complete@10 | MRR@10 change (four sets) | SciFact nDCG@10 | NFCorpus nDCG@10 |
+|---|---:|---:|---:|---:|---:|
+| no graph expansion | 0.228 | 0.780 | – | 0.712 | 0.359 |
+| two chunks at ranks 2 and 4 | 0.288 | 0.852 | −0.5 to −1.6 points | 0.705 | 0.348 |
+| one chunk at rank 6 (default) | 0.268 | 0.834 | ±0.0 | 0.712 | 0.358 |
+
+The rank-6 placement keeps two thirds of the multi-hop gain (p < 0.001 on both sets) and costs
+nothing measurable on single-hop questions, but no longer helps within the top 5. Graph
+expansion stays off by default until the graph no longer blocks the first query after a write.
+
 **Answerability check on Qasper** (the same 300 questions; before answering, the model is asked
 whether the sources state the answer, and the query abstains if it says no;
 [report](benchmarks/reports/20261205T074435Z_qasper-abstention/summary.md)):

@@ -932,6 +932,78 @@ so it stays 50. Before tuning, an offline check counted the supporting-paragraph
 can link at all: 18.6% of MuSiQue's pairs share a title-mention link (32.4% on 2-hop questions,
 and 55.7% more only a co-mention), against 62.1% on HotpotQA.
 
+## 2026-12-06 — Graph expansion placement (`20261206T181754Z_musique-placement`, `20261206T184531Z_hotpotqa-placement`, `20261206T180222Z_scifact-placement`, `20261206T175217Z_nfcorpus-placement`)
+
+Configs: `benchmarks/configurations/graph/*-placement.toml`. Question: the first graph expansion
+placed two linked chunks at ranks 2 and 4 and lost MRR everywhere and nDCG@10 on single-hop
+questions; does a placement that leaves the first hits alone keep the multi-hop gain? Two new
+settings: `first_rank` (rank of the first placed chunk; the hits above it keep their ranks) and
+`min_query_ratio` (place a linked chunk only if its BM25 score reaches that fraction of the top
+hit's). Same samples and index settings as the graph reports, retrieval only (so each query
+retrieves 30 chunks; the answered MuSiQue variants of the graph report retrieved 10, and graph
+expansion with today's placement differs from that report on one question). Each run compares
+hybrid retrieval without graph expansion, today's placement (`expand_k` 2, `first_rank` 2) and
+the placement chosen on development data (`expand_k` 1, `first_rank` 6, no ratio). Run from a
+worktree at `1a8055f`; 2 h 15 min, 2 h 6 min of it indexing.
+
+| Dataset | Metric | No graph | Ranks 2 and 4 | **Rank 6** | Rank 6 − no graph [95% CI], p |
+|---|---|---:|---:|---:|---:|
+| MuSiQue | complete@10 | 0.228 | 0.288 | **0.268** | +0.040 [+0.020, +0.062], <0.001 |
+| | 2-hop / 3-hop / 4-hop | 0.341 / 0.143 / 0.000 | 0.441 / 0.156 / 0.013 | 0.411 / 0.143 / 0.013 | |
+| | complete@5 | 0.150 | 0.214 | 0.148 | −0.002 [−0.006, 0.000], 1.0 |
+| | MRR@10 | 0.768 | 0.752 | 0.769 | +0.000 [−0.001, +0.002], 0.57 |
+| | nDCG@10 | 0.557 | 0.565 | 0.567 | +0.010 [+0.005, +0.015], <0.001 |
+| HotpotQA | complete@10 | 0.780 | 0.852 | **0.834** | +0.054 [+0.032, +0.076], <0.001 |
+| | bridge / comparison | 0.723 / 0.991 | 0.812 / 1.000 | 0.792 / 0.991 | |
+| | complete@5 | 0.654 | 0.736 | 0.656 | +0.002 [0.000, +0.006], 1.0 |
+| | MRR@10 | 0.925 | 0.916 | 0.925 | +0.000 [−0.000, +0.000], 1.0 |
+| | nDCG@10 | 0.829 | 0.823 | 0.841 | +0.013 [+0.008, +0.018], <0.001 |
+| SciFact | nDCG@10 | 0.712 | 0.705 | **0.712** | −0.000 [−0.001, +0.000], 0.49 |
+| | MRR@10 | 0.675 | 0.666 | 0.675 | −0.000 [−0.001, +0.000], 0.49 |
+| NFCorpus | nDCG@10 | 0.359 | 0.348 | **0.358** | −0.000 [−0.002, +0.002], 0.68 |
+| | MRR@10 | 0.569 | 0.564 | 0.569 | +0.000 [−0.001, +0.002], 0.85 |
+
+The no-graph variants reproduce the earlier reports (HotpotQA and both BEIR sets exactly; MuSiQue
+complete@10 exactly), and on HotpotQA today's placement does too.
+
+- One linked chunk at rank 6 keeps two thirds of the multi-hop gain (MuSiQue +25/−5 questions
+  against +38/−8; HotpotQA +30/−3 against +40/−4) and none of the cost: MRR@10 is unchanged on
+  all four sets, and nDCG@10 rises on both multi-hop sets and does not move on the single-hop
+  ones (−0.04 and −0.02 points, p > 0.4). Retrieval latency rises by 1–12 ms p50.
+- The price is complete@5: the linked chunk sits at rank 6, so it completes questions only within
+  the top 10. With `top_k` 5 (the engine's default) the placed chunk takes rank 5 instead, which
+  was not measured.
+- Every loss on both sets is a supporting paragraph at rank 10 pushed out by the placed chunk.
+- 3-hop questions on MuSiQue stay at 0.143 (+4/−4); the gains are 2-hop (+20/−1) and bridge
+  questions. Comparison questions on HotpotQA keep their complete@5 (0.925), which today's
+  placement had cut to 0.802.
+- Decision rule (spec `2026-12-06-graph-placement-design.md`): complete@10 up on MuSiQue and
+  HotpotQA with p < 0.001, no hop count or question type down, nDCG@10 and MRR@10 on SciFact and
+  NFCorpus down by at most 0.04 points and not significantly. It passes, so the defaults become
+  `expand_k` 1 and `first_rank` 6 (`min_query_ratio` 0). Graph expansion now qualifies to be on by
+  default; the switch waits for the graph to stop blocking the first query after a write.
+
+Development (2026-12-06): a grid of `first_rank` 2/3/4/6, `min_query_ratio` 0/0.25/0.5/1 and
+`expand_k` 1/2 on the MuSiQue development slice (120 dev questions, seed 7; complete@10) and
+NFCorpus dev (324 questions; nDCG@10 against hybrid without graph expansion, 0.323). The rule
+took the best MuSiQue complete@10 among the settings that lowered NFCorpus dev nDCG@10 by at most
+0.2 points.
+
+| Setting | MuSiQue complete@10 | MuSiQue MRR@10 | NFCorpus dev nDCG@10 change |
+|---|---:|---:|---:|
+| no graph | 0.233 | 0.702 | – |
+| `expand_k` 2, `first_rank` 2 (before) | 0.308 | 0.692 | −0.94 |
+| `expand_k` 2, `first_rank` 6 | 0.308 | 0.702 | −0.32 |
+| `expand_k` 1, `first_rank` 4 | 0.292 | 0.701 | −0.24 |
+| **`expand_k` 1, `first_rank` 6** | **0.292** | **0.702** | **−0.13** |
+| `expand_k` 1, `first_rank` 6, ratio 0.25 | 0.275 | 0.702 | −0.09 |
+| any setting with ratio 1 | 0.233 | 0.695–0.702 | −0.08 to −0.01 |
+
+A later `first_rank` cost no complete@10 at all with `expand_k` 2 and lowered the single-hop cost
+by two thirds. The ratio threshold removed the multi-hop gain faster than the single-hop cost
+(0.308 → 0.275 → 0.258 → 0.233 for ratios 0, 0.25, 0.5 and 1 with `expand_k` 2, `first_rank` 2):
+the page a bridge question needs shares few words with the question, which is why it was missed.
+
 ## Next experiments
 
 1. Persist the BM25 arrays across restarts if start-up rebuilds matter for large collections.
@@ -950,8 +1022,7 @@ and 55.7% more only a co-mention), against 62.1% on HotpotQA.
    follow-ups rarely help: try upfront question decomposition, a deeper candidate pool per round
    (top_k above 10 for questions with four paragraphs) or a stronger model for the follow-up
    queries.
-8. Graph expansion: place linked chunks after the first few hits (for example from rank 4) or
-   only when they match the query well, to keep MRR and single-hop nDCG, then reconsider the
-   default; update the graph incrementally from the BM25 deltas instead of rebuilding it on the
-   next query after a write; measure LLM entity extraction against the rule-based extractor on
-   the 3- and 4-hop questions the graph still misses.
+8. Graph expansion: update the graph incrementally from the BM25 deltas (or rebuild it in the
+   background) instead of rebuilding it on the next query after a write, then turn it on by
+   default; measure the rank-5 placement that `top_k` 5 implies; measure LLM entity extraction
+   against the rule-based extractor on the 3- and 4-hop questions the graph still misses.

@@ -12,6 +12,16 @@ All notable changes to this project are documented here. The format follows
   `RAGEngine.retrieve`, `query` and `stream_query` and in both SDKs (`graph` option in the
   TypeScript SDK), and `--graph/--no-graph` on `rag-engine retrieve` and `query`. Unset, the
   server's `retrieval.graph.enabled` applies; the CLI trace lists the placed chunks.
+- Graph expansion placement settings: `retrieval.graph.first_rank` (the hits above it keep their
+  ranks) and `min_query_ratio` (a linked chunk must reach that fraction of the top hit's BM25
+  score), with `benchmarks/configurations/graph/*-placement.toml`.
+
+### Changed
+
+- Graph expansion places one linked chunk at rank 6 by default (`expand_k` 2 → 1, `first_rank`
+  6; it was two chunks at ranks 2 and 4). On 500 questions complete@10 rises from 0.228 to 0.268
+  on MuSiQue and from 0.780 to 0.834 on HotpotQA (p < 0.001), with MRR@10 unchanged on four sets
+  and nDCG@10 unchanged on SciFact and NFCorpus. Graph expansion itself stays off by default.
 
 ## [0.7.0] - 2026-12-06
 
