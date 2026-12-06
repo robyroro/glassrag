@@ -1,0 +1,36 @@
+# Graph expansion placement on HotpotQA (distractor dev, pooled), retrieval only. No model is needed.
+# Fetch the dataset with: rag-engine benchmark datasets fetch hotpotqa
+#
+#   rag-engine benchmark run benchmarks/configurations/graph/hotpotqa-placement.toml
+#
+# Same sample, embedding model and retrieval as multihop/hotpotqa-graph.toml (500 questions, seed 13,
+# hybrid, top_k = 10).
+# Variants: single (no graph expansion), graph (the placement of the first graph reports: two
+# linked chunks at ranks 2 and 4) and graph-placed (the placement chosen on the development data:
+# one linked chunk at rank 6; see the experiment log, 2026-12-06).
+
+name = "hotpotqa-placement"
+dataset = "../../datasets/hotpotqa"
+split = "dev"
+k_values = [2, 5, 10]
+seed = 13
+max_queries = 500
+
+[base.embedding]
+provider = "fastembed"
+model = "BAAI/bge-small-en-v1.5"
+
+[base.retrieval]
+mode = "hybrid"
+top_k = 10
+
+[[variants]]
+name = "single"
+
+[[variants]]
+name = "graph"
+retrieval = { graph = { enabled = true, expand_k = 2, first_rank = 2 } }
+
+[[variants]]
+name = "graph-placed"
+retrieval = { graph = { enabled = true, expand_k = 1, first_rank = 6 } }

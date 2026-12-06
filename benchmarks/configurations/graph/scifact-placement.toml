@@ -1,0 +1,39 @@
+# Graph expansion placement on BEIR scifact, test split, retrieval only.
+# Fetch the dataset with: rag-engine benchmark datasets fetch scifact
+#
+#   rag-engine benchmark run benchmarks/configurations/graph/scifact-placement.toml
+#
+# Same index settings as the retrieval-v1 suite and scifact-graph-check.toml (bge-small-en-v1.5,
+# recursive chunks of 256 tokens, candidate_k 50, hybrid).
+# Variants: hybrid (no graph expansion), graph (the placement of the first graph reports: two
+# linked chunks at ranks 2 and 4) and graph-placed (the placement chosen on the development data:
+# one linked chunk at rank 6; see the experiment log, 2026-12-06).
+
+name = "scifact-placement"
+dataset = "../../datasets/scifact"
+k_values = [1, 5, 10]
+seed = 13
+
+[base.embedding]
+provider = "fastembed"
+model = "BAAI/bge-small-en-v1.5"
+
+[base.chunking]
+strategy = "recursive"
+max_tokens = 256
+overlap_tokens = 32
+
+[base.retrieval]
+candidate_k = 50
+mode = "hybrid"
+
+[[variants]]
+name = "hybrid"
+
+[[variants]]
+name = "graph"
+retrieval = { graph = { enabled = true, expand_k = 2, first_rank = 2 } }
+
+[[variants]]
+name = "graph-placed"
+retrieval = { graph = { enabled = true, expand_k = 1, first_rank = 6 } }
