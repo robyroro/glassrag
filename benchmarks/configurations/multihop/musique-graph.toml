@@ -1,0 +1,53 @@
+# Graph expansion on MuSiQue-Ans (dev, pooled), with answers from a local model (Ollama).
+# Fetch the dataset with: rag-engine benchmark datasets fetch musique
+# Requires `ollama serve` with qwen2.5:7b pulled. No data leaves the machine.
+#
+#   rag-engine benchmark run benchmarks/configurations/multihop/musique-graph.toml
+#
+# Same sample, embedding model and retrieval as musique-multistep.toml (500 questions, seed 13,
+# hybrid, top_k = 10), so the single-step rows match that report. Graph expansion follows the
+# entities the top hits mention or are about to linked paragraphs, with no model (see the
+# configuration guide); its settings are the defaults, chosen on the development slice of 120
+# other dev questions (see the experiment log, 2026-12-06). graph-multi2-7b adds graph
+# expansion to multi-step retrieval (retrieval only, no answers).
+
+name = "musique-graph"
+dataset = "../../datasets/musique"
+split = "dev"
+k_values = [2, 5, 10]
+seed = 13
+max_queries = 500
+
+[base.embedding]
+provider = "fastembed"
+model = "BAAI/bge-small-en-v1.5"
+
+[base.retrieval]
+mode = "hybrid"
+top_k = 10
+
+[base.retrieval.multi_step]
+max_steps = 2
+merge = "quota"
+follow_up_k = 3
+
+[base.generation]
+provider = "ollama"
+model = "qwen2.5:7b"
+temperature = 0.0
+max_tokens = 64
+timeout_s = 600
+
+[[variants]]
+name = "single-7b"
+
+[[variants]]
+name = "graph-7b"
+retrieval = { graph = { enabled = true } }
+
+[[variants]]
+name = "graph-multi2-7b"
+retrieval = { graph = { enabled = true }, multi_step = { enabled = true } }
+
+[generation]
+variants = ["single-7b", "graph-7b"]

@@ -34,7 +34,7 @@ only for well-defined jobs such as PDF parsing, ONNX inference and vector storag
 |---|---|
 | Ingestion | PDF, DOCX, Markdown, HTML, plain text, CSV, JSON, JSON Lines; content-based format detection; size, page, character, nesting and zip-bomb limits; SHA-256 fingerprints, deduplication, versioned re-ingestion, deletion |
 | Chunking | Fixed token windows, recursive, sentence, paragraph and structure-aware strategies; overlap; deterministic chunk IDs; heading paths, page ranges and character offsets for every chunk |
-| Retrieval | Dense (FastEmbed ONNX models, or PyTorch models such as BGE-M3 through sentence-transformers), sparse (BM25 over an SQLite inverted index, identifier-aware tokenization, CJK bigrams), hybrid with Reciprocal Rank Fusion or score fusion, metadata filters, optional cross-encoder reranking with fallback, opt-in multi-step retrieval (the generation model writes follow-up search queries), per-stage traces |
+| Retrieval | Dense (FastEmbed ONNX models, or PyTorch models such as BGE-M3 through sentence-transformers), sparse (BM25 over an SQLite inverted index, identifier-aware tokenization, CJK bigrams), hybrid with Reciprocal Rank Fusion or score fusion, metadata filters, optional cross-encoder reranking with fallback, opt-in multi-step retrieval (the generation model writes follow-up search queries), opt-in graph expansion (chunks linked to the top hits by the names they share, no model), per-stage traces |
 | Storage | SQLite for metadata and the lexical index, or PostgreSQL to share them between processes and hosts; Qdrant embedded (no server), Qdrant server or pgvector in the same PostgreSQL; in-memory store for tests |
 | Generation | Ollama, vLLM, llama.cpp, OpenAI, Anthropic, Gemini and other OpenAI-compatible servers; streaming; retries; normalized errors |
 | Grounding | Token-budgeted context assembly with deduplication and per-document caps; delimited, injection-resistant prompts; citation validation; abstention |
@@ -396,6 +396,32 @@ questions gained, none lost; p = 0.004), although the model writes a follow-up f
 third round adds one question for either model, and nothing helps on 4-hop questions. Answers
 contain the reference for 12–17% of the questions. The default stays one follow-up round, off.
 
+**Graph expansion on MuSiQue and HotpotQA** (the same 500-question samples; after retrieval,
+the chunks that the top 3 hits name, or that name them, are scored by their links and their BM25
+match with the question, and the best 2 are placed at ranks 2 and 4; no model;
+[MuSiQue report](benchmarks/reports/20261206T120229Z_musique-graph/summary.md),
+[HotpotQA report](benchmarks/reports/20261206T140805Z_hotpotqa-graph/summary.md)):
+
+| Dataset | Retrieval | complete@10 | complete@5 | MRR@10 | Retrieval p50 |
+|---|---|---:|---:|---:|---:|
+| MuSiQue | single-step | 0.228 | 0.150 | 0.768 | 0.06 s |
+| MuSiQue | multi-step (qwen2.5:7b) | 0.246 | 0.162 | 0.772 | 2.2 s |
+| MuSiQue | graph expansion | 0.286 | 0.214 | 0.752 | 0.06 s |
+| MuSiQue | multi-step + graph | 0.304 | 0.220 | 0.755 | 2.0 s |
+| HotpotQA | single-step | 0.780 | 0.654 | 0.925 | 0.17 s |
+| HotpotQA | multi-step (qwen2.5:7b) | 0.796 | 0.698 | 0.926 | 3.2 s |
+| HotpotQA | graph expansion | 0.852 | 0.736 | 0.916 | 0.18 s |
+
+Graph expansion finds the paragraph about an entity the first paragraph names ("the author of
+The Red Tree"): complete@10 rises by 5.8 points on MuSiQue (38 questions gained, 9 lost) and 7.2
+on HotpotQA (40 gained, 4 lost), p < 0.001 for both, 3 and 4.5 times the gain of a follow-up
+query and without a model call. The settings were chosen on MuSiQue development questions, so
+HotpotQA is out of sample. The losses are supporting paragraphs at rank 9 or 10 pushed out by the
+two placed chunks, and the same shift costs one to two points of MRR@10. On single-hop questions
+(SciFact, NFCorpus) nDCG@10 fell by 0.7 and 1.1 points, so graph expansion stays opt-in. The
+graph is built in memory on the first query after a write: 4.7 s for 21,523 chunks, 26 s for
+68,257.
+
 **Answerability check on Qasper** (the same 300 questions; before answering, the model is asked
 whether the sources state the answer, and the query abstains if it says no;
 [report](benchmarks/reports/20261205T074435Z_qasper-abstention/summary.md)):
@@ -434,6 +460,10 @@ string-matching metrics are a coarse signal; see
   contradicted ones through; a sentence that needs two sources together is not entailed by
   either. With small local models we observed correct retrieval followed by a wrong,
   validly-cited answer.
+- **Graph expansion relies on titles and capitalization.** Its entities are document titles and
+  capitalized phrases, so it links little in scripts without case or in collections whose titles
+  are file names, and it is rebuilt on the first query after every write (26 s for 68k chunks
+  on the test machine), which that query waits for.
 - **Evaluation coverage is limited.** Six public retrieval datasets (four English BEIR sets of
   short documents, MIRACL Swahili and Yoruba), passage-level retrieval on one long-document set
   (Qasper, English NLP papers), two multi-hop sets (HotpotQA and MuSiQue, Wikipedia paragraphs)

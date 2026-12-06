@@ -808,6 +808,130 @@ names "a chain of two or more facts" gave the 3B model 0.267 with three or four 
 changed. The evaluation ran two and three rounds; the gain of a third round on the slice (two
 questions) did not carry over. Multi-step retrieval stays off by default.
 
+## 2026-12-06 — Graph expansion (`20261206T120229Z_musique-graph`, `20261206T140805Z_hotpotqa-graph`, `20261206T153424Z_scifact-graph-check`, `20261206T154824Z_nfcorpus-graph-check`)
+
+Configs: `benchmarks/configurations/multihop/musique-graph.toml` and `hotpotqa-graph.toml`. Same
+samples, index and retrieval settings as the multi-step reports (500 questions each, seed 13,
+bge-small-en-v1.5, hybrid, top_k 10, document-level ranking). Graph expansion with the defaults
+chosen on the development slice: `seed_k` 3, `expand_k` 2, `max_entity_chunks` 50,
+`co_mention_weight` 0.25, `query_weight` 1.0. On MuSiQue, qwen2.5:7b answered with single-step
+retrieval and with graph expansion; a third variant ran graph expansion on top of multi-step
+retrieval (two rounds, the 7B model writing the follow-up), retrieval only. HotpotQA ran
+retrieval only. Run from a worktree at `66b062a`; MuSiQue took 2 h 06 min (20 min indexing),
+HotpotQA 1 h 24 min (80 min indexing).
+
+**MuSiQue**
+
+| Variant | complete@10 | 2-hop | 3-hop | 4-hop | complete@5 | Recall@10 | MRR@10 | Contains answer | Retrieval p50 / p95 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| single-7b | 0.228 | 0.341 | 0.143 | 0.000 | 0.150 | 0.585 | 0.768 | 0.162 | 58 / 64 ms |
+| graph-7b | 0.286 | 0.441 | 0.149 | 0.013 | 0.214 | 0.613 | 0.752 | 0.188 | 62 / 67 ms |
+| graph-multi2-7b | 0.304 | 0.463 | 0.169 | 0.013 | 0.220 | 0.625 | 0.755 | - | 2.0 / 2.9 s |
+| multi2-7b (earlier report) | 0.246 | 0.367 | 0.156 | 0.000 | 0.162 | 0.595 | 0.772 | 0.166 | 2.2 / 3.1 s |
+
+The single-step variant reproduces the multi-step report exactly (every per-query complete@10 and
+contains-answer score is identical), so the earlier multi-step variants compare on the same
+questions.
+
+| Difference [95% CI], p | graph-7b − single | graph-multi2-7b − single | graph-7b − multi2-7b | graph-multi2-7b − multi2-7b |
+|---|---:|---:|---:|---:|
+| complete@10 | +0.058 [+0.032, +0.084], <0.001 | +0.076 [+0.048, +0.104], <0.001 | +0.040 [+0.012, +0.068], 0.009 | +0.058 [+0.034, +0.084], <0.001 |
+| complete@5 | +0.064 [+0.036, +0.092], <0.001 | +0.070 [+0.040, +0.100], <0.001 | | |
+| Recall@10 | +0.027 [+0.014, +0.042], <0.001 | +0.040 [+0.025, +0.055], <0.001 | | |
+| MRR@10 | −0.017 [−0.024, −0.009], <0.001 | | | |
+| Contains answer | +0.026 [+0.000, +0.052], 0.064 | | | |
+
+- Graph expansion completed 38 more questions and lost 9 (2-hop: +31/−4, 3-hop: +6/−5, 4-hop:
+  +1/−0), three times the net gain of a follow-up query with the 7B model (+9/−0), at 4.5 ms instead
+  of 2.2 s per question. The gains are bridge questions whose second paragraph is about an entity
+  the first one names: "In which borough was Callum McManaman born?", "What award did the author of
+  The Red Tree receive?", "Who is part of the band that performed Full Cooperation?".
+- All 9 losses are the same mechanism: the two placed neighbours take ranks 2 and 4, so the original
+  hits at ranks 9 and 10 fall out of the top 10, and in each lost question one of them was a
+  supporting paragraph. The same shift lowers MRR@10 and Hit@2 (0.776 → 0.716): the second original
+  hit moves to rank 3.
+- Graph expansion and multi-step retrieval add up: on the merged rounds graph expansion reaches
+  0.304, 9 questions more than on single-step retrieval, and the 3-hop rate rises from 0.143 to
+  0.169. One 4-hop question is complete (none before). Recall@10 on 4-hop questions stays near 0.40:
+  two placed neighbours cannot cover two missing paragraphs per question.
+- Answers contain the reference 2.6 points more often (p = 0.064) and unsupported answers fall from
+  8.6% to 7.0%. Answer scores stay low for the same reasons as in the multi-step report.
+- Cost: the graph of the 21,523 chunks was built once, in 4.7 s, on the first graph query (about 22
+  s per 100k chunks); it holds 109,400 entity keys and 229,646 links in about 31 MiB (peak 47 MiB
+  while building, measured with `tracemalloc` on the corpus). Per query the median seed set reaches
+  13 usable entities and 112 neighbour chunks; the graph stage adds 4.5 ms p50.
+
+**HotpotQA**
+
+| Variant | complete@10 | bridge | comparison | complete@5 | Recall@10 | MRR@10 | Retrieval p50 / p95 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| single | 0.780 | 0.723 | 0.991 | 0.654 | 0.886 | 0.925 | 175 / 197 ms |
+| graph | 0.852 | 0.812 | 1.000 | 0.736 | 0.922 | 0.916 | 180 / 189 ms |
+| multi-7b (earlier report) | 0.796 | | | 0.698 | 0.894 | 0.926 | 3.2 / 4.5 s |
+
+| Difference [95% CI], p | graph − single | graph − multi-7b | graph − multi-3b |
+|---|---:|---:|---:|
+| complete@10 | +0.072 [+0.048, +0.098], <0.001 | +0.056 [+0.032, +0.082], <0.001 | +0.058 [+0.032, +0.084], <0.001 |
+| complete@5 | +0.082 [+0.044, +0.118], <0.001 | | |
+| Recall@10 | +0.036 [+0.024, +0.049], <0.001 | | |
+| MRR@10 | −0.010 [−0.014, −0.005], <0.001 | | |
+| nDCG@10 | −0.006 [−0.017, +0.006], 0.33 | | |
+
+The single variant again reproduces the multi-step report's single-step retrieval exactly.
+
+- Out of sample (the settings come from MuSiQue), graph expansion completed 40 questions and lost 4,
+  all bridge questions but one: "When was the palace founded at which Columba de Dunbar died in
+  1435?", "What year was the namesake of a small island in the Town of East Hampton born?". Bridge
+  complete@10 rose from 0.723 to 0.812; a follow-up query from the 7B model had reached 0.796
+  overall. The 4 losses are again a supporting paragraph at rank 9 or 10 pushed out.
+- Comparison questions name both entities and were already complete at 10; at 5 they lost: 0.925 →
+  0.802 (13 questions), because the second paragraph, often at rank 2 or 3, moves down to 3 or 5–6
+  when two neighbours are placed at ranks 2 and 4. Over all questions complete@5 still rose (67
+  gained, 26 lost).
+- Cost: the graph of the 68,257 chunks took 26.1 s to build on the first query (38 s per 100k chunks
+  against MuSiQue's 22 s: build time grows faster than the chunk count), and holds 341,895 entity
+  keys and 933,764 links in about 101 MiB (peak 145 MiB). Per query: 12 usable entities and 107
+  neighbours (medians); the stage adds 5 ms p50.
+
+**Single-hop check (SciFact, NFCorpus)**
+
+Both multi-hop sets passed the decision rule (complete@10 up with p < 0.001, no hop count or
+question type down, build under a minute per 100k chunks). The rule only looked at multi-hop
+questions, though, and a default applies to every collection, so before changing it the two
+smallest BEIR sets of the retrieval-v1 suite ran with hybrid retrieval with and without graph
+expansion (`benchmarks/configurations/graph/`; same index settings as the suite, whose hybrid
+nDCG@10 the base variants reproduce: 0.712 and 0.359).
+
+| Dataset | Queries | nDCG@10 | Graph − hybrid [95% CI], p | Recall@10 | MRR@10 |
+|---|---:|---:|---:|---:|---:|
+| SciFact | 300 | 0.712 → 0.705 | −0.007 [−0.016, +0.002], 0.11 | 0.845 → 0.852 (p = 0.63) | 0.675 → 0.666 (p = 0.040) |
+| NFCorpus | 323 | 0.359 → 0.348 | −0.011 [−0.016, −0.005], <0.001 | 0.173 → 0.171 (p = 0.41) | 0.569 → 0.564 (p = 0.17) |
+
+Where one passage answers the question, the linked chunks placed at ranks 2 and 4 rarely help
+and push down hits that were already right. The graph stage added under 1 ms there.
+
+**Decision.** Graph expansion stays off by default: it raises multi-hop retrieval far more than
+multi-step retrieval does, but it costs one to two points of MRR@10 everywhere and a point of
+nDCG@10 on single-hop questions, and the rebuild after each write runs on the next query (26 s for
+68k chunks). It is recommended, and documented, for collections whose questions chain facts
+across documents with useful titles. A placement that keeps the first hits in place, and an
+incremental graph, are the next steps before reconsidering the default.
+
+Development (2026-12-06): settings were chosen on the MuSiQue development slice used for
+multi-step tuning (120 dev questions, seed 7, none in the evaluation sample), retrieval only, over
+the grid `seed_k` 3/5/10, `expand_k` 2/3/5, `co_mention_weight` 0/0.25/0.5 and `query_weight`
+0/1, plus `max_entity_chunks` 20 and 200 for one setting. Single-step complete@10 was 0.233; every
+one of the 54 graph settings scored between 0.275 and 0.342, and the marginal means differed by
+less than a point per parameter (`seed_k` 3: 0.311, 5: 0.308, 10: 0.306; `expand_k` 2: 0.311, 3:
+0.309, 5: 0.304). With a surface this flat the best cell (0.342) is noise, so the defaults take
+the best marginals, `seed_k` 3 and `expand_k` 2, and keep `co_mention_weight` 0.25 and
+`query_weight` 1.0, which cost nothing measurable here and should matter on corpora whose titles
+are less useful (0.308 complete@10 and 0.217 complete@5 on the slice, the second-best
+complete@5). `max_entity_chunks` 20 lowered complete@10 by one question and 200 changed nothing,
+so it stays 50. Before tuning, an offline check counted the supporting-paragraph pairs the graph
+can link at all: 18.6% of MuSiQue's pairs share a title-mention link (32.4% on 2-hop questions,
+and 55.7% more only a co-mention), against 62.1% on HotpotQA.
+
 ## Next experiments
 
 1. Persist the BM25 arrays across restarts if start-up rebuilds matter for large collections.
@@ -826,3 +950,8 @@ questions) did not carry over. Multi-step retrieval stays off by default.
    follow-ups rarely help: try upfront question decomposition, a deeper candidate pool per round
    (top_k above 10 for questions with four paragraphs) or a stronger model for the follow-up
    queries.
+8. Graph expansion: place linked chunks after the first few hits (for example from rank 4) or
+   only when they match the query well, to keep MRR and single-hop nDCG, then reconsider the
+   default; update the graph incrementally from the BM25 deltas instead of rebuilding it on the
+   next query after a write; measure LLM entity extraction against the rule-based extractor on
+   the 3- and 4-hop questions the graph still misses.

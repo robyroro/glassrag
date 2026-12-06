@@ -36,6 +36,7 @@ from typing import Any
 
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 
+from rag_engine import __version__
 from rag_engine.config import Settings
 from rag_engine.core.errors import ConfigurationError, InvalidInputError
 from rag_engine.core.models import MAX_QUERY_CHARS, IngestionStatus, RetrievedChunk
@@ -235,7 +236,6 @@ def git_state(directory: Path | None = None) -> dict[str, Any]:
 
 def _versions() -> dict[str, str | None]:
     packages = [
-        "rag-engine",
         "numpy",
         "pydantic",
         "fastembed",
@@ -243,7 +243,7 @@ def _versions() -> dict[str, str | None]:
         "qdrant-client",
         "pypdf",
     ]
-    versions: dict[str, str | None] = {}
+    versions: dict[str, str | None] = {"rag-engine": __version__}
     for name in packages:
         try:
             versions[name] = importlib_metadata.version(name)
@@ -645,6 +645,20 @@ class BenchmarkRunner:
                     "queries": [r["query"] for r in multi.detail["rounds"]],
                     "stop_reason": multi.detail["stop_reason"],
                     "generation_ms": [r["generation_ms"] for r in multi.detail["rounds"][1:]],
+                }
+            graph = retrieval.trace.stage("graph")
+            if graph is not None:
+                chunk_docs = {
+                    hit.chunk.id: doc_map.get(hit.chunk.metadata.document_id)
+                    for hit in retrieval.hits
+                }
+                row["graph"] = {
+                    "neighbours": graph.detail["neighbours"],
+                    "entities": graph.detail["entities"],
+                    "placed_documents": [
+                        chunk_docs.get(p["chunk_id"]) for p in graph.detail["placed"]
+                    ],
+                    "build_ms": graph.detail["build_ms"],
                 }
             for stage in retrieval.trace.stages:
                 latencies[stage.name].append(stage.latency_ms)

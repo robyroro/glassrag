@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import json
+from importlib import metadata
 from pathlib import Path
 
 import pytest
 
 from helpers import SMOKE_DATASET, FakeGenerator
+from rag_engine import __version__
 from rag_engine.core.errors import ConfigurationError
 from rag_engine.evaluation.datasets import load_beir
 from rag_engine.evaluation.runner import (
@@ -28,7 +30,15 @@ def test_smoke_dataset_is_well_formed() -> None:
     assert len(sample.queries) == 5 and sample.queries == dataset.sample(5, seed=1).queries
 
 
-def test_runner_writes_reproducible_reports(tmp_path: Path) -> None:
+def test_runner_writes_reproducible_reports(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    installed_version = metadata.version
+
+    def version(name: str) -> str:
+        return "0.0.0" if name == "rag-engine" else installed_version(name)
+
+    monkeypatch.setattr(metadata, "version", version)
     config = BenchmarkConfig(
         name="unit",
         dataset=SMOKE_DATASET,
@@ -48,7 +58,7 @@ def test_runner_writes_reproducible_reports(tmp_path: Path) -> None:
     results = json.loads((report / "results.json").read_text(encoding="utf-8"))
     rows = (report / "per_query.jsonl").read_text(encoding="utf-8").splitlines()
     assert manifest["dataset"]["fingerprint_sha256"] == load_beir(SMOKE_DATASET).fingerprint
-    assert manifest["software"]["rag-engine"]
+    assert manifest["software"]["rag-engine"] == __version__
     assert set(results) == {"sparse", "hybrid", "structure"}
     # sparse and hybrid share one index; the structure variant needs its own.
     assert (

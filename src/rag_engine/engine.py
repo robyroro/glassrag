@@ -106,6 +106,7 @@ from rag_engine.observability.telemetry import (
     build_telemetry,
     error_type,
 )
+from rag_engine.retrieval.graph import GraphExpander, GraphIndexCache
 from rag_engine.retrieval.lexical import build_tokenizer
 from rag_engine.retrieval.multistep import MultiStepRetriever
 from rag_engine.retrieval.pipeline import RetrievalPipeline
@@ -278,6 +279,8 @@ class RAGEngine:
         # update never pairs one version's chunk IDs with another version's rows.
         self._document_write_lock = threading.RLock()
         self.parser_sandbox = self._build_parser_sandbox()
+        # Outlives reconfigure(): the graph depends on the stored chunks, not on query settings.
+        self.graph_cache = GraphIndexCache(self.store)
         self._build_query_components()
 
     def _build_parser_sandbox(self) -> ParserSandbox | None:
@@ -427,6 +430,7 @@ class RAGEngine:
         self.require_collection(name)
         self.store.delete_collection(name)
         self.sparse.evict(name)
+        self.graph_cache.evict(name)
         self.vectors.drop_collection(name)
 
     def _compatible_collection(self, name: str) -> CollectionInfo:
@@ -1121,6 +1125,19 @@ class RAGEngine:
                 result = self.pipeline.retrieve(request)
             else:
                 result = self._multi_step(request, generator, span)
+            graph = self.settings.retrieval.graph
+            if graph.enabled:
+                result = GraphExpander(
+                    cache=self.graph_cache, store=self.store, sparse=self.sparse, settings=graph
+                ).expand(request, result, top_k=request.top_k or self.settings.retrieval.top_k)
+                stage = result.trace.stage("graph")
+                if stage is not None:
+                    span.set_many(
+                        {
+                            "rag.retrieval.graph_placed": len(stage.detail["placed"]),
+                            "rag.retrieval.graph_built": stage.detail["built"],
+                        }
+                    )
             mode = result.trace.mode.value
             span.set_many(
                 {

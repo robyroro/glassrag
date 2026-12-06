@@ -156,3 +156,15 @@ class BM25Retriever:
             else None
         )
         return rank_candidates(index.search(terms, limit, allowed))[:limit]
+
+    def score_ids(self, query: str, collection: str, chunk_ids: Sequence[str]) -> dict[str, float]:
+        """BM25 scores of ``query`` for the given chunks only; chunks without a match are left out.
+
+        Collection statistics are those of the whole collection, so the scores equal the ones a
+        full search gives these chunks.
+        """
+        terms = list(dict.fromkeys(self._tokenizer.tokenize(query)))
+        if not terms or not chunk_ids:
+            return {}
+        index = self.index(collection)
+        return dict(index.search(terms, len(chunk_ids), list(chunk_ids)))

@@ -1,0 +1,33 @@
+# Graph expansion on single-hop questions: BEIR nfcorpus, test split, retrieval only.
+# Fetch the dataset with: rag-engine benchmark datasets fetch nfcorpus
+#
+#   rag-engine benchmark run benchmarks/configurations/graph/nfcorpus-graph-check.toml
+#
+# Same index settings as the retrieval-v1 suite (bge-small-en-v1.5, recursive chunks of 256
+# tokens, candidate_k 50), hybrid retrieval with and without graph expansion at its defaults.
+# Checks what graph expansion costs where one passage answers the question.
+
+name = "nfcorpus-graph-check"
+dataset = "../../datasets/nfcorpus"
+k_values = [1, 5, 10]
+seed = 13
+
+[base.embedding]
+provider = "fastembed"
+model = "BAAI/bge-small-en-v1.5"
+
+[base.chunking]
+strategy = "recursive"
+max_tokens = 256
+overlap_tokens = 32
+
+[base.retrieval]
+candidate_k = 50
+mode = "hybrid"
+
+[[variants]]
+name = "hybrid"
+
+[[variants]]
+name = "hybrid-graph"
+retrieval = { graph = { enabled = true } }
