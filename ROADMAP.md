@@ -66,6 +66,11 @@ Release checklist:
 - [x] Abstention on unanswerable questions: an opt-in answerability check before answering,
   tuned on the Qasper dev split and measured on the test questions
 
+## v0.7.0 — Planned
+
+- [x] Multi-step retrieval on questions that need more than two hops (MuSiQue): more rounds
+  measured against the default; the defaults stay
+
 ## Later
 
 Graph-based retrieval, multimodal ingestion, distributed indexing, additional

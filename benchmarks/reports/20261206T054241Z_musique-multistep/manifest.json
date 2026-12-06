@@ -1,0 +1,1246 @@
+{
+  "benchmark": "musique-multistep",
+  "config_file": "./benchmarks/configurations/multihop/musique-multistep.toml",
+  "started_at": "2026-12-06T05:42:41.203349+00:00",
+  "finished_at": "2026-12-06T11:03:21.509280+00:00",
+  "hardware": {
+    "platform": "Windows-11-10.0.26320-SP0",
+    "machine": "AMD64",
+    "processor": "AMD64 Family 23 Model 113 Stepping 0, AuthenticAMD",
+    "logical_cpus": 12,
+    "python": "3.14.3",
+    "memory_total_gb": 31.9
+  },
+  "software": {
+    "rag-engine": "0.2.0",
+    "numpy": "2.5.5",
+    "pydantic": "2.14.4",
+    "fastembed": "0.9.1",
+    "onnxruntime": "1.32.0",
+    "qdrant-client": "1.20.0",
+    "pypdf": "7.2.0"
+  },
+  "git": {
+    "commit": "94c0a97f47702f987b6351535bd00da90b563d8a",
+    "dirty": false
+  },
+  "dataset": {
+    "name": "musique",
+    "path": "./benchmarks/datasets/musique",
+    "split": "dev",
+    "fingerprint_sha256": "111d6236ec9c2172b6490733eb6ca06506b444e003b95ca57180ea08987725ca",
+    "documents": 21100,
+    "queries_evaluated": 500,
+    "max_queries": 500,
+    "unanswerable_queries_evaluated": 0,
+    "seed": 13,
+    "ignore_identical_ids": false,
+    "truncated_queries": 0,
+    "max_query_chars": 4000,
+    "catalog": {
+      "name": "musique",
+      "expected_fingerprint": "111d6236ec9c2172b6490733eb6ca06506b444e003b95ca57180ea08987725ca",
+      "expected_split": "dev",
+      "matches": true
+    }
+  },
+  "k_values": [
+    2,
+    5,
+    10
+  ],
+  "models": {
+    "single-3b": {
+      "embedding": {
+        "provider": "fastembed",
+        "model": "BAAI/bge-small-en-v1.5",
+        "dimension": 384,
+        "revision": "aa8f8b060edb00e03bfdd08813a2949946c8ba55"
+      },
+      "reranker": null,
+      "generation": {
+        "provider": "ollama",
+        "model": "qwen2.5:3b"
+      }
+    },
+    "multi2-3b": {
+      "embedding": {
+        "provider": "fastembed",
+        "model": "BAAI/bge-small-en-v1.5",
+        "dimension": 384,
+        "revision": "aa8f8b060edb00e03bfdd08813a2949946c8ba55"
+      },
+      "reranker": null,
+      "generation": {
+        "provider": "ollama",
+        "model": "qwen2.5:3b"
+      }
+    },
+    "multi3-3b": {
+      "embedding": {
+        "provider": "fastembed",
+        "model": "BAAI/bge-small-en-v1.5",
+        "dimension": 384,
+        "revision": "aa8f8b060edb00e03bfdd08813a2949946c8ba55"
+      },
+      "reranker": null,
+      "generation": {
+        "provider": "ollama",
+        "model": "qwen2.5:3b"
+      }
+    },
+    "single-7b": {
+      "embedding": {
+        "provider": "fastembed",
+        "model": "BAAI/bge-small-en-v1.5",
+        "dimension": 384,
+        "revision": "aa8f8b060edb00e03bfdd08813a2949946c8ba55"
+      },
+      "reranker": null,
+      "generation": {
+        "provider": "ollama",
+        "model": "qwen2.5:7b"
+      }
+    },
+    "multi2-7b": {
+      "embedding": {
+        "provider": "fastembed",
+        "model": "BAAI/bge-small-en-v1.5",
+        "dimension": 384,
+        "revision": "aa8f8b060edb00e03bfdd08813a2949946c8ba55"
+      },
+      "reranker": null,
+      "generation": {
+        "provider": "ollama",
+        "model": "qwen2.5:7b"
+      }
+    },
+    "multi3-7b": {
+      "embedding": {
+        "provider": "fastembed",
+        "model": "BAAI/bge-small-en-v1.5",
+        "dimension": 384,
+        "revision": "aa8f8b060edb00e03bfdd08813a2949946c8ba55"
+      },
+      "reranker": null,
+      "generation": {
+        "provider": "ollama",
+        "model": "qwen2.5:7b"
+      }
+    }
+  },
+  "variants": {
+    "single-3b": {
+      "data_dir": "<tmp>/rag-engine-bench-hz7l0uf9/probe",
+      "embedding": {
+        "provider": "fastembed",
+        "model": "BAAI/bge-small-en-v1.5",
+        "dimension": null,
+        "batch_size": 32,
+        "threads": null,
+        "cache_dir": "./.rag-engine/models",
+        "query_prefix": "",
+        "passage_prefix": "",
+        "pooling": null,
+        "normalize": true,
+        "onnx_file": "onnx/model.onnx",
+        "metric": "cosine",
+        "device": null,
+        "trust_remote_code": false
+      },
+      "vector_store": {
+        "provider": "memory",
+        "path": null,
+        "url": null,
+        "api_key_env": null,
+        "collection_prefix": "rag_engine_",
+        "timeout_s": 10.0,
+        "dsn_env": "RAG_ENGINE_POSTGRES_DSN",
+        "schema_name": "rag_engine_vectors",
+        "index": "hnsw",
+        "hnsw_m": 16,
+        "hnsw_ef_construction": 64,
+        "hnsw_ef_search": 100
+      },
+      "metadata_store": {
+        "provider": "sqlite",
+        "dsn_env": "RAG_ENGINE_POSTGRES_DSN",
+        "schema_name": "rag_engine",
+        "connect_timeout_s": 10.0
+      },
+      "chunking": {
+        "strategy": "recursive",
+        "max_tokens": 256,
+        "overlap_tokens": 32,
+        "min_tokens": 16,
+        "token_counter": "regex",
+        "contextual_headers": true
+      },
+      "retrieval": {
+        "mode": "hybrid",
+        "top_k": 10,
+        "candidate_k": 50,
+        "fusion": "rrf",
+        "rrf_k": 60,
+        "dense_weight": 1.0,
+        "sparse_weight": 1.0,
+        "sparse": {
+          "k1": 1.2,
+          "b": 0.75,
+          "stopwords": "none",
+          "split_identifiers": true
+        },
+        "routing": {
+          "lookup_max_words": 4,
+          "long_query_words": 32
+        },
+        "adaptive_depth": {
+          "enabled": false,
+          "min_k": 1,
+          "ratio": 0.5
+        },
+        "multi_step": {
+          "enabled": false,
+          "max_steps": 2,
+          "context_passages": 6,
+          "passage_words": 120,
+          "max_query_tokens": 48,
+          "merge": "quota",
+          "follow_up_k": 3
+        }
+      },
+      "reranking": {
+        "provider": "none",
+        "model": "Xenova/ms-marco-MiniLM-L-6-v2",
+        "depth": 20,
+        "batch_size": 16,
+        "cache_dir": "./.rag-engine/models",
+        "threads": null,
+        "device": null,
+        "trust_remote_code": false
+      },
+      "context": {
+        "budget_tokens": 1500,
+        "max_chunks_per_document": 3,
+        "min_score": null,
+        "dedup_jaccard": 0.85,
+        "min_truncated_tokens": 48,
+        "ordering": "rank",
+        "compression": "none",
+        "compression_scorer": "lexical",
+        "compression_rank_weight": 0.3
+      },
+      "grounding": {
+        "entailment": "none",
+        "model": "cross-encoder/nli-deberta-v3-xsmall",
+        "onnx_file": "onnx/model.onnx",
+        "revision": null,
+        "cache_dir": null,
+        "premise": "sentences",
+        "window_sentences": 2,
+        "threshold": 0.09,
+        "enforce": false,
+        "answerability_check": false,
+        "max_length": 512,
+        "batch_size": 16,
+        "threads": null
+      },
+      "generation": {
+        "provider": "ollama",
+        "model": "qwen2.5:3b",
+        "base_url": null,
+        "api_key_env": null,
+        "temperature": 0.0,
+        "max_tokens": 64,
+        "timeout_s": 600.0,
+        "max_retries": 2,
+        "think": null,
+        "allow_remote": false,
+        "local_hosts": []
+      },
+      "ingestion": {
+        "max_file_bytes": 52428800,
+        "max_pages": 2000,
+        "max_extracted_chars": 10000000,
+        "max_archive_uncompressed_bytes": 209715200,
+        "max_archive_ratio": 100.0,
+        "max_archive_entries": 10000,
+        "max_csv_rows": 200000,
+        "max_json_depth": 64,
+        "isolation": "process",
+        "parse_timeout_s": 60.0,
+        "parse_memory_mb": 1024,
+        "worker_max_documents": 1000
+      },
+      "api": {
+        "host": "127.0.0.1",
+        "port": 8000,
+        "api_keys": [],
+        "allow_unauthenticated_remote": false,
+        "cors_origins": [],
+        "rate_limit_per_minute": 0,
+        "max_upload_bytes": 52428800,
+        "max_upload_files": 32,
+        "request_timeout_s": 300.0,
+        "max_concurrent_requests_per_key": 0,
+        "ingestion_workers": 1,
+        "ingestion_queue_size": 16,
+        "ingestion_queue_bytes": 536870912,
+        "ui_enabled": true
+      },
+      "evaluation": {
+        "max_set_items": 1000
+      },
+      "logging": {
+        "level": "INFO",
+        "json_format": false
+      },
+      "telemetry": {
+        "enabled": false,
+        "exporter": "otlp",
+        "endpoint": "http://127.0.0.1:4318",
+        "headers_env": null,
+        "allow_remote": false,
+        "local_hosts": [],
+        "traces": true,
+        "metrics": true,
+        "sample_ratio": 1.0,
+        "metric_interval_s": 60.0,
+        "timeout_s": 5.0,
+        "service_name": "rag-engine",
+        "resource_attributes": {}
+      }
+    },
+    "multi2-3b": {
+      "data_dir": "<tmp>/rag-engine-bench-hz7l0uf9/probe",
+      "embedding": {
+        "provider": "fastembed",
+        "model": "BAAI/bge-small-en-v1.5",
+        "dimension": null,
+        "batch_size": 32,
+        "threads": null,
+        "cache_dir": "./.rag-engine/models",
+        "query_prefix": "",
+        "passage_prefix": "",
+        "pooling": null,
+        "normalize": true,
+        "onnx_file": "onnx/model.onnx",
+        "metric": "cosine",
+        "device": null,
+        "trust_remote_code": false
+      },
+      "vector_store": {
+        "provider": "memory",
+        "path": null,
+        "url": null,
+        "api_key_env": null,
+        "collection_prefix": "rag_engine_",
+        "timeout_s": 10.0,
+        "dsn_env": "RAG_ENGINE_POSTGRES_DSN",
+        "schema_name": "rag_engine_vectors",
+        "index": "hnsw",
+        "hnsw_m": 16,
+        "hnsw_ef_construction": 64,
+        "hnsw_ef_search": 100
+      },
+      "metadata_store": {
+        "provider": "sqlite",
+        "dsn_env": "RAG_ENGINE_POSTGRES_DSN",
+        "schema_name": "rag_engine",
+        "connect_timeout_s": 10.0
+      },
+      "chunking": {
+        "strategy": "recursive",
+        "max_tokens": 256,
+        "overlap_tokens": 32,
+        "min_tokens": 16,
+        "token_counter": "regex",
+        "contextual_headers": true
+      },
+      "retrieval": {
+        "mode": "hybrid",
+        "top_k": 10,
+        "candidate_k": 50,
+        "fusion": "rrf",
+        "rrf_k": 60,
+        "dense_weight": 1.0,
+        "sparse_weight": 1.0,
+        "sparse": {
+          "k1": 1.2,
+          "b": 0.75,
+          "stopwords": "none",
+          "split_identifiers": true
+        },
+        "routing": {
+          "lookup_max_words": 4,
+          "long_query_words": 32
+        },
+        "adaptive_depth": {
+          "enabled": false,
+          "min_k": 1,
+          "ratio": 0.5
+        },
+        "multi_step": {
+          "enabled": true,
+          "max_steps": 2,
+          "context_passages": 6,
+          "passage_words": 120,
+          "max_query_tokens": 48,
+          "merge": "quota",
+          "follow_up_k": 3
+        }
+      },
+      "reranking": {
+        "provider": "none",
+        "model": "Xenova/ms-marco-MiniLM-L-6-v2",
+        "depth": 20,
+        "batch_size": 16,
+        "cache_dir": "./.rag-engine/models",
+        "threads": null,
+        "device": null,
+        "trust_remote_code": false
+      },
+      "context": {
+        "budget_tokens": 1500,
+        "max_chunks_per_document": 3,
+        "min_score": null,
+        "dedup_jaccard": 0.85,
+        "min_truncated_tokens": 48,
+        "ordering": "rank",
+        "compression": "none",
+        "compression_scorer": "lexical",
+        "compression_rank_weight": 0.3
+      },
+      "grounding": {
+        "entailment": "none",
+        "model": "cross-encoder/nli-deberta-v3-xsmall",
+        "onnx_file": "onnx/model.onnx",
+        "revision": null,
+        "cache_dir": null,
+        "premise": "sentences",
+        "window_sentences": 2,
+        "threshold": 0.09,
+        "enforce": false,
+        "answerability_check": false,
+        "max_length": 512,
+        "batch_size": 16,
+        "threads": null
+      },
+      "generation": {
+        "provider": "ollama",
+        "model": "qwen2.5:3b",
+        "base_url": null,
+        "api_key_env": null,
+        "temperature": 0.0,
+        "max_tokens": 64,
+        "timeout_s": 600.0,
+        "max_retries": 2,
+        "think": null,
+        "allow_remote": false,
+        "local_hosts": []
+      },
+      "ingestion": {
+        "max_file_bytes": 52428800,
+        "max_pages": 2000,
+        "max_extracted_chars": 10000000,
+        "max_archive_uncompressed_bytes": 209715200,
+        "max_archive_ratio": 100.0,
+        "max_archive_entries": 10000,
+        "max_csv_rows": 200000,
+        "max_json_depth": 64,
+        "isolation": "process",
+        "parse_timeout_s": 60.0,
+        "parse_memory_mb": 1024,
+        "worker_max_documents": 1000
+      },
+      "api": {
+        "host": "127.0.0.1",
+        "port": 8000,
+        "api_keys": [],
+        "allow_unauthenticated_remote": false,
+        "cors_origins": [],
+        "rate_limit_per_minute": 0,
+        "max_upload_bytes": 52428800,
+        "max_upload_files": 32,
+        "request_timeout_s": 300.0,
+        "max_concurrent_requests_per_key": 0,
+        "ingestion_workers": 1,
+        "ingestion_queue_size": 16,
+        "ingestion_queue_bytes": 536870912,
+        "ui_enabled": true
+      },
+      "evaluation": {
+        "max_set_items": 1000
+      },
+      "logging": {
+        "level": "INFO",
+        "json_format": false
+      },
+      "telemetry": {
+        "enabled": false,
+        "exporter": "otlp",
+        "endpoint": "http://127.0.0.1:4318",
+        "headers_env": null,
+        "allow_remote": false,
+        "local_hosts": [],
+        "traces": true,
+        "metrics": true,
+        "sample_ratio": 1.0,
+        "metric_interval_s": 60.0,
+        "timeout_s": 5.0,
+        "service_name": "rag-engine",
+        "resource_attributes": {}
+      }
+    },
+    "multi3-3b": {
+      "data_dir": "<tmp>/rag-engine-bench-hz7l0uf9/probe",
+      "embedding": {
+        "provider": "fastembed",
+        "model": "BAAI/bge-small-en-v1.5",
+        "dimension": null,
+        "batch_size": 32,
+        "threads": null,
+        "cache_dir": "./.rag-engine/models",
+        "query_prefix": "",
+        "passage_prefix": "",
+        "pooling": null,
+        "normalize": true,
+        "onnx_file": "onnx/model.onnx",
+        "metric": "cosine",
+        "device": null,
+        "trust_remote_code": false
+      },
+      "vector_store": {
+        "provider": "memory",
+        "path": null,
+        "url": null,
+        "api_key_env": null,
+        "collection_prefix": "rag_engine_",
+        "timeout_s": 10.0,
+        "dsn_env": "RAG_ENGINE_POSTGRES_DSN",
+        "schema_name": "rag_engine_vectors",
+        "index": "hnsw",
+        "hnsw_m": 16,
+        "hnsw_ef_construction": 64,
+        "hnsw_ef_search": 100
+      },
+      "metadata_store": {
+        "provider": "sqlite",
+        "dsn_env": "RAG_ENGINE_POSTGRES_DSN",
+        "schema_name": "rag_engine",
+        "connect_timeout_s": 10.0
+      },
+      "chunking": {
+        "strategy": "recursive",
+        "max_tokens": 256,
+        "overlap_tokens": 32,
+        "min_tokens": 16,
+        "token_counter": "regex",
+        "contextual_headers": true
+      },
+      "retrieval": {
+        "mode": "hybrid",
+        "top_k": 10,
+        "candidate_k": 50,
+        "fusion": "rrf",
+        "rrf_k": 60,
+        "dense_weight": 1.0,
+        "sparse_weight": 1.0,
+        "sparse": {
+          "k1": 1.2,
+          "b": 0.75,
+          "stopwords": "none",
+          "split_identifiers": true
+        },
+        "routing": {
+          "lookup_max_words": 4,
+          "long_query_words": 32
+        },
+        "adaptive_depth": {
+          "enabled": false,
+          "min_k": 1,
+          "ratio": 0.5
+        },
+        "multi_step": {
+          "enabled": true,
+          "max_steps": 3,
+          "context_passages": 6,
+          "passage_words": 120,
+          "max_query_tokens": 48,
+          "merge": "quota",
+          "follow_up_k": 3
+        }
+      },
+      "reranking": {
+        "provider": "none",
+        "model": "Xenova/ms-marco-MiniLM-L-6-v2",
+        "depth": 20,
+        "batch_size": 16,
+        "cache_dir": "./.rag-engine/models",
+        "threads": null,
+        "device": null,
+        "trust_remote_code": false
+      },
+      "context": {
+        "budget_tokens": 1500,
+        "max_chunks_per_document": 3,
+        "min_score": null,
+        "dedup_jaccard": 0.85,
+        "min_truncated_tokens": 48,
+        "ordering": "rank",
+        "compression": "none",
+        "compression_scorer": "lexical",
+        "compression_rank_weight": 0.3
+      },
+      "grounding": {
+        "entailment": "none",
+        "model": "cross-encoder/nli-deberta-v3-xsmall",
+        "onnx_file": "onnx/model.onnx",
+        "revision": null,
+        "cache_dir": null,
+        "premise": "sentences",
+        "window_sentences": 2,
+        "threshold": 0.09,
+        "enforce": false,
+        "answerability_check": false,
+        "max_length": 512,
+        "batch_size": 16,
+        "threads": null
+      },
+      "generation": {
+        "provider": "ollama",
+        "model": "qwen2.5:3b",
+        "base_url": null,
+        "api_key_env": null,
+        "temperature": 0.0,
+        "max_tokens": 64,
+        "timeout_s": 600.0,
+        "max_retries": 2,
+        "think": null,
+        "allow_remote": false,
+        "local_hosts": []
+      },
+      "ingestion": {
+        "max_file_bytes": 52428800,
+        "max_pages": 2000,
+        "max_extracted_chars": 10000000,
+        "max_archive_uncompressed_bytes": 209715200,
+        "max_archive_ratio": 100.0,
+        "max_archive_entries": 10000,
+        "max_csv_rows": 200000,
+        "max_json_depth": 64,
+        "isolation": "process",
+        "parse_timeout_s": 60.0,
+        "parse_memory_mb": 1024,
+        "worker_max_documents": 1000
+      },
+      "api": {
+        "host": "127.0.0.1",
+        "port": 8000,
+        "api_keys": [],
+        "allow_unauthenticated_remote": false,
+        "cors_origins": [],
+        "rate_limit_per_minute": 0,
+        "max_upload_bytes": 52428800,
+        "max_upload_files": 32,
+        "request_timeout_s": 300.0,
+        "max_concurrent_requests_per_key": 0,
+        "ingestion_workers": 1,
+        "ingestion_queue_size": 16,
+        "ingestion_queue_bytes": 536870912,
+        "ui_enabled": true
+      },
+      "evaluation": {
+        "max_set_items": 1000
+      },
+      "logging": {
+        "level": "INFO",
+        "json_format": false
+      },
+      "telemetry": {
+        "enabled": false,
+        "exporter": "otlp",
+        "endpoint": "http://127.0.0.1:4318",
+        "headers_env": null,
+        "allow_remote": false,
+        "local_hosts": [],
+        "traces": true,
+        "metrics": true,
+        "sample_ratio": 1.0,
+        "metric_interval_s": 60.0,
+        "timeout_s": 5.0,
+        "service_name": "rag-engine",
+        "resource_attributes": {}
+      }
+    },
+    "single-7b": {
+      "data_dir": "<tmp>/rag-engine-bench-hz7l0uf9/probe",
+      "embedding": {
+        "provider": "fastembed",
+        "model": "BAAI/bge-small-en-v1.5",
+        "dimension": null,
+        "batch_size": 32,
+        "threads": null,
+        "cache_dir": "./.rag-engine/models",
+        "query_prefix": "",
+        "passage_prefix": "",
+        "pooling": null,
+        "normalize": true,
+        "onnx_file": "onnx/model.onnx",
+        "metric": "cosine",
+        "device": null,
+        "trust_remote_code": false
+      },
+      "vector_store": {
+        "provider": "memory",
+        "path": null,
+        "url": null,
+        "api_key_env": null,
+        "collection_prefix": "rag_engine_",
+        "timeout_s": 10.0,
+        "dsn_env": "RAG_ENGINE_POSTGRES_DSN",
+        "schema_name": "rag_engine_vectors",
+        "index": "hnsw",
+        "hnsw_m": 16,
+        "hnsw_ef_construction": 64,
+        "hnsw_ef_search": 100
+      },
+      "metadata_store": {
+        "provider": "sqlite",
+        "dsn_env": "RAG_ENGINE_POSTGRES_DSN",
+        "schema_name": "rag_engine",
+        "connect_timeout_s": 10.0
+      },
+      "chunking": {
+        "strategy": "recursive",
+        "max_tokens": 256,
+        "overlap_tokens": 32,
+        "min_tokens": 16,
+        "token_counter": "regex",
+        "contextual_headers": true
+      },
+      "retrieval": {
+        "mode": "hybrid",
+        "top_k": 10,
+        "candidate_k": 50,
+        "fusion": "rrf",
+        "rrf_k": 60,
+        "dense_weight": 1.0,
+        "sparse_weight": 1.0,
+        "sparse": {
+          "k1": 1.2,
+          "b": 0.75,
+          "stopwords": "none",
+          "split_identifiers": true
+        },
+        "routing": {
+          "lookup_max_words": 4,
+          "long_query_words": 32
+        },
+        "adaptive_depth": {
+          "enabled": false,
+          "min_k": 1,
+          "ratio": 0.5
+        },
+        "multi_step": {
+          "enabled": false,
+          "max_steps": 2,
+          "context_passages": 6,
+          "passage_words": 120,
+          "max_query_tokens": 48,
+          "merge": "quota",
+          "follow_up_k": 3
+        }
+      },
+      "reranking": {
+        "provider": "none",
+        "model": "Xenova/ms-marco-MiniLM-L-6-v2",
+        "depth": 20,
+        "batch_size": 16,
+        "cache_dir": "./.rag-engine/models",
+        "threads": null,
+        "device": null,
+        "trust_remote_code": false
+      },
+      "context": {
+        "budget_tokens": 1500,
+        "max_chunks_per_document": 3,
+        "min_score": null,
+        "dedup_jaccard": 0.85,
+        "min_truncated_tokens": 48,
+        "ordering": "rank",
+        "compression": "none",
+        "compression_scorer": "lexical",
+        "compression_rank_weight": 0.3
+      },
+      "grounding": {
+        "entailment": "none",
+        "model": "cross-encoder/nli-deberta-v3-xsmall",
+        "onnx_file": "onnx/model.onnx",
+        "revision": null,
+        "cache_dir": null,
+        "premise": "sentences",
+        "window_sentences": 2,
+        "threshold": 0.09,
+        "enforce": false,
+        "answerability_check": false,
+        "max_length": 512,
+        "batch_size": 16,
+        "threads": null
+      },
+      "generation": {
+        "provider": "ollama",
+        "model": "qwen2.5:7b",
+        "base_url": null,
+        "api_key_env": null,
+        "temperature": 0.0,
+        "max_tokens": 64,
+        "timeout_s": 600.0,
+        "max_retries": 2,
+        "think": null,
+        "allow_remote": false,
+        "local_hosts": []
+      },
+      "ingestion": {
+        "max_file_bytes": 52428800,
+        "max_pages": 2000,
+        "max_extracted_chars": 10000000,
+        "max_archive_uncompressed_bytes": 209715200,
+        "max_archive_ratio": 100.0,
+        "max_archive_entries": 10000,
+        "max_csv_rows": 200000,
+        "max_json_depth": 64,
+        "isolation": "process",
+        "parse_timeout_s": 60.0,
+        "parse_memory_mb": 1024,
+        "worker_max_documents": 1000
+      },
+      "api": {
+        "host": "127.0.0.1",
+        "port": 8000,
+        "api_keys": [],
+        "allow_unauthenticated_remote": false,
+        "cors_origins": [],
+        "rate_limit_per_minute": 0,
+        "max_upload_bytes": 52428800,
+        "max_upload_files": 32,
+        "request_timeout_s": 300.0,
+        "max_concurrent_requests_per_key": 0,
+        "ingestion_workers": 1,
+        "ingestion_queue_size": 16,
+        "ingestion_queue_bytes": 536870912,
+        "ui_enabled": true
+      },
+      "evaluation": {
+        "max_set_items": 1000
+      },
+      "logging": {
+        "level": "INFO",
+        "json_format": false
+      },
+      "telemetry": {
+        "enabled": false,
+        "exporter": "otlp",
+        "endpoint": "http://127.0.0.1:4318",
+        "headers_env": null,
+        "allow_remote": false,
+        "local_hosts": [],
+        "traces": true,
+        "metrics": true,
+        "sample_ratio": 1.0,
+        "metric_interval_s": 60.0,
+        "timeout_s": 5.0,
+        "service_name": "rag-engine",
+        "resource_attributes": {}
+      }
+    },
+    "multi2-7b": {
+      "data_dir": "<tmp>/rag-engine-bench-hz7l0uf9/probe",
+      "embedding": {
+        "provider": "fastembed",
+        "model": "BAAI/bge-small-en-v1.5",
+        "dimension": null,
+        "batch_size": 32,
+        "threads": null,
+        "cache_dir": "./.rag-engine/models",
+        "query_prefix": "",
+        "passage_prefix": "",
+        "pooling": null,
+        "normalize": true,
+        "onnx_file": "onnx/model.onnx",
+        "metric": "cosine",
+        "device": null,
+        "trust_remote_code": false
+      },
+      "vector_store": {
+        "provider": "memory",
+        "path": null,
+        "url": null,
+        "api_key_env": null,
+        "collection_prefix": "rag_engine_",
+        "timeout_s": 10.0,
+        "dsn_env": "RAG_ENGINE_POSTGRES_DSN",
+        "schema_name": "rag_engine_vectors",
+        "index": "hnsw",
+        "hnsw_m": 16,
+        "hnsw_ef_construction": 64,
+        "hnsw_ef_search": 100
+      },
+      "metadata_store": {
+        "provider": "sqlite",
+        "dsn_env": "RAG_ENGINE_POSTGRES_DSN",
+        "schema_name": "rag_engine",
+        "connect_timeout_s": 10.0
+      },
+      "chunking": {
+        "strategy": "recursive",
+        "max_tokens": 256,
+        "overlap_tokens": 32,
+        "min_tokens": 16,
+        "token_counter": "regex",
+        "contextual_headers": true
+      },
+      "retrieval": {
+        "mode": "hybrid",
+        "top_k": 10,
+        "candidate_k": 50,
+        "fusion": "rrf",
+        "rrf_k": 60,
+        "dense_weight": 1.0,
+        "sparse_weight": 1.0,
+        "sparse": {
+          "k1": 1.2,
+          "b": 0.75,
+          "stopwords": "none",
+          "split_identifiers": true
+        },
+        "routing": {
+          "lookup_max_words": 4,
+          "long_query_words": 32
+        },
+        "adaptive_depth": {
+          "enabled": false,
+          "min_k": 1,
+          "ratio": 0.5
+        },
+        "multi_step": {
+          "enabled": true,
+          "max_steps": 2,
+          "context_passages": 6,
+          "passage_words": 120,
+          "max_query_tokens": 48,
+          "merge": "quota",
+          "follow_up_k": 3
+        }
+      },
+      "reranking": {
+        "provider": "none",
+        "model": "Xenova/ms-marco-MiniLM-L-6-v2",
+        "depth": 20,
+        "batch_size": 16,
+        "cache_dir": "./.rag-engine/models",
+        "threads": null,
+        "device": null,
+        "trust_remote_code": false
+      },
+      "context": {
+        "budget_tokens": 1500,
+        "max_chunks_per_document": 3,
+        "min_score": null,
+        "dedup_jaccard": 0.85,
+        "min_truncated_tokens": 48,
+        "ordering": "rank",
+        "compression": "none",
+        "compression_scorer": "lexical",
+        "compression_rank_weight": 0.3
+      },
+      "grounding": {
+        "entailment": "none",
+        "model": "cross-encoder/nli-deberta-v3-xsmall",
+        "onnx_file": "onnx/model.onnx",
+        "revision": null,
+        "cache_dir": null,
+        "premise": "sentences",
+        "window_sentences": 2,
+        "threshold": 0.09,
+        "enforce": false,
+        "answerability_check": false,
+        "max_length": 512,
+        "batch_size": 16,
+        "threads": null
+      },
+      "generation": {
+        "provider": "ollama",
+        "model": "qwen2.5:7b",
+        "base_url": null,
+        "api_key_env": null,
+        "temperature": 0.0,
+        "max_tokens": 64,
+        "timeout_s": 600.0,
+        "max_retries": 2,
+        "think": null,
+        "allow_remote": false,
+        "local_hosts": []
+      },
+      "ingestion": {
+        "max_file_bytes": 52428800,
+        "max_pages": 2000,
+        "max_extracted_chars": 10000000,
+        "max_archive_uncompressed_bytes": 209715200,
+        "max_archive_ratio": 100.0,
+        "max_archive_entries": 10000,
+        "max_csv_rows": 200000,
+        "max_json_depth": 64,
+        "isolation": "process",
+        "parse_timeout_s": 60.0,
+        "parse_memory_mb": 1024,
+        "worker_max_documents": 1000
+      },
+      "api": {
+        "host": "127.0.0.1",
+        "port": 8000,
+        "api_keys": [],
+        "allow_unauthenticated_remote": false,
+        "cors_origins": [],
+        "rate_limit_per_minute": 0,
+        "max_upload_bytes": 52428800,
+        "max_upload_files": 32,
+        "request_timeout_s": 300.0,
+        "max_concurrent_requests_per_key": 0,
+        "ingestion_workers": 1,
+        "ingestion_queue_size": 16,
+        "ingestion_queue_bytes": 536870912,
+        "ui_enabled": true
+      },
+      "evaluation": {
+        "max_set_items": 1000
+      },
+      "logging": {
+        "level": "INFO",
+        "json_format": false
+      },
+      "telemetry": {
+        "enabled": false,
+        "exporter": "otlp",
+        "endpoint": "http://127.0.0.1:4318",
+        "headers_env": null,
+        "allow_remote": false,
+        "local_hosts": [],
+        "traces": true,
+        "metrics": true,
+        "sample_ratio": 1.0,
+        "metric_interval_s": 60.0,
+        "timeout_s": 5.0,
+        "service_name": "rag-engine",
+        "resource_attributes": {}
+      }
+    },
+    "multi3-7b": {
+      "data_dir": "<tmp>/rag-engine-bench-hz7l0uf9/probe",
+      "embedding": {
+        "provider": "fastembed",
+        "model": "BAAI/bge-small-en-v1.5",
+        "dimension": null,
+        "batch_size": 32,
+        "threads": null,
+        "cache_dir": "./.rag-engine/models",
+        "query_prefix": "",
+        "passage_prefix": "",
+        "pooling": null,
+        "normalize": true,
+        "onnx_file": "onnx/model.onnx",
+        "metric": "cosine",
+        "device": null,
+        "trust_remote_code": false
+      },
+      "vector_store": {
+        "provider": "memory",
+        "path": null,
+        "url": null,
+        "api_key_env": null,
+        "collection_prefix": "rag_engine_",
+        "timeout_s": 10.0,
+        "dsn_env": "RAG_ENGINE_POSTGRES_DSN",
+        "schema_name": "rag_engine_vectors",
+        "index": "hnsw",
+        "hnsw_m": 16,
+        "hnsw_ef_construction": 64,
+        "hnsw_ef_search": 100
+      },
+      "metadata_store": {
+        "provider": "sqlite",
+        "dsn_env": "RAG_ENGINE_POSTGRES_DSN",
+        "schema_name": "rag_engine",
+        "connect_timeout_s": 10.0
+      },
+      "chunking": {
+        "strategy": "recursive",
+        "max_tokens": 256,
+        "overlap_tokens": 32,
+        "min_tokens": 16,
+        "token_counter": "regex",
+        "contextual_headers": true
+      },
+      "retrieval": {
+        "mode": "hybrid",
+        "top_k": 10,
+        "candidate_k": 50,
+        "fusion": "rrf",
+        "rrf_k": 60,
+        "dense_weight": 1.0,
+        "sparse_weight": 1.0,
+        "sparse": {
+          "k1": 1.2,
+          "b": 0.75,
+          "stopwords": "none",
+          "split_identifiers": true
+        },
+        "routing": {
+          "lookup_max_words": 4,
+          "long_query_words": 32
+        },
+        "adaptive_depth": {
+          "enabled": false,
+          "min_k": 1,
+          "ratio": 0.5
+        },
+        "multi_step": {
+          "enabled": true,
+          "max_steps": 3,
+          "context_passages": 6,
+          "passage_words": 120,
+          "max_query_tokens": 48,
+          "merge": "quota",
+          "follow_up_k": 3
+        }
+      },
+      "reranking": {
+        "provider": "none",
+        "model": "Xenova/ms-marco-MiniLM-L-6-v2",
+        "depth": 20,
+        "batch_size": 16,
+        "cache_dir": "./.rag-engine/models",
+        "threads": null,
+        "device": null,
+        "trust_remote_code": false
+      },
+      "context": {
+        "budget_tokens": 1500,
+        "max_chunks_per_document": 3,
+        "min_score": null,
+        "dedup_jaccard": 0.85,
+        "min_truncated_tokens": 48,
+        "ordering": "rank",
+        "compression": "none",
+        "compression_scorer": "lexical",
+        "compression_rank_weight": 0.3
+      },
+      "grounding": {
+        "entailment": "none",
+        "model": "cross-encoder/nli-deberta-v3-xsmall",
+        "onnx_file": "onnx/model.onnx",
+        "revision": null,
+        "cache_dir": null,
+        "premise": "sentences",
+        "window_sentences": 2,
+        "threshold": 0.09,
+        "enforce": false,
+        "answerability_check": false,
+        "max_length": 512,
+        "batch_size": 16,
+        "threads": null
+      },
+      "generation": {
+        "provider": "ollama",
+        "model": "qwen2.5:7b",
+        "base_url": null,
+        "api_key_env": null,
+        "temperature": 0.0,
+        "max_tokens": 64,
+        "timeout_s": 600.0,
+        "max_retries": 2,
+        "think": null,
+        "allow_remote": false,
+        "local_hosts": []
+      },
+      "ingestion": {
+        "max_file_bytes": 52428800,
+        "max_pages": 2000,
+        "max_extracted_chars": 10000000,
+        "max_archive_uncompressed_bytes": 209715200,
+        "max_archive_ratio": 100.0,
+        "max_archive_entries": 10000,
+        "max_csv_rows": 200000,
+        "max_json_depth": 64,
+        "isolation": "process",
+        "parse_timeout_s": 60.0,
+        "parse_memory_mb": 1024,
+        "worker_max_documents": 1000
+      },
+      "api": {
+        "host": "127.0.0.1",
+        "port": 8000,
+        "api_keys": [],
+        "allow_unauthenticated_remote": false,
+        "cors_origins": [],
+        "rate_limit_per_minute": 0,
+        "max_upload_bytes": 52428800,
+        "max_upload_files": 32,
+        "request_timeout_s": 300.0,
+        "max_concurrent_requests_per_key": 0,
+        "ingestion_workers": 1,
+        "ingestion_queue_size": 16,
+        "ingestion_queue_bytes": 536870912,
+        "ui_enabled": true
+      },
+      "evaluation": {
+        "max_set_items": 1000
+      },
+      "logging": {
+        "level": "INFO",
+        "json_format": false
+      },
+      "telemetry": {
+        "enabled": false,
+        "exporter": "otlp",
+        "endpoint": "http://127.0.0.1:4318",
+        "headers_env": null,
+        "allow_remote": false,
+        "local_hosts": [],
+        "traces": true,
+        "metrics": true,
+        "sample_ratio": 1.0,
+        "metric_interval_s": 60.0,
+        "timeout_s": 5.0,
+        "service_name": "rag-engine",
+        "resource_attributes": {}
+      }
+    }
+  },
+  "scopes": [
+    "corpus"
+  ],
+  "evidence_budgets": [],
+  "evidence": null,
+  "evidence_returned": false,
+  "context_budgets": [],
+  "metric_definitions": {
+    "recall@k": "relevant documents in top k / all relevant documents",
+    "precision@k": "relevant documents in top k / k",
+    "mrr@k": "1 / rank of the first relevant document within k, else 0",
+    "ndcg@k": "DCG (gain 2^grade-1, log2(rank+1) discount) / ideal DCG",
+    "hit_rate@k": "1 if any relevant document is in the top k, else 0",
+    "complete@k": "1 if every relevant document is in the top k, else 0 (multi-hop: all supporting passages retrieved)",
+    "ranking_unit": "documents; each chunk hit maps to its document, first hit wins",
+    "truncated_queries": "queries longer than max_query_chars (the engine's limit) are cut at the last space before it, identically for every variant",
+    "ignore_identical_ids": "when true, a document whose ID equals the query ID is removed from the ranking before scoring (as in the BEIR toolkit)",
+    "scope": "corpus: retrieve from the whole collection; document: retrieve only from the query's judged documents (metadata filter)",
+    "evidence_recall@B": "chunks in rank order fill B tokens (the last one cut proportionally); mean fraction of evidence characters covered, best annotator",
+    "evidence_hit@B": "1 if some evidence passage is at least half covered within B",
+    "returned_*": "with evidence_returned: the hits the variant returns (top_k, adaptive depth): their number, tokens, evidence recall and hit with no budget",
+    "context_*@B": "the context the assembler builds from the returned hits within B tokens (filters, document cap, compression): evidence recall and hit over the text it contains, its tokens and its chunks",
+    "answer_metrics": "EM, token F1, containment (SQuAD normalization)",
+    "abstentions": "an abstention on an answerable query scores 0 on answer metrics",
+    "judging": "all metrics are deterministic; no model-judged metrics are computed"
+  }
+}

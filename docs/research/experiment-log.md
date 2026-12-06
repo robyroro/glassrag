@@ -737,6 +737,77 @@ and 64/100 with the 3B model; it was kept and run once on the test questions. So
 Qasper marks unanswerable read as answerable from the paper ("What is the performance of their
 method?"), which caps correct abstention for any method. The check stays off by default.
 
+## 2026-12-06 — Multi-step retrieval on MuSiQue (`20261206T054241Z_musique-multistep`)
+
+Config: `benchmarks/configurations/multihop/musique-multistep.toml`. Dataset `musique`
+(MuSiQue-Ans dev from the pinned mirror, CC BY 4.0): the paragraphs of all 2,417 questions pooled
+into one corpus of 21,100 paragraphs, each question judged against its two to four supporting
+paragraphs. A sample of 500 questions (seed 13: 270 2-hop, 154 3-hop, 76 4-hop), each searching
+the whole corpus. Retrieval and generation as on HotpotQA (bge-small-en-v1.5, hybrid, top_k 10,
+document-level ranking, quota merge with `follow_up_k` 3, temperature 0, 48 follow-up and 64
+answer tokens). Each model ran with single-step retrieval and with multi-step retrieval at
+`max_steps` 2 (the default) and 3. Generation ran through Ollama 0.40.21 on the GPU (Radeon RX
+6600 XT). Run from the main checkout at `94c0a97`; it took 5 h 21 min, 25 min of it indexing.
+
+complete@k is 1 when every supporting paragraph is in the top k.
+
+| Variant | complete@10 | 2-hop | 3-hop | 4-hop | complete@5 | Recall@10 | Contains answer | Retrieval p50 / p95 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| single (either) | 0.228 | 0.341 | 0.143 | 0.000 | 0.150 | 0.585 | 0.120 / 0.162 | 0.07 / 0.08 s |
+| multi2-3b | 0.238 | 0.363 | 0.136 | 0.000 | 0.156 | 0.592 | 0.144 | 1.4 / 2.0 s |
+| multi3-3b | 0.240 | 0.367 | 0.136 | 0.000 | 0.160 | 0.591 | 0.142 | 1.8 / 3.3 s |
+| multi2-7b | 0.246 | 0.367 | 0.156 | 0.000 | 0.162 | 0.595 | 0.166 | 2.2 / 3.1 s |
+| multi3-7b | 0.248 | 0.370 | 0.156 | 0.000 | 0.166 | 0.597 | 0.166 | 2.3 / 4.2 s |
+
+Single-step retrieval does not use the model, so both single variants retrieve the same passages;
+their answers differ (contains answer 0.120 with 3B, 0.162 with 7B).
+
+| Multi − single [95% CI], p | multi2-3b | multi3-3b | multi2-7b | multi3-7b |
+|---|---:|---:|---:|---:|
+| complete@10 | +0.010 [−0.004, +0.024], 0.27 | +0.012 [−0.006, +0.030], 0.27 | +0.018 [+0.008, +0.030], 0.004 | +0.020 [+0.008, +0.034], 0.002 |
+| complete@5 | +0.006 [−0.012, +0.024], 0.65 | +0.010 [−0.010, +0.030], 0.42 | +0.012 [+0.000, +0.024], 0.11 | +0.016 [+0.004, +0.030], 0.037 |
+| nDCG@10 | +0.007 [+0.001, +0.013], 0.021 | +0.007 [−0.000, +0.014], 0.061 | +0.008 [+0.004, +0.013], <0.001 | +0.009 [+0.005, +0.015], <0.001 |
+| Contains answer | +0.024 [+0.004, +0.044], 0.034 | +0.022 [+0.002, +0.044], 0.062 | +0.004 [−0.006, +0.016], 0.73 | +0.004 [−0.006, +0.016], 0.73 |
+
+Intervals: paired bootstrap; p: paired randomization test (`rag-engine benchmark compare`), not
+adjusted. A third round against two: +0.002 complete@10 for either model (one question, p = 1.0).
+
+- One round rarely finds every paragraph: recall@10 is 0.585, but all supporting paragraphs are
+  in the top 10 for 34% of the 2-hop, 14% of the 3-hop and none of the 4-hop questions (recall@10
+  0.385 on those). The pooled corpus holds many paragraphs about the same entities, and later
+  hops are about entities the question never names.
+- qwen2.5:7b wrote a follow-up for 47 questions (9%) and replied `NONE` for the rest, as on the
+  development slice. Those follow-ups are precise: 9 of the 47 completed a question and none
+  lost one ("Ciudad Deportiva Nuevo Laredo owner", "Diana DeGarmo American Idol season",
+  "Ibn Sina (Avicenna) lifespan"). 13 of the 47 were for questions already complete.
+- qwen2.5:3b wrote a follow-up for 284 questions (57%), 77 of them already complete: 9 gained, 4
+  lost with two rounds; 13 gained, 7 lost with three. Losses came from queries about another
+  entity whose hits displaced a supporting paragraph ("Who played Veruca Salt in Willy Wonka",
+  "What is the official state religion of Egypt"); some gains came from queries about a
+  different person that still retrieved the needed paragraph ("Alf Clausen birth date").
+- Gains are almost all on 2-hop questions (7B: 7 of 9; 3B: 7 of 9 gained, 1 of 4 lost). On 3-hop
+  questions the 3B model gained 2 and lost 3. No variant completed a 4-hop question.
+- With three rounds allowed, the 3B model ran a third round for 198 of its 284 questions and
+  stopped on a repeated query for 43; the 7B model ran one for 18 of 47 and repeated 11. The
+  third round changed one question for either model. The decision rule
+  needed a measurable rise for both models, so `max_steps` stays 2.
+- With the 3B model answers contain the reference 2.4 points more often (p = 0.034); with the 7B
+  model they barely change. All answer scores are low: the models answer in sentences cut at 64
+  tokens and exact match is 0.
+- Latency: the follow-up call took 1.4 s (3B) and 2.6 s (7B) p50. The three-round variants ran
+  after the two-round ones with the same model and the same first prompt, so Ollama's prompt
+  cache may have shortened their follow-up calls (1.2 and 2.3 s p50).
+
+Development (2026-12-05): round count and prompt were chosen on 120 other dev questions (seed 7,
+none in the evaluation sample) over the whole corpus, retrieval only. Single-step complete@10 was
+0.233 (2-hop 0.338, 3-hop 0.146, 4-hop 0). With the current prompt the 3B model reached 0.250
+with two rounds (+2/−0), 0.267 with three (+4/−0) and 0.250 with four (+4/−2); the 7B model
+replied `NONE` for 88–97% of the questions and reached 0.250 with any round count. A prompt that
+names "a chain of two or more facts" gave the 3B model 0.267 with three or four rounds (four:
++6/−2, and 3-hop fell from 0.146 to 0.122) and the 7B model 0.242–0.250, so the prompt was not
+changed. The evaluation ran two and three rounds; the gain of a third round on the slice (two
+questions) did not carry over. Multi-step retrieval stays off by default.
+
 ## Next experiments
 
 1. Persist the BM25 arrays across restarts if start-up rebuilds matter for large collections.
@@ -751,5 +822,7 @@ method?"), which caps correct abstention for any method. The check stays off by 
 6. Measure the per-document cap on questions whose evidence spans several documents
    (multi-document QA), where source diversity should matter.
 7. Measure multi-step retrieval with a follow-up placement that keeps the first round's top
-   hits (for example after rank 5), and on MuSiQue or 2WikiMultiHopQA, whose questions need more
-   than two hops.
+   hits (for example after rank 5). On MuSiQue one round never completes a 4-hop question and
+   follow-ups rarely help: try upfront question decomposition, a deeper candidate pool per round
+   (top_k above 10 for questions with four paragraphs) or a stronger model for the follow-up
+   queries.
