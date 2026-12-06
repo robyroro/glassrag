@@ -70,7 +70,8 @@ class EntityGraph:
         entity_ids: dict[str, int] = {}
 
         def ids(keys: Iterable[str]) -> tuple[int, ...]:
-            return tuple(sorted(entity_ids.setdefault(key, len(entity_ids)) for key in keys))
+            # Sum link weights in key order so hash randomization cannot break score ties.
+            return tuple(entity_ids.setdefault(key, len(entity_ids)) for key in sorted(keys))
 
         self.chunk_ids: list[str] = []
         self._position: dict[str, int] = {}

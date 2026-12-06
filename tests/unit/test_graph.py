@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import math
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -54,6 +57,35 @@ def test_links_run_both_ways_and_seeds_are_not_neighbours() -> None:
         {},
         0,
     )
+
+
+def test_equal_link_scores_are_stable_across_hash_seeds() -> None:
+    script = """
+from rag_engine.retrieval.graph import EntityGraph
+
+rows = [
+    ('seed', 'Start', 'Alpha. Bravo. Charlie. Delta. Echo. Foxtrot.'),
+    ('a', 'First', 'Alpha. Bravo. Charlie.'),
+    ('b', 'Second', 'Delta. Echo. Foxtrot.'),
+    ('extra', 'Spare', 'Bravo. Echo.'),
+]
+rows.extend((f'extra-{i}', 'Spare', 'Charlie. Foxtrot.') for i in range(5))
+graph = EntityGraph(rows, revision=1)
+scores, _ = graph.neighbours([('seed', 1.0)], max_entity_chunks=50, co_mention_weight=0.25)
+print(scores['a'], scores['b'])
+"""
+    outputs = [
+        subprocess.check_output(  # noqa: S603 - fixed Python executable and script
+            [sys.executable, "-c", script],
+            env={**os.environ, "PYTHONHASHSEED": seed},
+            text=True,
+            timeout=30,
+        ).strip()
+        for seed in ("1", "2", "5", "6")
+    ]
+    assert len(set(outputs)) == 1
+    score_a, score_b = map(float, outputs[0].split())
+    assert score_a == score_b
 
 
 # -- through the engine -------------------------------------------------------
