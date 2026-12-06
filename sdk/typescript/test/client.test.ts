@@ -67,6 +67,14 @@ describe("requests", () => {
     });
   });
 
+  it("sends graph when it is set", async () => {
+    const { client, sent } = fakeClient([jsonResponse({}), jsonResponse({})]);
+    await client.retrieve("q", "docs", { graph: true });
+    await client.query("why?", "docs", { graph: false });
+    expect(JSON.parse(String(sent[0]?.body))).toEqual({ query: "q", collection: "docs", graph: true });
+    expect(JSON.parse(String(sent[1]?.body))).toMatchObject({ question: "why?", graph: false });
+  });
+
   it("sends multi_step when it is set", async () => {
     const { client, sent } = fakeClient([jsonResponse({}), jsonResponse({})]);
     await client.retrieve("q", "docs", { multi_step: true });

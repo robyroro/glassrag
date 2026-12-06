@@ -129,6 +129,11 @@ class RetrievalBody(_Body):
         description="Retrieve in rounds whose follow-up queries the generation model writes. "
         "None: the server default (retrieval.multi_step.enabled).",
     )
+    graph: bool | None = Field(
+        default=None,
+        description="Place chunks linked to the top hits by shared entities (document titles and "
+        "names) among the hits; no model. None: the server default (retrieval.graph.enabled).",
+    )
 
 
 class QueryBody(_Body):
@@ -145,6 +150,11 @@ class QueryBody(_Body):
         default=None,
         description="Retrieve in rounds whose follow-up queries the generation model writes. "
         "None: the server default (retrieval.multi_step.enabled).",
+    )
+    graph: bool | None = Field(
+        default=None,
+        description="Place chunks linked to the top hits by shared entities (document titles and "
+        "names) among the hits; no model. None: the server default (retrieval.graph.enabled).",
     )
     answerability_check: bool | None = Field(
         default=None,

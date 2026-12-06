@@ -204,6 +204,7 @@ class AsyncClient:
         rerank: bool | None = None,
         candidate_k: int | None = None,
         multi_step: bool | None = None,
+        graph: bool | None = None,
     ) -> RetrievalResult:
         options = {
             "top_k": top_k,
@@ -212,6 +213,7 @@ class AsyncClient:
             "rerank": rerank,
             "candidate_k": candidate_k,
             "multi_step": multi_step,
+            "graph": graph,
         }
         return await self._run(ops.retrieve(query, collection, options))
 
@@ -228,6 +230,7 @@ class AsyncClient:
         temperature: float | None = None,
         max_tokens: int | None = None,
         multi_step: bool | None = None,
+        graph: bool | None = None,
         answerability_check: bool | None = None,
     ) -> Answer:
         options = _query_options(
@@ -239,6 +242,7 @@ class AsyncClient:
             temperature,
             max_tokens,
             multi_step,
+            graph,
             answerability_check,
         )
         return await self._run(ops.query(question, collection, options))
@@ -256,6 +260,7 @@ class AsyncClient:
         temperature: float | None = None,
         max_tokens: int | None = None,
         multi_step: bool | None = None,
+        graph: bool | None = None,
         answerability_check: bool | None = None,
     ) -> AsyncQueryStream:
         options = _query_options(
@@ -267,6 +272,7 @@ class AsyncClient:
             temperature,
             max_tokens,
             multi_step,
+            graph,
             answerability_check,
         )
         return AsyncQueryStream(self, ops.query_body(question, collection, options, stream=True))
@@ -281,6 +287,7 @@ def _query_options(
     temperature: float | None,
     max_tokens: int | None,
     multi_step: bool | None,
+    graph: bool | None,
     answerability_check: bool | None,
 ) -> dict[str, Any]:
     return {
@@ -292,6 +299,7 @@ def _query_options(
         "temperature": temperature,
         "max_tokens": max_tokens,
         "multi_step": multi_step,
+        "graph": graph,
         "answerability_check": answerability_check,
     }
 

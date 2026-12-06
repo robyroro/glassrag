@@ -309,6 +309,11 @@ class RetrievalRequest(_Frozen):
         description="Retrieve in rounds with model-written follow-up queries. None: the "
         "configured default (retrieval.multi_step.enabled).",
     )
+    graph: bool | None = Field(
+        default=None,
+        description="Place chunks linked to the top hits by shared entities among the hits. "
+        "None: the configured default (retrieval.graph.enabled).",
+    )
     access_groups: frozenset[str] | None = Field(
         default=None,
         description="Groups of a restricted caller: only documents with no groups or a shared "

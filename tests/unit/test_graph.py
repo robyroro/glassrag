@@ -139,6 +139,31 @@ def test_graph_is_off_by_default(tmp_path: Path) -> None:
         engine.close()
 
 
+def test_graph_can_be_switched_per_request(tmp_path: Path) -> None:
+    from rag_engine.core.models import RetrievalRequest
+
+    engine = make_engine(tmp_path, retrieval={"mode": "sparse", "top_k": 3})
+    try:
+        engine.create_collection("c")
+        for title, text in DOCUMENTS.items():
+            engine.ingest_bytes("c", text.encode(), f"{title}.txt", title=title)
+        assert engine.retrieve("album Green", "c").trace.stage("graph") is None
+        on = engine.retrieve("album Green", "c", graph=True)
+        assert on.trace.stage("graph") is not None
+        assert _titles(on)[:2] == ["Green (album)", "Steve Hillage"]
+        request = RetrievalRequest(query="album Green", collection="c", graph=True)
+        assert engine.retrieve(request).trace.stage("graph") is not None
+        assert engine.retrieve(request, graph=False).trace.stage("graph") is None
+    finally:
+        engine.close()
+    enabled = _engine(tmp_path / "enabled")
+    try:
+        assert enabled.retrieve("album Green", "c", graph=False).trace.stage("graph") is None
+        assert enabled.retrieve("album Green", "c").trace.stage("graph") is not None
+    finally:
+        enabled.close()
+
+
 def test_graph_places_the_linked_page_second(tmp_path: Path) -> None:
     engine = _engine(tmp_path)
     try:

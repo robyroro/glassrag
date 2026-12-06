@@ -716,6 +716,7 @@ def create_app(
             candidate_k=body.candidate_k,
             access_groups=who.groups,
             multi_step=body.multi_step,
+            graph=body.graph,
         )
 
     @app.post(
@@ -751,6 +752,7 @@ def create_app(
             "options": options,
             "access_groups": who.groups,
             "multi_step": body.multi_step,
+            "graph": body.graph,
             "answerability_check": body.answerability_check,
         }
         if not body.stream:

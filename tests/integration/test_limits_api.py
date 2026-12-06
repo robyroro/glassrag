@@ -100,6 +100,7 @@ def test_multi_step_retrieval_counts_as_a_query(tmp_path: Path) -> None:
         stages = {stage["name"]: stage for stage in multi.json()["trace"]["stages"]}
         assert stages["multi_step"]["detail"]["rounds"][0]["query"] == "ECONNRESET"
         assert retrieve().status_code == 200  # single-step retrieval is never charged
+        assert retrieve(graph=True).status_code == 200  # nor graph expansion: no model
         refused = retrieve(multi_step=True)
         assert refused.status_code == 429
         assert refused.json()["error"]["code"] == "quota_exceeded"
