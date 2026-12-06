@@ -284,6 +284,13 @@ of the questions, the 3B model for 26%. Retrieval p50 went from 0.17 s to 1.5 s 
 few seconds per retrieval are acceptable; for single-fact questions it adds latency for little
 gain. Details are in the [experiment log](../research/experiment-log.md).
 
+On MuSiQue, whose questions need two to four paragraphs (500 questions, 21,100 paragraphs), the
+gain was as small: complete@10 rose from 0.228 to 0.246 with `qwen2.5:7b` (p = 0.004), which
+wrote a follow-up for only 9% of the questions, and to 0.238 with `qwen2.5:3b` (p = 0.27).
+`max_steps = 3` added one question for either model and nothing on 4-hop questions, which one
+round never completes; keep the default of 2. Retrieval p50 went from 0.07 s to 1.4 s (3B) and
+2.2 s (7B).
+
 Passages are retrieved content and can influence the follow-up query. The query only searches
 the same collection, under the same filters and access groups as the request, so a misleading
 passage can waste a round but cannot reach other documents.

@@ -106,6 +106,7 @@ def test_catalog_entries_are_well_formed() -> None:
         "qasper-qa",
         "qasper-qa-dev",
         "hotpotqa",
+        "musique",
     }
     filenames = set()
     sources = set()
@@ -451,3 +452,80 @@ def test_hotpotqa_conversion_rejects_missing_supporting_paragraphs(tmp_path: Pat
     spec = _spec("hotpotqa", (), split="dev")
     with pytest.raises(FetchError, match="supporting paragraph"):
         _convert_hotpotqa(spec, path, tmp_path / "out")
+
+
+def _musique(qid: str, paragraphs: list[tuple[str, str, bool]], **extra: Any) -> dict[str, Any]:
+    record = {
+        "id": qid,
+        "question": f" {qid} question? ",
+        "answer": "Steve Hillage",
+        "answer_aliases": ["Hillage", "Steve Hillage"],
+        "answerable": True,
+        "question_decomposition": [],
+        "paragraphs": [
+            {"idx": i, "title": t, "paragraph_text": text, "is_supporting": s}
+            for i, (t, text, s) in enumerate(paragraphs)
+        ],
+    }
+    record.update(extra)
+    return record
+
+
+def test_musique_conversion_pools_paragraphs(tmp_path: Path) -> None:
+    from rag_engine.evaluation.fetch import musique_paragraph_id
+
+    shared = ("Green", "Green is an album by Steve Hillage.", True)
+    records = [
+        _musique("2hop__1_2", [shared, ("Steve Hillage", "His partner is Miquette.", True),
+                               ("Noise", "Other.", False)]),
+        # The same title with another text is a different paragraph; three supporting.
+        _musique("3hop1__1_2_3", [shared, ("Noise", "Different text.", True),
+                                  ("Steve Hillage", "His partner is Miquette.", True)]),
+    ]  # fmt: skip
+    payload = "\n".join(json.dumps(r) for r in records).encode()
+    url = "https://example.org/musique_ans_v1.0_dev.jsonl"
+    source = _source(url, payload, "musique_jsonl")
+    probe = replace(_spec("musique", (source,), split="dev", fp="0" * 64), documents=4, queries=2)
+    with pytest.raises(FetchError, match=r"converted fingerprint ([0-9a-f]{64})") as info_:
+        fetch_dataset(probe, tmp_path / "a", client=Server({url: payload}).client())
+    digest = re.search(r"fingerprint ([0-9a-f]{64})", str(info_.value))
+    assert digest is not None
+    target = fetch_dataset(
+        replace(probe, fingerprint=digest.group(1)),
+        tmp_path / "b",
+        client=Server({url: payload}).client(),
+    )
+    dataset = load_beir(target, "dev")
+    green = musique_paragraph_id("Green", "Green is an album by Steve Hillage.")
+    steve = musique_paragraph_id("Steve Hillage", "His partner is Miquette.")
+    noise2 = musique_paragraph_id("Noise", "Different text.")
+    assert len(dataset.corpus) == 4
+    assert dataset.qrels == {
+        "2hop__1_2": {green: 1, steve: 1},
+        "3hop1__1_2_3": {green: 1, noise2: 1, steve: 1},
+    }
+    first, second = dataset.queries
+    assert first.text == "2hop__1_2 question?"
+    assert first.answers == ("Steve Hillage", "Hillage")
+    assert first.metadata == {"type": "2-hop", "shape": "2hop"}
+    assert second.metadata == {"type": "3-hop", "shape": "3hop1"}
+
+
+@pytest.mark.parametrize(
+    ("record", "message"),
+    [
+        (_musique("2hop__1", [("A", "x", False)]), "no supporting paragraph"),
+        (_musique("2hop__1", [("A", "x", True)], answerable=False), "unanswerable"),
+        (_musique("5hops__1", [("A", "x", True)]), "hop count"),
+        ({"id": "2hop__1"}, "invalid record"),
+    ],
+)
+def test_musique_conversion_rejects_bad_records(
+    tmp_path: Path, record: dict[str, Any], message: str
+) -> None:
+    from rag_engine.evaluation.fetch import _convert_musique
+
+    path = tmp_path / "musique.jsonl"
+    path.write_text(json.dumps(record) + "\n", encoding="utf-8")
+    with pytest.raises(FetchError, match=message):
+        _convert_musique(_spec("musique", (), split="dev"), path, tmp_path / "out")

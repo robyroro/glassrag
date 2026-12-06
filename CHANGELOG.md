@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- MuSiQue-Ans in the benchmark catalog (`musique`: the dev set, the paragraphs of all 2,417
+  questions pooled into one corpus of 21,100, with two to four supporting paragraphs per question
+  and the hop count in `metadata.type`), from a Hugging Face mirror pinned by commit and SHA-256,
+  and `benchmarks/configurations/multihop/musique-multistep.toml`. On 500 questions multi-step
+  retrieval raised complete@10 from 0.228 to 0.246 with qwen2.5:7b (p = 0.004) and to 0.238 with
+  qwen2.5:3b (p = 0.27); a third round added one question, so the defaults do not change.
+
 ### Changed
 
 - GitHub Actions is no longer used: the CI and Security workflows are disabled (their files stay

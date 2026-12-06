@@ -375,6 +375,27 @@ points, p = 0.053). Comparison questions name both entities and are already comp
 106 with one round. The cost is one model call per question, which takes retrieval from 0.17 s
 to 1.5 s (3B) or 3.2 s (7B) on the GPU, so multi-step retrieval stays opt-in.
 
+**Multi-step retrieval on MuSiQue** (500 questions from MuSiQue-Ans dev, each needing two, three
+or four supporting paragraphs and searching all 21,100 paragraphs of the pooled set; otherwise as
+on HotpotQA;
+[report](benchmarks/reports/20261206T054241Z_musique-multistep/summary.md)):
+
+| Model | Retrieval | complete@10 | 2-hop | 3-hop | 4-hop | Recall@10 | Retrieval p50 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| either | single-step | 0.228 | 0.341 | 0.143 | 0.000 | 0.585 | 0.07 s |
+| qwen2.5:3b | up to 2 rounds | 0.238 | 0.363 | 0.136 | 0.000 | 0.592 | 1.4 s |
+| qwen2.5:3b | up to 3 rounds | 0.240 | 0.367 | 0.136 | 0.000 | 0.591 | 1.8 s |
+| qwen2.5:7b | up to 2 rounds | 0.246 | 0.367 | 0.156 | 0.000 | 0.595 | 2.2 s |
+| qwen2.5:7b | up to 3 rounds | 0.248 | 0.370 | 0.156 | 0.000 | 0.597 | 2.3 s |
+
+MuSiQue is much harder than HotpotQA for this pipeline: one round finds every supporting
+paragraph for a third of the 2-hop questions, a seventh of the 3-hop ones and none of the 76
+4-hop ones. Follow-up queries help little. With the 7B model complete@10 rises by 1.8 points (9
+questions gained, none lost; p = 0.004), although the model writes a follow-up for only 47 of the
+500 questions. The 3B model writes one for 284, gains 9 and loses 4 (+1.0 point, p = 0.27). A
+third round adds one question for either model, and nothing helps on 4-hop questions. Answers
+contain the reference for 12–17% of the questions. The default stays one follow-up round, off.
+
 **Answerability check on Qasper** (the same 300 questions; before answering, the model is asked
 whether the sources state the answer, and the query abstains if it says no;
 [report](benchmarks/reports/20261205T074435Z_qasper-abstention/summary.md)):
@@ -415,8 +436,9 @@ string-matching metrics are a coarse signal; see
   validly-cited answer.
 - **Evaluation coverage is limited.** Six public retrieval datasets (four English BEIR sets of
   short documents, MIRACL Swahili and Yoruba), passage-level retrieval on one long-document set
-  (Qasper, English NLP papers), one multi-hop set (HotpotQA, Wikipedia paragraphs) and a toy
-  corpus. Answer quality has been measured on Qasper and HotpotQA with two small local models,
+  (Qasper, English NLP papers), two multi-hop sets (HotpotQA and MuSiQue, Wikipedia paragraphs)
+  and a toy corpus. Answer quality has been measured on Qasper, HotpotQA and MuSiQue with two
+  small local models,
   using string-matching metrics only, and no claims are made about quality relative to other
   systems.
 - **Small local models often answer unanswerable questions.** On Qasper, qwen2.5:3b and 7b

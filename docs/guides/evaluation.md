@@ -184,6 +184,15 @@ paragraphs were retrieved. `benchmarks/configurations/multihop/hotpotqa-multiste
 question type, rounds and stop reasons. The mirror the catalog downloads from is pinned to a
 commit and verified by SHA-256, because the original host serves the file over plain HTTP only.
 
+`musique` (fetch it with `rag-engine benchmark datasets fetch musique`) is MuSiQue-Ans dev, built
+the same way: the paragraphs of all 2,417 questions pooled into one corpus of 21,100 paragraphs.
+Its questions need two, three or four supporting paragraphs (`metadata.type` is `2-hop`, `3-hop`
+or `4-hop`; `metadata.shape` the finer question shape), and the reference answers include the
+dataset's answer aliases. `benchmarks/configurations/multihop/musique-multistep.toml` compares
+single-step and multi-step retrieval on 500 of them. The authors distribute MuSiQue from Google
+Drive, so the catalog downloads it from a Hugging Face mirror pinned to a commit and verified by
+SHA-256 (a second, independent mirror holds the same file).
+
 Query routing (`retrieval.mode = "auto"`) needs no new run: it picks one of the modes a suite
 already ran on the same index, so its per-query score is that mode's score.
 `scripts/routing_analysis.py SUITE_REPORT` routes every query of a suite report with `bm25`,

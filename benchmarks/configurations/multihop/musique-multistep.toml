@@ -1,0 +1,70 @@
+# Multi-step retrieval on MuSiQue-Ans (dev, pooled), with two local models (Ollama).
+# Fetch the dataset with: rag-engine benchmark datasets fetch musique
+# Requires `ollama serve` with qwen2.5:3b and qwen2.5:7b pulled. No data leaves the machine.
+#
+#   rag-engine benchmark run benchmarks/configurations/multihop/musique-multistep.toml
+#
+# Every question searches the whole pooled corpus (21,100 paragraphs) and needs two, three or four
+# supporting paragraphs. Each model answers once with single-step retrieval and twice with
+# multi-step retrieval: at most 2 rounds (the default) and at most 3, where the same model writes
+# the follow-up queries. All return top_k = 10 hits. complete@k: every supporting paragraph in the
+# top k.
+#
+# The round counts and the prompt were chosen on a development slice of 120 other dev questions,
+# none of them in this run's sample (see the experiment log, 2026-12-05): the prompt that names a
+# chain of facts did not help, and 4 rounds were no better than 3.
+
+name = "musique-multistep"
+dataset = "../../datasets/musique"
+split = "dev"
+k_values = [2, 5, 10]
+seed = 13
+max_queries = 500
+
+[base.embedding]
+provider = "fastembed"
+model = "BAAI/bge-small-en-v1.5"
+
+[base.retrieval]
+mode = "hybrid"
+top_k = 10
+
+[base.retrieval.multi_step]
+max_steps = 2
+merge = "quota"
+follow_up_k = 3
+
+[base.generation]
+provider = "ollama"
+model = "qwen2.5:3b"
+temperature = 0.0
+max_tokens = 64
+timeout_s = 600
+
+[[variants]]
+name = "single-3b"
+
+[[variants]]
+name = "multi2-3b"
+retrieval = { multi_step = { enabled = true } }
+
+[[variants]]
+name = "multi3-3b"
+retrieval = { multi_step = { enabled = true, max_steps = 3 } }
+
+[[variants]]
+name = "single-7b"
+generation = { model = "qwen2.5:7b" }
+
+[[variants]]
+name = "multi2-7b"
+generation = { model = "qwen2.5:7b" }
+retrieval = { multi_step = { enabled = true } }
+
+[[variants]]
+name = "multi3-7b"
+generation = { model = "qwen2.5:7b" }
+retrieval = { multi_step = { enabled = true, max_steps = 3 } }
+
+[generation]
+variants = ["single-3b", "multi2-3b", "multi3-3b", "single-7b", "multi2-7b", "multi3-7b"]
