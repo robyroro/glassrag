@@ -208,6 +208,39 @@ class MultiStepSettings(_Section):
     )
 
 
+class GraphSettings(_Section):
+    """Graph expansion: add chunks linked to the top hits by shared entities.
+
+    See ``rag_engine.retrieval.graph``. Needs no model; the entity graph is built in memory from
+    the stored chunks on the first query and rebuilt after each write.
+    """
+
+    enabled: bool = False
+    seed_k: int = Field(default=5, ge=1, le=50, description="Top hits whose entities are followed.")
+    expand_k: int = Field(
+        default=3, ge=1, le=50, description="Linked chunks placed among the hits."
+    )
+    max_entity_chunks: int = Field(
+        default=50,
+        ge=2,
+        le=100_000,
+        description="Entities linked to more chunks than this are too common to follow.",
+    )
+    co_mention_weight: float = Field(
+        default=0.25,
+        ge=0.0,
+        le=1.0,
+        description="Weight of a link between two chunks that both mention (or are both about) an "
+        "entity; a chunk mentioning what the other is about weighs 1.",
+    )
+    query_weight: float = Field(
+        default=1.0,
+        ge=0.0,
+        le=10.0,
+        description="Weight of a linked chunk's BM25 match with the query, next to its link score.",
+    )
+
+
 class RetrievalSettings(_Section):
     mode: RetrievalMode = RetrievalMode.HYBRID
     top_k: int = Field(default=5, ge=1, le=200)
@@ -220,6 +253,7 @@ class RetrievalSettings(_Section):
     routing: RoutingSettings = Field(default_factory=RoutingSettings)
     adaptive_depth: AdaptiveDepthSettings = Field(default_factory=AdaptiveDepthSettings)
     multi_step: MultiStepSettings = Field(default_factory=MultiStepSettings)
+    graph: GraphSettings = Field(default_factory=GraphSettings)
 
 
 class RerankingSettings(_Section):

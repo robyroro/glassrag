@@ -1,0 +1,254 @@
+from __future__ import annotations
+
+import math
+from pathlib import Path
+
+import pytest
+
+from helpers import FakeGenerator, make_engine
+from rag_engine.engine import RAGEngine
+from rag_engine.retrieval.graph import SCORE_KIND, EntityGraph, GraphExpander
+
+ROWS = [
+    ("album", "Green (album)", "Green is an album by Steve Hillage on Virgin Records."),
+    ("hillage", "Steve Hillage", "Steve Hillage wed Miquette Giraudy."),
+    ("virgin", "Virgin Records", "Virgin Records is a label."),
+    ("bells", "Tubular Bells", "Tubular Bells came out on Virgin Records."),
+    ("bees", "Bees", "Bees like flowers."),
+]
+
+
+def _graph() -> EntityGraph:
+    return EntityGraph(ROWS, revision=7)
+
+
+def test_graph_links_mentions_to_pages_about_them() -> None:
+    graph = _graph()
+    assert (graph.size, graph.revision) == (5, 7)
+    links, used = graph.neighbours([("album", 1.0)], max_entity_chunks=50, co_mention_weight=0.0)
+    # The album mentions Steve Hillage (df 2) and Virgin Records (df 3: its page, the album and
+    # Tubular Bells). Tubular Bells only mentions Virgin Records too: a same-side link, weight 0.
+    assert links == pytest.approx({"hillage": math.log1p(5 / 2), "virgin": math.log1p(5 / 3)})
+    assert used == 2  # "green" is linked to the album alone and is not followed
+
+
+def test_co_mentions_count_with_their_weight() -> None:
+    links, _ = _graph().neighbours([("album", 1.0)], max_entity_chunks=50, co_mention_weight=0.5)
+    assert links["bells"] == pytest.approx(0.5 * math.log1p(5 / 3))
+
+
+def test_common_entities_are_not_followed() -> None:
+    links, used = _graph().neighbours([("album", 1.0)], max_entity_chunks=2, co_mention_weight=0.5)
+    assert set(links) == {"hillage"} and used == 1
+
+
+def test_links_run_both_ways_and_seeds_are_not_neighbours() -> None:
+    graph = _graph()
+    links, _ = graph.neighbours([("hillage", 0.5)], max_entity_chunks=50, co_mention_weight=0.0)
+    assert links == pytest.approx({"album": 0.5 * math.log1p(5 / 2)})
+    links, _ = graph.neighbours(
+        [("album", 1.0), ("hillage", 0.5)], max_entity_chunks=50, co_mention_weight=0.0
+    )
+    assert "album" not in links and "hillage" not in links
+    assert graph.neighbours([("missing", 1.0)], max_entity_chunks=50, co_mention_weight=0.0) == (
+        {},
+        0,
+    )
+
+
+# -- through the engine -------------------------------------------------------
+
+DOCUMENTS = {
+    "Green (album)": "Green is an album by Steve Hillage on Virgin Records.",
+    "Steve Hillage": "Steve Hillage wed Miquette Giraudy, who played the synthesizer.",
+    "Virgin Records": "Virgin Records is a British label.",
+    "Tubular Bells": "Tubular Bells came out on Virgin Records.",
+    "Bees": "Bees like flowers in spring.",
+    "Pasta": "Boil pasta in salted water.",
+}
+QUESTION = "Which synthesizer player was married to the man behind the album Green?"
+
+
+def _engine(tmp_path: Path, generator: FakeGenerator | None = None, **graph: object) -> RAGEngine:
+    engine = make_engine(
+        tmp_path,
+        generator=generator,
+        retrieval={
+            "mode": "sparse",
+            "top_k": 3,
+            "graph": {"enabled": True, "seed_k": 1, "expand_k": 1, **graph},
+        },
+    )
+    engine.create_collection("c")
+    for title, text in DOCUMENTS.items():
+        engine.ingest_bytes(
+            "c",
+            text.encode(),
+            f"{title}.txt",
+            title=title,
+            metadata={"kind": "music" if title != "Steve Hillage" else "people"},
+            access_groups=["staff"] if title == "Steve Hillage" else None,
+        )
+    return engine
+
+
+def _titles(result: object) -> list[str]:
+    return [hit.chunk.metadata.document_title for hit in result.hits]  # type: ignore[attr-defined]
+
+
+def test_graph_is_off_by_default(tmp_path: Path) -> None:
+    engine = make_engine(tmp_path, retrieval={"mode": "sparse"})
+    try:
+        engine.create_collection("c")
+        engine.ingest_bytes("c", b"Green is an album by Steve Hillage.", "a.txt", title="Green")
+        result = engine.retrieve("album Green", "c")
+        assert result.trace.stage("graph") is None
+    finally:
+        engine.close()
+
+
+def test_graph_places_the_linked_page_second(tmp_path: Path) -> None:
+    engine = _engine(tmp_path)
+    try:
+        result = engine.retrieve("album Green", "c")
+        titles = _titles(result)
+        # The album is the only lexical match; its best-linked page is placed right after it.
+        assert titles[:2] == ["Green (album)", "Steve Hillage"]
+        assert [hit.rank for hit in result.hits] == list(range(1, len(result.hits) + 1))
+        assert {hit.score_kind for hit in result.hits} == {SCORE_KIND}
+        assert "graph" in result.hits[1].stage_scores
+        stage = result.trace.stage("graph")
+        assert stage is not None
+        assert stage.detail["seeds"] == 1 and stage.detail["neighbours"] >= 2
+        assert [p["chunk_id"] for p in stage.detail["placed"]] == [result.hits[1].chunk.id]
+        assert stage.detail["built"] is True and stage.detail["build_ms"] is not None
+        assert stage.detail["graph_chunks"] == len(DOCUMENTS)
+        assert result.trace.total_latency_ms >= stage.latency_ms
+        # Cached until the next write.
+        again = engine.retrieve("album Green", "c")
+        assert again.trace.stage("graph").detail["built"] is False  # type: ignore[union-attr]
+        engine.ingest_bytes("c", b"Hillage toured Japan.", "tour.txt", title="Tour")
+        rebuilt = engine.retrieve("album Green", "c")
+        assert rebuilt.trace.stage("graph").detail["built"] is True  # type: ignore[union-attr]
+    finally:
+        engine.close()
+
+
+def test_query_match_chooses_between_linked_pages(tmp_path: Path) -> None:
+    from rag_engine.config import GraphSettings
+    from rag_engine.core.models import RetrievalRequest
+
+    engine = _engine(tmp_path)
+    try:
+        # The album alone, without graph expansion: the seed.
+        base = engine.pipeline.retrieve(
+            RetrievalRequest(query="album Green", collection="c", top_k=1)
+        )
+        # Pretend the question asked for a British label: only Virgin Records' page matches it.
+        asked = base.model_copy(
+            update={"trace": base.trace.model_copy(update={"processed_query": "British label"})}
+        )
+        request = RetrievalRequest(query="British label", collection="c")
+
+        def placed(query_weight: float) -> str:
+            expander = GraphExpander(
+                cache=engine.graph_cache,
+                store=engine.store,
+                sparse=engine.sparse,
+                settings=GraphSettings(
+                    enabled=True, seed_k=1, expand_k=1, query_weight=query_weight
+                ),
+            )
+            result = expander.expand(request, asked, top_k=2)
+            return result.hits[1].chunk.metadata.document_title
+
+        # Steve Hillage is the rarer entity, so it wins on links alone; the query match flips it.
+        assert placed(0.0) == "Steve Hillage"
+        assert placed(1.0) == "Virgin Records"
+    finally:
+        engine.close()
+
+
+def test_score_ids_equals_a_full_search(tmp_path: Path) -> None:
+    engine = _engine(tmp_path)
+    try:
+        ids = engine.store.chunk_ids("c")
+        full = {
+            c.chunk_id: c.score for c in engine.sparse.retrieve("Virgin Records label", "c", 50)
+        }
+        subset = engine.sparse.score_ids("Virgin Records label", "c", ids[:3])
+        assert subset == {cid: full[cid] for cid in ids[:3] if cid in full}
+        assert engine.sparse.score_ids("", "c", ids) == {}
+        assert engine.sparse.score_ids("Virgin", "c", []) == {}
+    finally:
+        engine.close()
+
+
+def test_filters_and_access_groups_limit_neighbours(tmp_path: Path) -> None:
+    engine = _engine(tmp_path)
+    try:
+        hidden = engine.retrieve("album Green", "c", access_groups=frozenset({"guests"}))
+        assert "Steve Hillage" not in _titles(hidden)
+        visible = engine.retrieve("album Green", "c", access_groups=frozenset({"staff"}))
+        assert _titles(visible)[1] == "Steve Hillage"
+        filtered = engine.retrieve("album Green", "c", filters={"kind": "music"})
+        assert "Steve Hillage" not in _titles(filtered)
+        assert _titles(filtered)[1] == "Virgin Records"  # the next linked page
+    finally:
+        engine.close()
+
+
+def test_no_seed_or_no_neighbour_leaves_the_result_unchanged(tmp_path: Path) -> None:
+    engine = _engine(tmp_path)
+    try:
+        nothing = engine.retrieve("zebra quantum", "c")
+        assert nothing.hits == ()
+        assert nothing.trace.stage("graph").detail["placed"] == []  # type: ignore[union-attr]
+        lonely = engine.retrieve("pasta salted water", "c")
+        assert _titles(lonely)[0] == "Pasta"
+        assert lonely.trace.stage("graph").detail["placed"] == []  # type: ignore[union-attr]
+        assert {hit.score_kind for hit in lonely.hits} == {"bm25"}
+    finally:
+        engine.close()
+
+
+def test_graph_composes_with_multi_step(tmp_path: Path) -> None:
+    engine = _engine(tmp_path, FakeGenerator("NONE"))
+    try:
+        result = engine.retrieve("album Green", "c", multi_step=True)
+        names = [stage.name for stage in result.trace.stages]
+        assert names[-2:] == ["multi_step", "graph"]
+        assert _titles(result)[:2] == ["Green (album)", "Steve Hillage"]
+    finally:
+        engine.close()
+
+
+def test_deleting_a_collection_drops_its_graph(tmp_path: Path) -> None:
+    engine = _engine(tmp_path)
+    try:
+        engine.retrieve("album Green", "c")
+        engine.delete_collection("c")
+        assert engine.graph_cache._graphs == {}
+    finally:
+        engine.close()
+
+
+def test_a_neighbour_already_among_the_hits_moves_up() -> None:
+    from rag_engine.core.models import ChunkMetadata, DocumentChunk, RetrievedChunk, SourceLocation
+    from rag_engine.retrieval.graph import _Neighbour
+
+    def hit(chunk_id: str, rank: int, kind: str = "bm25") -> RetrievedChunk:
+        metadata = ChunkMetadata.model_construct(document_id=chunk_id, document_title=chunk_id,
+                                                 location=SourceLocation.model_construct())  # fmt: skip
+        chunk = DocumentChunk.model_construct(
+            id=chunk_id, collection="c", text="", metadata=metadata
+        )
+        return RetrievedChunk(chunk=chunk, rank=rank, score=1.0, score_kind=kind,
+                              stage_scores={"sparse": 1.0})  # fmt: skip
+
+    hits = [hit(c, i) for i, c in enumerate("abcd", start=1)]
+    linked = hit("d", 1, "graph").model_copy(update={"stage_scores": {"graph": 2.0}})
+    placed = GraphExpander._place(hits, [(_Neighbour("d", 2.0, 0.0, 1.0), linked)], top_k=4)
+    assert [h.chunk.id for h in placed] == ["a", "d", "b", "c"]
+    assert placed[1].stage_scores == {"sparse": 1.0, "graph": 2.0}
+    assert [h.score for h in placed] == [1.0, 0.5, 1 / 3, 0.25]
