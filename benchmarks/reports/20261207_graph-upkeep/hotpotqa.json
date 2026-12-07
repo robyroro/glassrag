@@ -1,0 +1,33 @@
+{
+  "machine": {
+    "python": "3.14.3",
+    "platform": "Windows-11-10.0.26320-SP0"
+  },
+  "results": [
+    {
+      "documents": 66635,
+      "chunks": 68257,
+      "entities": 341869,
+      "ingest_seconds": 671.3,
+      "first_build_ms": 25275.483,
+      "graph_traced_mb": 150.9,
+      "queries": 300,
+      "query_p50_ms_without_graph": 96.14,
+      "query_p50_ms_with_graph": 99.79,
+      "graph_stage_p50_ms": 3.75,
+      "graph_stage_p95_ms": 6.09,
+      "writes": 200,
+      "write_p50_ms": 5.64,
+      "graph_stage_after_write_p50_ms": 5.1,
+      "graph_stage_after_write_p95_ms": 8.91,
+      "graph_stage_after_write_max_ms": 12.96,
+      "builds_during_writes": 0,
+      "identical_to_fresh_graph": 300,
+      "foreign_write_query_ms": 344.74,
+      "foreign_write_query_stale": true,
+      "foreign_write_rebuild_wait_ms": 25271.6,
+      "after_rebuild_stale": false,
+      "total_builds": 3
+    }
+  ]
+}

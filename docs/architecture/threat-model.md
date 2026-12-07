@@ -72,8 +72,10 @@ trust boundaries and threats we design against, what is implemented, and what is
   metadata store, so a crafted document can only change the order of visible hits. The graph
   holds every chunk's entity keys in memory (no chunk text). Any caller can ask for it per
   request (`graph: true`) even when the server default is off, and it is not charged against the
-  query quota: the first such request after a write rebuilds the collection's graph (seconds per
-  100k chunks, about 1.5 KB of memory per chunk), and later ones reuse it until the next write.
+  query quota: the first such request builds the collection's graph (seconds per 100k chunks,
+  about 3 KB of memory per chunk); writes through the engine update it in place, and a write
+  by another process makes the next request start a background rebuild while it is answered from
+  the previous graph, so callers cannot make requests wait for rebuilds.
 - The answerability check (opt-in) asks the model, with the same sources as the answer, whether
   they state the answer. An injected instruction can make it reply NO, so the query abstains, or
   YES, so it answers as it would without the check; it adds no capability beyond the answer

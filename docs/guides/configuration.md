@@ -321,12 +321,19 @@ a model:
   one linked chunk takes rank 6; when `top_k` is smaller, `first_rank` is lowered so the placed
   chunks fit (with `top_k` 5: rank 5).
 
-The entity graph is built in memory from the stored chunks on the first graph query of a
-collection and rebuilt on the first query after any write (21,523 chunks: 4.7 s). Neighbours
-respect the request's filters and access groups. It composes with multi-step retrieval (graph
-expansion runs on the merged rounds), and the trace records a `graph` stage with the seeds,
-entities, neighbour count, the placed chunks and their link and query scores, and whether the
-graph was rebuilt.
+The entity graph is held in memory per collection, built from the stored chunks by the first
+graph query (which waits for it: 21,523 chunks take about 6 s, 68,257 about 25 s). When graph
+expansion is on by default (`retrieval.graph.enabled`), the API server builds every collection's
+graph in the background when it starts. After that the graph is never rebuilt for the engine's own writes: each ingestion or
+deletion updates it in place (about 0.2 ms per chunk), with exactly the links a rebuild would
+give. A write by another process (a second server or the CLI on the same database) starts a
+rebuild in the background; until it is done, queries use the previous graph and the trace marks
+it `stale`. Neighbours respect the request's filters and access groups, so a stale graph can miss
+links but not show what a caller may not see. The graph takes about 3 KB of memory per
+chunk. It composes with multi-step retrieval (graph expansion runs on the merged rounds), and the
+trace records a `graph` stage with the seeds, entities, neighbour count, the placed chunks and
+their link and query scores, whether the query waited for a build (`built`, `build_ms`) and
+whether the graph was `stale`.
 
 It is off by default. Turn it on for every request with `retrieval.graph.enabled = true`, or per
 request with `graph: true` (REST and SDKs) or `--graph` (CLI); `graph: false` turns it off for
