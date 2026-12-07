@@ -20,19 +20,23 @@ without any model, and places the best-linked chunks among the hits:
    the hits above ``first_rank`` keep their ranks and the hits fill the rest up to ``top_k``.
    ``first_rank`` is lowered when needed so the placed chunks fit within ``top_k``.
 
-The graph is derived from the stored chunks and kept in memory per collection, keyed by the
-collection's revision: the first graph query after any write rebuilds it. Neighbours are limited
-to the chunks the request's filters and access groups allow, read from the metadata store.
+The graph is derived from the stored chunks and kept in memory per collection. The first query
+builds it; the engine's own writes are applied to it as deltas, giving the graph a full rebuild
+would give; a write by another process starts a rebuild in the background, and queries use the
+previous graph (reported as stale) until it is done. Neighbours are limited to the chunks the
+request's filters and access groups allow, read from the metadata store.
 """
 
 from __future__ import annotations
 
 import logging
 import math
+import sys
 import threading
 import time
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass, field
 
 from rag_engine.config import GraphSettings
 from rag_engine.core.models import (
@@ -43,7 +47,7 @@ from rag_engine.core.models import (
     RetrievedChunk,
     StageTrace,
 )
-from rag_engine.retrieval.entities import about_keys, mention_keys
+from rag_engine.retrieval.entities import about_keys, mention_candidates
 from rag_engine.retrieval.multistep import interleave
 from rag_engine.retrieval.retrievers import BM25Retriever
 from rag_engine.storage.metadata import MetadataStore
@@ -61,47 +65,187 @@ def _ms(start: float) -> float:
     return round((time.perf_counter() - start) * 1000.0, 3)
 
 
+@dataclass(frozen=True, slots=True)
+class _Chunk:
+    chunk_id: str
+    #: Keys of what the chunk is about, sorted.
+    about: tuple[str, ...]
+    #: Keys of its name runs: always mentions (unless the chunk is about them).
+    runs: tuple[str, ...]
+    #: Keys of shorter spans that are not runs: mentions while some chunk is about them.
+    spans: tuple[str, ...]
+
+
+def _prepare(rows: Iterable[GraphRow]) -> dict[str, _Chunk]:
+    """Entity keys of new chunks by chunk ID (a repeated ID keeps its last row); needs no graph."""
+    chunks: dict[str, _Chunk] = {}
+    for chunk_id, title, text in rows:
+        runs, spans = mention_candidates(text)
+        chunks[chunk_id] = _Chunk(
+            chunk_id=chunk_id,
+            about=tuple(sorted(sys.intern(key) for key in about_keys(title))),
+            runs=tuple(sys.intern(key) for key in runs),
+            spans=tuple(sys.intern(key) for key in spans - runs),
+        )
+    return chunks
+
+
+#: Chunk IDs by entity key: one ID as a plain string (most keys have one chunk), else a set.
+_Index = dict[str, str | set[str]]
+
+
+def _index_add(index: _Index, key: str, chunk_id: str) -> bool:
+    """Link ``chunk_id`` to ``key``; False if it already was."""
+    linked = index.get(key)
+    if linked is None:
+        index[key] = chunk_id
+    elif isinstance(linked, str):
+        if linked == chunk_id:
+            return False
+        index[key] = {linked, chunk_id}
+    elif chunk_id in linked:
+        return False
+    else:
+        linked.add(chunk_id)
+    return True
+
+
+def _index_discard(index: _Index, key: str, chunk_id: str) -> bool:
+    """Unlink ``chunk_id`` from ``key``; False if it was not linked."""
+    linked = index.get(key)
+    if linked is None:
+        return False
+    if isinstance(linked, str):
+        if linked != chunk_id:
+            return False
+        del index[key]
+        return True
+    if chunk_id not in linked:
+        return False
+    linked.discard(chunk_id)
+    if len(linked) == 1:
+        index[key] = next(iter(linked))
+    return True
+
+
+def _members(index: _Index, key: str) -> Collection[str]:
+    linked = index.get(key)
+    if linked is None:
+        return ()
+    return (linked,) if isinstance(linked, str) else linked
+
+
 class EntityGraph:
-    """Chunks and the entities they are about or mention, as a bipartite graph."""
+    """Chunks and the entities they are about or mention, as a bipartite graph.
 
-    def __init__(self, rows: Iterable[GraphRow], *, revision: int) -> None:
+    It is kept current with :meth:`add` and :meth:`remove`: after any sequence of them, its links
+    and scores are exactly those of a graph built from the chunks left. That holds although a
+    chunk's mentions depend on the other chunks (a span counts while a page is about it), since
+    every chunk keeps its spans and adding or deleting the last page about a name updates the
+    chunks with that span.
+    """
+
+    def __init__(self, rows: Iterable[GraphRow] = (), *, revision: int) -> None:
         self.revision = revision
-        rows = list(rows)
-        abouts = [about_keys(title) for _, title, _ in rows]
-        known = frozenset().union(*abouts)
-        entity_ids: dict[str, int] = {}
-
-        def ids(keys: Iterable[str]) -> tuple[int, ...]:
-            # Sum link weights in key order so hash randomization cannot break score ties.
-            return tuple(entity_ids.setdefault(key, len(entity_ids)) for key in sorted(keys))
-
-        self.chunk_ids: list[str] = []
-        self._position: dict[str, int] = {}
-        self._chunk_about: list[tuple[int, ...]] = []
-        self._chunk_mentions: list[tuple[int, ...]] = []
-        for (chunk_id, _, text), about in zip(rows, abouts, strict=True):
-            self._position[chunk_id] = len(self.chunk_ids)
-            self.chunk_ids.append(chunk_id)
-            self._chunk_about.append(ids(about))
-            # A page's own subject is what it is about, not one of its mentions.
-            self._chunk_mentions.append(ids(mention_keys(text, known) - about))
-        self.entities = len(entity_ids)
-        self._about: list[list[int]] = [[] for _ in range(self.entities)]
-        self._mentions: list[list[int]] = [[] for _ in range(self.entities)]
-        for position in range(len(self.chunk_ids)):
-            for entity in self._chunk_about[position]:
-                self._about[entity].append(position)
-            for entity in self._chunk_mentions[position]:
-                self._mentions[entity].append(position)
-        size = len(self.chunk_ids)
-        # Chunks linked to an entity; a chunk is about or mentions it, never both.
-        self._df = [len(a) + len(m) for a, m in zip(self._about, self._mentions, strict=True)]
-        self._idf = [math.log1p(size / df) if df else 0.0 for df in self._df]
-        self.links = sum(self._df)
+        self._chunks: dict[str, _Chunk] = {}
+        self._about: _Index = {}
+        self._mentions: _Index = {}
+        self._spans: _Index = {}
+        #: Keys about or mentioned by some chunk, and links (about plus mention), kept counted.
+        self._entities = 0
+        self._links = 0
+        self.add(rows)
 
     @property
     def size(self) -> int:
-        return len(self.chunk_ids)
+        return len(self._chunks)
+
+    @property
+    def entities(self) -> int:
+        return self._entities
+
+    @property
+    def links(self) -> int:
+        return self._links
+
+    def __contains__(self, chunk_id: object) -> bool:
+        return chunk_id in self._chunks
+
+    def _link(self, index: _Index, key: str, chunk_id: str) -> None:
+        """Add an about (``index`` is ``_about``) or mention link, keeping the counts."""
+        new_key = key not in self._about and key not in self._mentions
+        if _index_add(index, key, chunk_id):
+            self._links += 1
+            self._entities += new_key
+
+    def _unlink(self, index: _Index, key: str, chunk_id: str) -> None:
+        if _index_discard(index, key, chunk_id):
+            self._links -= 1
+            self._entities -= key not in self._about and key not in self._mentions
+
+    def _mentions_of(self, chunk: _Chunk) -> list[str]:
+        """The chunk's mentions now, sorted: ``runs | (spans & known) - about``."""
+        about = chunk.about
+        mentions = [key for key in chunk.runs if key not in about]
+        mentions += [key for key in chunk.spans if key in self._about and key not in about]
+        mentions.sort()
+        return mentions
+
+    def add(self, rows: Iterable[GraphRow]) -> None:
+        """Add chunks (chunk ID, document title, text); a chunk already here is replaced."""
+        self.add_prepared(_prepare(rows))
+
+    def add_prepared(self, chunks: dict[str, _Chunk]) -> None:
+        """Add chunks from :func:`_prepare`, which can run outside any lock."""
+        self.remove([chunk_id for chunk_id in chunks if chunk_id in self._chunks])
+        if not chunks:
+            return
+        newly_known: list[str] = []
+        for chunk_id, chunk in chunks.items():
+            self._chunks[chunk_id] = chunk
+            for key in chunk.about:
+                if key not in self._about:
+                    newly_known.append(key)
+                self._link(self._about, key, chunk_id)
+            for key in chunk.spans:
+                _index_add(self._spans, key, chunk_id)
+        # A name that now has a page becomes a mention of the older chunks with that span. None of
+        # them is about it (it had no page) and none has it as a run (spans exclude runs).
+        for key in newly_known:
+            for other in _members(self._spans, key):
+                if other not in chunks:
+                    self._link(self._mentions, key, other)
+        for chunk_id, chunk in chunks.items():
+            for key in self._mentions_of(chunk):
+                self._link(self._mentions, key, chunk_id)
+
+    def remove(self, chunk_ids: Iterable[str]) -> None:
+        """Remove chunks; IDs not in the graph are ignored."""
+        # Read every removed chunk's mentions before the index changes (known keys among them).
+        removed = [
+            (chunk, self._mentions_of(chunk))
+            for chunk_id in dict.fromkeys(chunk_ids)
+            if (chunk := self._chunks.get(chunk_id)) is not None
+        ]
+        if not removed:
+            return
+        unknown: list[str] = []
+        for chunk, mentions in removed:
+            chunk_id = chunk.chunk_id
+            del self._chunks[chunk_id]
+            for key in chunk.about:
+                self._unlink(self._about, key, chunk_id)
+                if key not in self._about:
+                    unknown.append(key)
+            for key in mentions:
+                self._unlink(self._mentions, key, chunk_id)
+            for key in chunk.spans:
+                _index_discard(self._spans, key, chunk_id)
+        # A name whose last page is gone is no longer a mention of the chunks with that span.
+        for key in unknown:
+            if key not in self._about:
+                for other in list(_members(self._spans, key)):
+                    self._unlink(self._mentions, key, other)
 
     def neighbours(
         self,
@@ -111,74 +255,181 @@ class EntityGraph:
         co_mention_weight: float,
     ) -> tuple[dict[str, float], int]:
         """Link scores of the chunks linked to ``seeds`` (chunk ID, weight); and entities used."""
-        scores: dict[int, float] = {}
-        seed_positions: set[int] = set()
-        used: set[int] = set()
+        size = len(self._chunks)
+        scores: dict[str, float] = {}
+        seed_ids: set[str] = set()
+        used: set[str] = set()
         for chunk_id, weight in seeds:
-            position = self._position.get(chunk_id)
-            if position is None:
+            chunk = self._chunks.get(chunk_id)
+            if chunk is None:
                 continue
-            seed_positions.add(position)
-            about = self._chunk_about[position]
-            mentions = self._chunk_mentions[position]
-            for entity, seed_is_about in [(e, True) for e in about] + [
-                (e, False) for e in mentions
+            seed_ids.add(chunk_id)
+            # Sum link weights in key order so hash randomization cannot break score ties.
+            for key, seed_is_about in [(k, True) for k in chunk.about] + [
+                (k, False) for k in self._mentions_of(chunk)
             ]:
-                df = self._df[entity]
+                about = _members(self._about, key)
+                mentions = _members(self._mentions, key)
+                # A chunk is about an entity or mentions it, never both.
+                df = len(about) + len(mentions)
                 if df < 2 or df > max_entity_chunks:
                     continue
-                used.add(entity)
-                base = weight * self._idf[entity]
+                used.add(key)
+                base = weight * math.log1p(size / df)
                 # A seed about the entity links fully to chunks that mention it, and the other
                 # way round; same-side links (both about, both mention) weigh co_mention_weight.
                 about_link = co_mention_weight if seed_is_about else 1.0
                 mention_link = 1.0 if seed_is_about else co_mention_weight
-                for linked, link in (
-                    (self._about[entity], about_link),
-                    (self._mentions[entity], mention_link),
-                ):
+                for linked, link in ((about, about_link), (mentions, mention_link)):
                     if link <= 0.0:
                         continue
                     for other in linked:
                         scores[other] = scores.get(other, 0.0) + base * link
-        return (
-            {self.chunk_ids[p]: s for p, s in scores.items() if p not in seed_positions},
-            len(used),
-        )
+        return {c: s for c, s in scores.items() if c not in seed_ids}, len(used)
+
+
+#: The revision of a graph known to miss some write (another process wrote to the collection).
+STALE = -1
+
+
+@dataclass
+class _Build:
+    """A graph being built in a background thread from the collection at ``revision``."""
+
+    revision: int
+    #: Engine writes made during the build, replayed on the new graph: (added, removed).
+    pending: list[tuple[dict[str, _Chunk], list[str]]] = field(default_factory=list)
+    #: Revision bumps of those writes, and whether each bumped it by exactly one.
+    bumps: int = 0
+    contiguous: bool = True
+    done: threading.Event = field(default_factory=threading.Event)
+    error: BaseException | None = None
+    built_ms: float | None = None
+
+
+@dataclass(frozen=True)
+class GraphLookup:
+    """What :meth:`GraphIndexCache.lookup` found."""
+
+    links: dict[str, float]
+    entities_used: int
+    graph_chunks: int
+    graph_entities: int
+    #: Build time (ms) of the graph this lookup waited for; None if it was ready.
+    build_ms: float | None
+    #: True if the graph misses a write by another process (a rebuild is running).
+    stale: bool
 
 
 class GraphIndexCache:
-    """One :class:`EntityGraph` per collection, rebuilt when the collection's revision changes."""
+    """One :class:`EntityGraph` per collection, kept current without blocking queries.
+
+    - The first query on a collection builds its graph and waits for it (:meth:`warm` builds
+      ahead of queries).
+    - Writes the engine makes inside :meth:`writing` are applied to the graph as deltas.
+    - Any other change of the collection's revision (another process wrote) starts a rebuild in a
+      background thread; queries keep using the current graph, reported as stale, until the new
+      one replaces it. Engine writes made during a build are replayed on the new graph.
+
+    Lock order: ``_write_lock`` before ``_lock``. ``_lock`` guards the graphs and their contents
+    and is held only for in-memory work.
+    """
 
     def __init__(self, store: MetadataStore) -> None:
         self._store = store
         self._graphs: dict[str, EntityGraph] = {}
+        self._builds: dict[str, _Build] = {}
         self._lock = threading.Lock()
+        self._write_lock = threading.Lock()
 
-    def get(self, collection: str) -> tuple[EntityGraph, float | None]:
-        """A current graph of ``collection``, and its build time in ms if it was (re)built now."""
-        cached = self._graphs.get(collection)
-        if cached is not None and cached.revision == self._store.collection_revision(collection):
-            return cached, None
-        with self._lock:
-            # Read the revision first: a write during the build makes the next query rebuild.
+    def lookup(
+        self,
+        collection: str,
+        seeds: Sequence[tuple[str, float]],
+        *,
+        max_entity_chunks: int,
+        co_mention_weight: float,
+    ) -> GraphLookup:
+        """Neighbours of ``seeds`` in the graph of ``collection`` (``EntityGraph.neighbours``)."""
+        build_ms: float | None = None
+        while True:
             revision = self._store.collection_revision(collection)
-            cached = self._graphs.get(collection)
-            if cached is not None and cached.revision == revision:
-                return cached, None
-            start = time.perf_counter()
-            graph = EntityGraph(self._rows(collection), revision=revision)
-            self._graphs[collection] = graph
-            built_ms = _ms(start)
-            logger.info(
-                "built the entity graph of %r: %d chunks, %d entities, %d links in %.0f ms",
-                collection,
-                graph.size,
-                graph.entities,
-                graph.links,
-                built_ms,
-            )
-            return graph, built_ms
+            with self._lock:
+                graph = self._graphs.get(collection)
+                build = self._builds.get(collection)
+                if graph is not None and (graph.revision == revision or build is not None):
+                    links, used = graph.neighbours(
+                        seeds,
+                        max_entity_chunks=max_entity_chunks,
+                        co_mention_weight=co_mention_weight,
+                    )
+                    return GraphLookup(
+                        links=links,
+                        entities_used=used,
+                        graph_chunks=graph.size,
+                        graph_entities=graph.entities,
+                        build_ms=build_ms,
+                        stale=graph.revision != revision,
+                    )
+            if build is None:
+                build = self._start(collection)
+                if build is None or graph is not None:
+                    continue  # current after all, or serve the old graph while this one builds
+            build.done.wait()
+            if build.error is not None:
+                raise build.error
+            build_ms = build.built_ms
+
+    def _start(self, collection: str) -> _Build | None:
+        """Start building the graph of ``collection`` unless it is current or being built."""
+        with self._write_lock, self._lock:
+            build = self._builds.get(collection)
+            if build is not None:
+                return build
+            # No engine write is in flight: every later one is recorded in ``pending``.
+            revision = self._store.collection_revision(collection)
+            graph = self._graphs.get(collection)
+            if graph is not None and graph.revision == revision:
+                return None
+            build = self._builds[collection] = _Build(revision=revision)
+        threading.Thread(
+            target=self._run, args=(collection, build), name="graph-build", daemon=True
+        ).start()
+        return build
+
+    def _run(self, collection: str, build: _Build) -> None:
+        started = time.perf_counter()
+        try:
+            graph = EntityGraph(self._rows(collection), revision=build.revision)
+        except BaseException as exc:  # reported to the queries waiting for it
+            logger.exception("could not build the entity graph of %r", collection)
+            with self._lock:
+                if self._builds.get(collection) is build:
+                    del self._builds[collection]
+            build.error = exc
+            build.done.set()
+            return
+        with self._write_lock, self._lock:
+            if self._builds.get(collection) is build:  # not evicted meanwhile
+                for added, removed in build.pending:
+                    graph.remove(removed)
+                    graph.add_prepared(added)
+                now = self._store.collection_revision(collection)
+                current = build.contiguous and now == build.revision + build.bumps
+                graph.revision = now if current else STALE
+                self._graphs[collection] = graph
+                del self._builds[collection]
+            build.built_ms = _ms(started)
+        # Before waking the waiting queries: once they return, the process may close its streams.
+        logger.debug(
+            "built the entity graph of %r: %d chunks, %d entities, %d links in %.0f ms",
+            collection,
+            graph.size,
+            graph.entities,
+            graph.links,
+            build.built_ms,
+        )
+        build.done.set()
 
     def _rows(self, collection: str) -> Iterable[GraphRow]:
         ids = self._store.chunk_ids(collection)
@@ -190,8 +441,89 @@ class GraphIndexCache:
                 if chunk is not None:
                     yield chunk_id, chunk.metadata.document_title, chunk.text
 
+    @contextmanager
+    def writing(self, collection: str) -> Iterator[Callable[..., None]]:
+        """Wrap one write to the metadata store so the graph can apply it as a delta.
+
+        The body performs one write and then calls the yielded function with the chunks it added
+        (chunk ID, document title, text) and the chunk IDs it removed. If the revision moved by
+        more than one (another process wrote too), the delta is still applied but the graph is
+        stale and the next query starts a rebuild.
+        """
+        with self._write_lock:
+            before = self._store.collection_revision(collection)
+
+            def record(*, added: Sequence[GraphRow] = (), removed: Sequence[str] = ()) -> None:
+                after = self._store.collection_revision(collection)
+                if after == before:
+                    return  # nothing was written
+                with self._lock:
+                    wanted = collection in self._graphs or collection in self._builds
+                if not wanted:
+                    return
+                try:
+                    chunks = _prepare(added)
+                except Exception:  # the write is committed; the graph must not serve it stale
+                    logger.exception("could not update the entity graph of %r", collection)
+                    self.evict(collection)
+                    return
+                contiguous = after == before + 1
+                with self._lock:
+                    build = self._builds.get(collection)
+                    if build is not None:
+                        build.pending.append((chunks, list(removed)))
+                        build.bumps += after - before
+                        build.contiguous = build.contiguous and contiguous
+                    graph = self._graphs.get(collection)
+                    if graph is None:
+                        return
+                    try:
+                        graph.remove(removed)
+                        graph.add_prepared(chunks)
+                    except Exception:
+                        logger.exception("could not update the entity graph of %r", collection)
+                        del self._graphs[collection]
+                        return
+                    if contiguous and graph.revision == before:
+                        graph.revision = after
+                    else:
+                        graph.revision = STALE
+
+            yield record
+
+    def warm(self, collections: Iterable[str]) -> threading.Thread:
+        """Build the graphs of ``collections`` one after another in a background thread."""
+
+        def run() -> None:
+            for collection in collections:
+                try:
+                    build = self._start(collection)
+                except Exception:
+                    logger.exception("could not start the entity graph of %r", collection)
+                    continue
+                if build is not None:
+                    build.done.wait()
+
+        thread = threading.Thread(target=run, name="graph-warm", daemon=True)
+        thread.start()
+        return thread
+
+    def wait(self, timeout: float | None = None) -> bool:
+        """Wait for the builds running now; False if one is still running after ``timeout``."""
+        with self._lock:
+            builds = list(self._builds.values())
+        deadline = None if timeout is None else time.monotonic() + timeout
+        for build in builds:
+            remaining = None if deadline is None else max(0.0, deadline - time.monotonic())
+            if not build.done.wait(remaining):
+                return False
+        return True
+
     def evict(self, collection: str) -> None:
-        self._graphs.pop(collection, None)
+        """Drop the graph of ``collection`` and forget a build of it that is running."""
+        with self._lock:
+            self._graphs.pop(collection, None)
+            self._builds.pop(collection, None)
 
 
 @dataclass(frozen=True)
@@ -224,16 +556,17 @@ class GraphExpander:
         started = time.perf_counter()
         settings = self._settings
         collection = request.collection
-        graph, built_ms = self._cache.get(collection)
         seeds = [
             (hit.chunk.id, 1.0 / rank)
             for rank, hit in enumerate(result.hits[: settings.seed_k], start=1)
         ]
-        links, entities = graph.neighbours(
+        found = self._cache.lookup(
+            collection,
             seeds,
             max_entity_chunks=settings.max_entity_chunks,
             co_mention_weight=settings.co_mention_weight,
         )
+        links, entities = found.links, found.entities_used
         if links and (request.filters or request.access_groups is not None):
             allowed = set(
                 self._store.filtered_chunk_ids(collection, request.filters, request.access_groups)
@@ -269,10 +602,11 @@ class GraphExpander:
                     {"chunk_id": n.chunk_id, "link": round(n.link, 6), "query": round(n.query, 6)}
                     for n, _ in placed
                 ],
-                "built": built_ms is not None,
-                "build_ms": built_ms,
-                "graph_chunks": graph.size,
-                "graph_entities": graph.entities,
+                "built": found.build_ms is not None,
+                "build_ms": found.build_ms,
+                "stale": found.stale,
+                "graph_chunks": found.graph_chunks,
+                "graph_entities": found.graph_entities,
                 "seed_k": settings.seed_k,
                 "expand_k": settings.expand_k,
                 "first_rank": settings.first_rank,

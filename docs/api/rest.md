@@ -263,7 +263,8 @@ the key's daily query quota. See the
 Both also accept `graph` (`true`/`false`; unset: the server's `retrieval.graph.enabled`): chunks
 linked to the top hits by shared entities (document titles and names) are placed among the hits,
 and the trace gains a `graph` stage (`detail.placed[]` with each placed chunk's `chunk_id`, `link`
-and `query` scores, plus the seed, entity and neighbour counts and whether the graph was rebuilt).
+and `query` scores, plus the seed, entity and neighbour counts, whether the request waited for the
+graph to be built and whether it was stale after a write by another process).
 It calls no model and is not charged against the query quota. See the
 [configuration guide](../guides/configuration.md#graph-expansion).
 

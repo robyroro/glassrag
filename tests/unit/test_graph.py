@@ -4,6 +4,7 @@ import math
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -181,12 +182,15 @@ def test_graph_places_the_linked_page_second(tmp_path: Path) -> None:
         assert stage.detail["built"] is True and stage.detail["build_ms"] is not None
         assert stage.detail["graph_chunks"] == len(DOCUMENTS)
         assert result.trace.total_latency_ms >= stage.latency_ms
-        # Cached until the next write.
+        assert stage.detail["stale"] is False
         again = engine.retrieve("album Green", "c")
         assert again.trace.stage("graph").detail["built"] is False  # type: ignore[union-attr]
+        # The engine's own writes update the graph in place: no rebuild, nothing stale.
         engine.ingest_bytes("c", b"Hillage toured Japan.", "tour.txt", title="Tour")
-        rebuilt = engine.retrieve("album Green", "c")
-        assert rebuilt.trace.stage("graph").detail["built"] is True  # type: ignore[union-attr]
+        updated = engine.retrieve("album Green", "c").trace.stage("graph")
+        assert updated is not None
+        assert (updated.detail["built"], updated.detail["stale"]) == (False, False)
+        assert updated.detail["graph_chunks"] == len(DOCUMENTS) + 1
     finally:
         engine.close()
 
@@ -385,5 +389,38 @@ def test_min_query_ratio_drops_linked_chunks_that_miss_the_question(tmp_path: Pa
         assert titles == ["Green (album)", "Virgin Records"] and dropped >= 1
         # A top hit without a BM25 score for the query sets no threshold.
         assert expand("British label", 1.0)[1] == 0
+    finally:
+        engine.close()
+
+
+def test_warm_graphs_builds_ahead_of_the_first_query(tmp_path: Path) -> None:
+    engine = _engine(tmp_path)
+    try:
+        thread = engine.warm_graphs()
+        assert thread is not None
+        thread.join(10)
+        stage = engine.retrieve("album Green", "c").trace.stage("graph")
+        assert stage is not None and stage.detail["built"] is False
+    finally:
+        engine.close()
+    off = make_engine(tmp_path / "off", retrieval={"graph": {"enabled": False}})
+    try:
+        assert off.warm_graphs() is None
+    finally:
+        off.close()
+
+
+def test_the_api_warms_graphs_on_start(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from rag_engine.api.app import create_app
+
+    engine = _engine(tmp_path)
+    try:
+        with TestClient(create_app(engine=engine)):
+            deadline = time.monotonic() + 10
+            while "c" not in engine.graph_cache._graphs and time.monotonic() < deadline:
+                time.sleep(0.01)
+            assert "c" in engine.graph_cache._graphs
     finally:
         engine.close()

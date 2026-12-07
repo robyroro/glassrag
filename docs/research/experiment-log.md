@@ -1004,6 +1004,43 @@ by two thirds. The ratio threshold removed the multi-hop gain faster than the si
 (0.308 → 0.275 → 0.258 → 0.233 for ratios 0, 0.25, 0.5 and 1 with `expand_k` 2, `first_rank` 2):
 the page a bridge question needs shares few words with the question, which is why it was missed.
 
+## 2026-12-07 — Graph upkeep and graph expansion at `top_k` 5 (`20261207_graph-upkeep`, `20261207T100212Z_musique-default`, `20261207T102701Z_hotpotqa-default`, `20261207T122427Z_scifact-default`, `20261207T124458Z_nfcorpus-default`)
+
+**Upkeep.** The entity graph is now updated in place by the engine's writes instead of being
+rebuilt on the next graph query (`scripts/bench_graph.py`, hashing embeddings, sparse retrieval,
+`top_k` 10). Over 200 one-document writes, a quarter of them deletions, each followed by a graph
+query, there was no rebuild on MuSiQue (21,523 chunks) or HotpotQA (68,257); the graph stage took
+2.9 and 5.1 ms p50 after a write, where every such query used to wait 5.8 and 25.3 s. All 300
+check queries per set returned the same hits and scores as a graph built from scratch. A write by
+another process is served from the previous graph (marked `stale`, 156 and 345 ms) while the
+graph is rebuilt in the background. The graph keeps each chunk's name spans so that updates stay
+exact, which doubles its memory (31 → 62 MiB on MuSiQue, 102 → 198 MiB on HotpotQA).
+
+**Graph expansion at `top_k` 5.** The placement runs measured the placed chunk at rank 6 with 30
+hits; at the engine's default `top_k` of 5 it takes rank 5. Each variant returned exactly five
+hits (`evidence_returned`), hybrid retrieval with bge-small-en-v1.5, the same samples as before.
+The decision rule was fixed before the runs (design spec 2026-12-07): on by default if complete@5
+rises on MuSiQue and HotpotQA with p < 0.05, no hop count or question type loses more than a
+point, and nDCG@5 and Recall@5 on SciFact and NFCorpus fall by at most 0.3 points with no
+significant drop.
+
+| Set (queries) | Metric | No graph | Graph | Difference [95% interval] | p |
+|---|---|---:|---:|---|---:|
+| MuSiQue (500) | complete@5 | 0.148 | 0.190 | +0.042 [+0.020, +0.064] | <0.001 |
+| HotpotQA (500) | complete@5 | 0.654 | 0.752 | +0.098 [+0.068, +0.128] | <0.001 |
+| SciFact (300) | nDCG@5 | 0.6773 | 0.6786 | +0.0012 [−0.0045, +0.0072] | 0.722 |
+| SciFact (300) | Recall@5 | 0.7493 | 0.7542 | +0.0049 [−0.0084, +0.0193] | 0.582 |
+| NFCorpus (323) | nDCG@5 | 0.3573 | 0.3507 | **−0.0067** [−0.0122, −0.0014] | **0.019** |
+| NFCorpus (323) | Recall@5 | 0.1243 | 0.1240 | −0.0003 [−0.0048, +0.0039] | 0.909 |
+
+By question type, complete@5 rose by 7.8 points on MuSiQue 2-hop questions and was unchanged on
+3- and 4-hop ones (0.039 and 0); on HotpotQA it rose by 12.9 points on bridge questions and fell
+by **1.9 points on comparison questions** (0.925 → 0.906, 2 of 106). On NFCorpus 29 queries lost
+nDCG@5 and 14 gained: its queries have many graded relevant documents, and the chunk placed at
+rank 5 often displaces one of them. Two conditions failed (NFCorpus nDCG@5 and HotpotQA
+comparison questions), so **graph expansion stays off by default**. The graph stage took 1.8 to
+4.4 ms p50.
+
 ## Next experiments
 
 1. Persist the BM25 arrays across restarts if start-up rebuilds matter for large collections.
@@ -1022,7 +1059,7 @@ the page a bridge question needs shares few words with the question, which is wh
    follow-ups rarely help: try upfront question decomposition, a deeper candidate pool per round
    (top_k above 10 for questions with four paragraphs) or a stronger model for the follow-up
    queries.
-8. Graph expansion: update the graph incrementally from the BM25 deltas (or rebuild it in the
-   background) instead of rebuilding it on the next query after a write, then turn it on by
-   default; measure the rank-5 placement that `top_k` 5 implies; measure LLM entity extraction
-   against the rule-based extractor on the 3- and 4-hop questions the graph still misses.
+8. Graph expansion: a gate that places a linked chunk only when its link score clears a
+   threshold (or only for queries that look multi-hop), measured against the NFCorpus cost at
+   `top_k` 5; LLM entity extraction against the rule-based extractor on the 3- and 4-hop
+   questions the graph still misses; a compact span index if the doubled graph memory matters.

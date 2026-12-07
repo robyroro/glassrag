@@ -212,7 +212,7 @@ class GraphSettings(_Section):
     """Graph expansion: add chunks linked to the top hits by shared entities.
 
     See ``rag_engine.retrieval.graph``. Needs no model; the entity graph is built in memory from
-    the stored chunks on the first query and rebuilt after each write.
+    the stored chunks on the first query and updated in place by the engine's writes.
     """
 
     enabled: bool = False

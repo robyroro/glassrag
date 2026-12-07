@@ -101,12 +101,18 @@ def _runs(text: str) -> list[list[str]]:
     return runs
 
 
-def mention_keys(text: str, known: Container[str] = frozenset()) -> frozenset[str]:
-    """Keys of the names in ``text``: each run, and each shorter span of it that is ``known``."""
-    keys: set[str] = set()
+def mention_candidates(text: str) -> tuple[frozenset[str], frozenset[str]]:
+    """Keys of the runs in ``text``, and keys of their shorter spans.
+
+    A run always counts as a mention; a span counts only while it is some chunk's *about* key, so
+    ``mention_keys(text, known) == runs | (spans & known)``. Keeping the spans lets the entity
+    graph add or drop those mentions when a page about the name is added or deleted.
+    """
+    runs: set[str] = set()
+    spans: set[str] = set()
     for words in _runs(text):
         if len(words) <= MAX_RUN_WORDS and (key := normalize_key(" ".join(words))) is not None:
-            keys.add(key)
+            runs.add(key)
         if len(words) == 1:
             continue
         for start in range(len(words)):
@@ -116,6 +122,12 @@ def mention_keys(text: str, known: Container[str] = frozenset()) -> frozenset[st
                 if end - start == len(words) or words[end - 1] in CONNECTORS:
                     continue
                 key = normalize_key(" ".join(words[start:end]))
-                if key is not None and key in known:
-                    keys.add(key)
-    return frozenset(keys)
+                if key is not None:
+                    spans.add(key)
+    return frozenset(runs), frozenset(spans)
+
+
+def mention_keys(text: str, known: Container[str] = frozenset()) -> frozenset[str]:
+    """Keys of the names in ``text``: each run, and each shorter span of it that is ``known``."""
+    runs, spans = mention_candidates(text)
+    return runs | {key for key in spans if key in known}

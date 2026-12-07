@@ -437,8 +437,17 @@ development questions; reports:
 | one chunk at rank 6 (default) | 0.268 | 0.834 | ±0.0 | 0.712 | 0.358 |
 
 The rank-6 placement keeps two thirds of the multi-hop gain (p < 0.001 on both sets) and costs
-nothing measurable on single-hop questions, but no longer helps within the top 5. Graph
-expansion stays off by default until the graph no longer blocks the first query after a write.
+nothing measurable on single-hop questions, but no longer helps within the top 5. At the
+default `top_k` of 5 the placed chunk takes rank 5: complete@5 rose from 0.148 to 0.190 on
+MuSiQue and from 0.654 to 0.752 on HotpotQA (p < 0.001), but nDCG@5 fell by 0.67 points on
+NFCorpus (p = 0.019) and HotpotQA comparison questions lost 1.9 points, so graph expansion stays
+off by default (reports:
+[MuSiQue](benchmarks/reports/20261207T100212Z_musique-default/summary.md),
+[HotpotQA](benchmarks/reports/20261207T102701Z_hotpotqa-default/summary.md),
+[SciFact](benchmarks/reports/20261207T122427Z_scifact-default/summary.md),
+[NFCorpus](benchmarks/reports/20261207T124458Z_nfcorpus-default/summary.md)). The engine's
+writes update the graph in place, so only the first graph query of a collection waits for a
+build ([upkeep report](benchmarks/reports/20261207_graph-upkeep/summary.md)).
 
 **Answerability check on Qasper** (the same 300 questions; before answering, the model is asked
 whether the sources state the answer, and the query abstains if it says no;
@@ -480,8 +489,9 @@ string-matching metrics are a coarse signal; see
   validly-cited answer.
 - **Graph expansion relies on titles and capitalization.** Its entities are document titles and
   capitalized phrases, so it links little in scripts without case or in collections whose titles
-  are file names, and it is rebuilt on the first query after every write (26 s for 68k chunks
-  on the test machine), which that query waits for.
+  are file names. The first graph query of a collection waits for the graph to be built (25 s
+  for 68k chunks on the test machine) unless the server built it on start, and the graph takes
+  about 3 KB of memory per chunk.
 - **Evaluation coverage is limited.** Six public retrieval datasets (four English BEIR sets of
   short documents, MIRACL Swahili and Yoruba), passage-level retrieval on one long-document set
   (Qasper, English NLP papers), two multi-hop sets (HotpotQA and MuSiQue, Wikipedia paragraphs)

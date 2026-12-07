@@ -1,0 +1,33 @@
+# Graph expansion with the engine's defaults on MuSiQue-Ans (dev, pooled), retrieval only. No model is needed.
+# Fetch the dataset with: rag-engine benchmark datasets fetch musique
+#
+#   rag-engine benchmark run benchmarks/configurations/graph/musique-default.toml
+#
+# Same sample and embedding model as musique-placement.toml (500 questions, seed 13, hybrid), but
+# each variant returns the engine's default top_k of 5 (evidence_returned), so the one linked chunk
+# that rank 6 places lands at rank 5 instead. Measures what turning graph expansion on by default
+# changes. Variants: single (no graph expansion) and graph (graph expansion with its defaults).
+
+name = "musique-default"
+dataset = "../../datasets/musique"
+split = "dev"
+k_values = [2, 5]
+seed = 13
+max_queries = 500
+evidence_returned = true
+
+[base.embedding]
+provider = "fastembed"
+model = "BAAI/bge-small-en-v1.5"
+
+[base.retrieval]
+graph = { enabled = false }  # pinned, so the baseline does not follow the engine default
+mode = "hybrid"
+top_k = 5
+
+[[variants]]
+name = "single"
+
+[[variants]]
+name = "graph"
+retrieval = { graph = { enabled = true } }
