@@ -420,8 +420,8 @@ class GraphIndexCache:
                 self._graphs[collection] = graph
                 del self._builds[collection]
             build.built_ms = _ms(started)
-        build.done.set()
-        logger.info(
+        # Before waking the waiting queries: once they return, the process may close its streams.
+        logger.debug(
             "built the entity graph of %r: %d chunks, %d entities, %d links in %.0f ms",
             collection,
             graph.size,
@@ -429,6 +429,7 @@ class GraphIndexCache:
             graph.links,
             build.built_ms,
         )
+        build.done.set()
 
     def _rows(self, collection: str) -> Iterable[GraphRow]:
         ids = self._store.chunk_ids(collection)
