@@ -73,7 +73,7 @@ Release checklist:
 - [x] Graph-based retrieval: opt-in expansion over a rule-based entity graph, measured on
   MuSiQue and HotpotQA (and on single-hop sets, where it costs, so it stays off by default)
 
-## v0.8.0 — Planned
+## v0.8.0 — Graph expansion placement and updates (released 2026-12-07)
 
 - [x] Graph expansion placement that keeps the first hits: one linked chunk at rank 6 keeps two
   thirds of the multi-hop gain with no measurable cost on single-hop sets
