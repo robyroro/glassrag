@@ -238,6 +238,8 @@ def create_app(
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         # Runs left queued or running by a previous process are marked interrupted.
         evaluator.recover()
+        # Entity graphs build in the background; a query arriving first waits for its own.
+        rag.warm_graphs()
         yield
         # Jobs that have not started are marked failed; running ones get a few seconds.
         await asyncio.to_thread(queue.shutdown)

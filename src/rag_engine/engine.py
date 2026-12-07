@@ -19,6 +19,7 @@ import time
 from collections import Counter
 from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import TracebackType
@@ -827,17 +828,11 @@ class RAGEngine:
         """Write one prepared document version: vectors first, then SQLite and the BM25 delta."""
         self.vectors.upsert(collection, records)
         try:
-            with self.sparse.writing(collection) as record:
+            with self._index_writing(collection) as record:
                 stale = self.store.replace_document(
                     item.document, item.chunks, item.term_frequencies
                 )
-                record(
-                    added=[
-                        (chunk.id, tf)
-                        for chunk, tf in zip(item.chunks, item.term_frequencies, strict=True)
-                    ],
-                    removed=stale,
-                )
+                record(chunks=item.chunks, term_frequencies=item.term_frequencies, removed=stale)
         except Exception:
             self.vectors.delete(collection, [c.id for c in item.chunks])
             raise
@@ -846,6 +841,33 @@ class RAGEngine:
                 self.vectors.delete(collection, stale)
             except ProviderError as exc:  # orphans are filtered at read time
                 logger.warning("could not delete %d stale vectors: %s", len(stale), exc)
+
+    @contextmanager
+    def _index_writing(self, collection: str) -> Iterator[Callable[..., None]]:
+        """Wrap one metadata-store write so the BM25 index and the entity graph take it as a
+        delta. The body calls the yielded function with the chunks it stored (and their term
+        frequencies) and the chunk IDs it removed."""
+        with (
+            self.sparse.writing(collection) as lexical,
+            self.graph_cache.writing(collection) as graph,
+        ):
+
+            def record(
+                *,
+                chunks: Sequence[DocumentChunk] = (),
+                term_frequencies: Sequence[Counter[str]] = (),
+                removed: Sequence[str] = (),
+            ) -> None:
+                lexical(
+                    added=[(c.id, tf) for c, tf in zip(chunks, term_frequencies, strict=True)],
+                    removed=removed,
+                )
+                graph(
+                    added=[(c.id, c.metadata.document_title, c.text) for c in chunks],
+                    removed=removed,
+                )
+
+            yield record
 
     # -- documents ----------------------------------------------------------
 
@@ -897,7 +919,7 @@ class RAGEngine:
         with self._document_write_lock:
             if not self._owned(collection, [document_id], caller_groups):
                 raise DocumentNotFoundError(document_id)
-            with self.sparse.writing(collection) as record:
+            with self._index_writing(collection) as record:
                 chunk_ids = self.store.delete_document(collection, document_id)
                 record(removed=chunk_ids)
         self.vectors.delete(collection, chunk_ids)
@@ -916,7 +938,7 @@ class RAGEngine:
         ids = _bulk_ids(document_ids)
         with self._document_write_lock:
             owned = self._owned(collection, ids, caller_groups)
-            with self.sparse.writing(collection) as record:
+            with self._index_writing(collection) as record:
                 deleted = self.store.delete_documents(collection, owned) if owned else {}
                 record(removed=[c for chunk_ids in deleted.values() for c in chunk_ids])
         stale = [c for chunk_ids in deleted.values() for c in chunk_ids]
@@ -1163,6 +1185,17 @@ class RAGEngine:
     def uses_multi_step(self, requested: bool | None) -> bool:
         """Whether a request with ``multi_step=requested`` retrieves in rounds."""
         return self.settings.retrieval.multi_step.enabled if requested is None else requested
+
+    def warm_graphs(self) -> threading.Thread | None:
+        """Build the entity graph of every collection in a background thread, one after another,
+        so the first queries do not wait for one. Does nothing (returns None) unless graph
+        expansion is on by default (``retrieval.graph.enabled``)."""
+        if not self.settings.retrieval.graph.enabled:
+            return None
+        names: list[str] = []
+        while page := self.store.list_collections(500, len(names)):
+            names.extend(info.name for info in page)
+        return self.graph_cache.warm(names)
 
     def uses_graph(self, requested: bool | None) -> bool:
         """Whether a request with ``graph=requested`` runs graph expansion."""
