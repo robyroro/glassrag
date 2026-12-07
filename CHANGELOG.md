@@ -27,6 +27,11 @@ All notable changes to this project are documented here. The format follows
   takes about twice the memory (about 3 KB per chunk). `scripts/bench_graph.py` measures this.
 - Benchmark configurations whose baseline is "no graph expansion" set
   `retrieval.graph.enabled = false` explicitly.
+- Graph expansion stays off by default. At the default `top_k` of 5 (the placed chunk at rank 5)
+  it raised complete@5 from 0.148 to 0.190 on MuSiQue and from 0.654 to 0.752 on HotpotQA
+  (p < 0.001), but lowered nDCG@5 on NFCorpus by 0.67 points (p = 0.019) and complete@5 on
+  HotpotQA comparison questions by 1.9 points, missing the rule fixed before the runs;
+  `benchmarks/configurations/graph/*-default.toml` reproduce it.
 - Graph expansion places one linked chunk at rank 6 by default (`expand_k` 2 → 1, `first_rank`
   6; it was two chunks at ranks 2 and 4). On 500 questions complete@10 rises from 0.228 to 0.268
   on MuSiQue and from 0.780 to 0.834 on HotpotQA (p < 0.001), with MRR@10 unchanged on four sets

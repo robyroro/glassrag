@@ -77,8 +77,10 @@ Release checklist:
 
 - [x] Graph expansion placement that keeps the first hits: one linked chunk at rank 6 keeps two
   thirds of the multi-hop gain with no measurable cost on single-hop sets
-- [ ] Graph updates that do not block the first query after a write (incremental or in the
-  background), then graph expansion on by default
+- [x] Graph updates that do not block the first query after a write: the engine's writes
+  update the graph in place, and writes by another process rebuild it in the background
+- [x] Graph expansion on by default, measured at `top_k` 5: it helps multi-hop questions but
+  costs on NFCorpus (nDCG@5 −0.67 points, p = 0.019), so it stays off by default
 
 ## Later
 

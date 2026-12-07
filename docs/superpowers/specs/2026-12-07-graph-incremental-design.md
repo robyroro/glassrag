@@ -95,5 +95,10 @@ no hop count or question type by more than a point, and lowers nDCG@5 and Recall
 NFCorpus test by at most 0.3 points each with no significant drop (p >= 0.05). Otherwise it stays
 off and the result is documented; the non-blocking updates land either way.
 
+**Outcome** (2026-12-07). Complete@5 rose on MuSiQue (+4.2 points) and HotpotQA (+9.8), both
+p < 0.001, and SciFact was unchanged, but NFCorpus nDCG@5 fell by 0.67 points (p = 0.019) and
+HotpotQA comparison questions lost 1.9 points of complete@5. The rule failed on two counts, so
+graph expansion stays off by default; see the experiment log.
+
 Benchmark configs whose baselines meant "no graph expansion" now pin
 `retrieval.graph.enabled = false`, so they keep measuring the same thing whatever the default.

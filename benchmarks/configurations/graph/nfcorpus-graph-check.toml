@@ -22,7 +22,7 @@ max_tokens = 256
 overlap_tokens = 32
 
 [base.retrieval]
-graph = { enabled = false }  # pinned: the engine default is on since 0.8.0
+graph = { enabled = false }  # pinned, so the baseline does not follow the engine default
 candidate_k = 50
 mode = "hybrid"
 
