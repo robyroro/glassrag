@@ -393,6 +393,32 @@ def test_min_query_ratio_drops_linked_chunks_that_miss_the_question(tmp_path: Pa
         engine.close()
 
 
+def test_min_about_link_drops_chunks_linked_only_by_co_mentions(tmp_path: Path) -> None:
+    def expand(threshold: float) -> tuple[list[str], dict[str, object]]:
+        engine = _engine(tmp_path / str(threshold), expand_k=3, min_about_link=threshold)
+        try:
+            result = engine.retrieve("album Green", "c", top_k=4)
+        finally:
+            engine.close()
+        stage = result.trace.stage("graph")
+        assert stage is not None and stage.detail["min_about_link"] == threshold
+        return _titles(result), stage.detail
+
+    # Without the gate Tubular Bells, which only co-mentions Virgin Records with the album, is
+    # placed too; the gate keeps the pages the album mentions (about links).
+    titles, detail = expand(0.0)
+    assert "Tubular Bells" in titles and detail["below_about"] == 0
+    assert all("about" not in p for p in detail["placed"])  # type: ignore[union-attr]
+    titles, detail = expand(0.01)
+    assert "Tubular Bells" not in titles and detail["below_about"] == 1
+    assert {"Steve Hillage", "Virgin Records"} <= set(titles)
+    assert all(p["about"] > 0.01 for p in detail["placed"])  # type: ignore[union-attr,index]
+    # A threshold no link reaches places nothing: the hits come back unchanged.
+    titles, detail = expand(99.0)
+    assert detail["placed"] == [] and detail["below_about"] == 3
+    assert titles[0] == "Green (album)"
+
+
 def test_warm_graphs_builds_ahead_of_the_first_query(tmp_path: Path) -> None:
     engine = _engine(tmp_path)
     try:

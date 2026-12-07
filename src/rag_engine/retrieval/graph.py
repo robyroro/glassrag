@@ -14,7 +14,9 @@ without any model, and places the best-linked chunks among the hits:
 3. a neighbour's score is its link score (scaled to the best neighbour's) plus ``query_weight``
    times its BM25 score for the query (scaled the same way), since the question says which of an
    album's producer, label and studio is wanted. With ``min_query_ratio`` a neighbour whose BM25
-   score is below that fraction of the top hit's is dropped;
+   score is below that fraction of the top hit's is dropped; with ``min_about_link`` one whose
+   *about links* (those of weight 1: one side about the entity, the other mentioning it) score
+   below it is dropped, so chunks linked only by co-mentions are not placed;
 4. the top ``expand_k`` neighbours are placed from rank ``first_rank`` on, taking turns with the
    remaining hits (with ``first_rank`` 2: the first hit, the best neighbour, the second hit, ...);
    the hits above ``first_rank`` keep their ranks and the hits fill the rest up to ``top_k``.
@@ -313,6 +315,9 @@ class GraphLookup:
 
     links: dict[str, float]
     entities_used: int
+    #: With ``about=True``: the about-link part of each neighbour's score (the scores
+    #: ``co_mention_weight`` 0 gives); otherwise empty.
+    about_links: dict[str, float]
     graph_chunks: int
     graph_entities: int
     #: Build time (ms) of the graph this lookup waited for; None if it was ready.
@@ -349,8 +354,10 @@ class GraphIndexCache:
         *,
         max_entity_chunks: int,
         co_mention_weight: float,
+        about: bool = False,
     ) -> GraphLookup:
-        """Neighbours of ``seeds`` in the graph of ``collection`` (``EntityGraph.neighbours``)."""
+        """Neighbours of ``seeds`` in the graph of ``collection`` (``EntityGraph.neighbours``);
+        with ``about``, also their about-link scores, from the same graph."""
         build_ms: float | None = None
         while True:
             revision = self._store.collection_revision(collection)
@@ -363,9 +370,17 @@ class GraphIndexCache:
                         max_entity_chunks=max_entity_chunks,
                         co_mention_weight=co_mention_weight,
                     )
+                    about_links = (
+                        graph.neighbours(
+                            seeds, max_entity_chunks=max_entity_chunks, co_mention_weight=0.0
+                        )[0]
+                        if about
+                        else {}
+                    )
                     return GraphLookup(
                         links=links,
                         entities_used=used,
+                        about_links=about_links,
                         graph_chunks=graph.size,
                         graph_entities=graph.entities,
                         build_ms=build_ms,
@@ -565,8 +580,9 @@ class GraphExpander:
             seeds,
             max_entity_chunks=settings.max_entity_chunks,
             co_mention_weight=settings.co_mention_weight,
+            about=settings.min_about_link > 0,
         )
-        links, entities = found.links, found.entities_used
+        links, entities, about = found.links, found.entities_used, found.about_links
         if links and (request.filters or request.access_groups is not None):
             allowed = set(
                 self._store.filtered_chunk_ids(collection, request.filters, request.access_groups)
@@ -579,6 +595,11 @@ class GraphExpander:
             threshold = settings.min_query_ratio * top_match
             kept = [n for n in ranked if n.query >= threshold]
             below_ratio = len(ranked) - len(kept)
+            ranked = kept
+        below_about = 0
+        if settings.min_about_link > 0:
+            kept = [n for n in ranked if about.get(n.chunk_id, 0.0) >= settings.min_about_link]
+            below_about = len(ranked) - len(kept)
             ranked = kept
         placed = self._hydrate(ranked, collection)
 
@@ -599,7 +620,16 @@ class GraphExpander:
                 "entities": entities,
                 "neighbours": len(links),
                 "placed": [
-                    {"chunk_id": n.chunk_id, "link": round(n.link, 6), "query": round(n.query, 6)}
+                    {
+                        "chunk_id": n.chunk_id,
+                        "link": round(n.link, 6),
+                        "query": round(n.query, 6),
+                        **(
+                            {"about": round(about.get(n.chunk_id, 0.0), 6)}
+                            if settings.min_about_link > 0
+                            else {}
+                        ),
+                    }
                     for n, _ in placed
                 ],
                 "built": found.build_ms is not None,
@@ -612,6 +642,8 @@ class GraphExpander:
                 "first_rank": settings.first_rank,
                 "min_query_ratio": settings.min_query_ratio,
                 "below_ratio": below_ratio,
+                "min_about_link": settings.min_about_link,
+                "below_about": below_about,
             },
         )
         trace = result.trace
