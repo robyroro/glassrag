@@ -63,13 +63,13 @@ def test_ingest_retrieve_and_manage(config: Path) -> None:
         "--trace",
         "--mode",
         "sparse",
+        "--no-graph",
     )
     assert code == 0 and "sparse" in out and "total" in out
     assert "graph" not in out
 
     code, out = run(
-        "retrieve", "Retry-After header", "-C", "docs", "--config", str(config),
-        "--trace", "--graph",
+        "retrieve", "Retry-After header", "-C", "docs", "--config", str(config), "--trace",
     )  # fmt: skip
     assert code == 0 and any(line.startswith("graph ") for line in out.splitlines()), out
 

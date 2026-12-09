@@ -31,4 +31,4 @@ name = "hybrid"
 
 [[variants]]
 name = "hybrid-graph"
-retrieval = { graph = { enabled = true } }
+retrieval = { graph = { enabled = true, protect_named = false, min_about_link = 0 } }

@@ -33,8 +33,8 @@ name = "hybrid"
 
 [[variants]]
 name = "graph"
-retrieval = { graph = { enabled = true, expand_k = 2, first_rank = 2 } }
+retrieval = { graph = { enabled = true, protect_named = false, min_about_link = 0, expand_k = 2, first_rank = 2 } }
 
 [[variants]]
 name = "graph-placed"
-retrieval = { graph = { enabled = true, expand_k = 1, first_rank = 6 } }
+retrieval = { graph = { enabled = true, protect_named = false, min_about_link = 0, expand_k = 1, first_rank = 6 } }

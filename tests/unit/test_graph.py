@@ -109,7 +109,16 @@ def _engine(tmp_path: Path, generator: FakeGenerator | None = None, **graph: obj
         retrieval={
             "mode": "sparse",
             "top_k": 3,
-            "graph": {"enabled": True, "seed_k": 1, "expand_k": 1, "first_rank": 2, **graph},
+            # The mechanism without the default gate and protection; tests that need them set them.
+            "graph": {
+                "enabled": True,
+                "seed_k": 1,
+                "expand_k": 1,
+                "first_rank": 2,
+                "min_about_link": 0,
+                "protect_named": False,
+                **graph,
+            },
         },
     )
     engine.create_collection("c")
@@ -129,13 +138,14 @@ def _titles(result: object) -> list[str]:
     return [hit.chunk.metadata.document_title for hit in result.hits]  # type: ignore[attr-defined]
 
 
-def test_graph_is_off_by_default(tmp_path: Path) -> None:
+def test_graph_is_on_by_default_with_the_gate_and_protection(tmp_path: Path) -> None:
     engine = make_engine(tmp_path, retrieval={"mode": "sparse"})
     try:
         engine.create_collection("c")
         engine.ingest_bytes("c", b"Green is an album by Steve Hillage.", "a.txt", title="Green")
-        result = engine.retrieve("album Green", "c")
-        assert result.trace.stage("graph") is None
+        stage = engine.retrieve("album Green", "c").trace.stage("graph")
+        assert stage is not None
+        assert stage.detail["min_about_link"] == 8 and stage.detail["protect_named"] is True
     finally:
         engine.close()
 
@@ -143,7 +153,14 @@ def test_graph_is_off_by_default(tmp_path: Path) -> None:
 def test_graph_can_be_switched_per_request(tmp_path: Path) -> None:
     from rag_engine.core.models import RetrievalRequest
 
-    engine = make_engine(tmp_path, retrieval={"mode": "sparse", "top_k": 3})
+    engine = make_engine(
+        tmp_path,
+        retrieval={
+            "mode": "sparse",
+            "top_k": 3,
+            "graph": {"enabled": False, "min_about_link": 0, "protect_named": False},
+        },
+    )
     try:
         engine.create_collection("c")
         for title, text in DOCUMENTS.items():
@@ -217,7 +234,12 @@ def test_query_match_chooses_between_linked_pages(tmp_path: Path) -> None:
                 store=engine.store,
                 sparse=engine.sparse,
                 settings=GraphSettings(
-                    enabled=True, seed_k=1, expand_k=1, query_weight=query_weight
+                    enabled=True,
+                    seed_k=1,
+                    expand_k=1,
+                    query_weight=query_weight,
+                    min_about_link=0,
+                    protect_named=False,
                 ),
             )
             result = expander.expand(request, asked, top_k=2)
@@ -420,7 +442,14 @@ def test_min_query_ratio_drops_linked_chunks_that_miss_the_question(tmp_path: Pa
                 cache=engine.graph_cache,
                 store=engine.store,
                 sparse=engine.sparse,
-                settings=GraphSettings(enabled=True, seed_k=1, expand_k=2, min_query_ratio=ratio),
+                settings=GraphSettings(
+                    enabled=True,
+                    seed_k=1,
+                    expand_k=2,
+                    min_query_ratio=ratio,
+                    min_about_link=0,
+                    protect_named=False,
+                ),
             )
             result = expander.expand(RetrievalRequest(query=query, collection="c"), asked, top_k=3)
             stage = result.trace.stage("graph")

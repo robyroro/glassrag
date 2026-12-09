@@ -171,7 +171,9 @@ class TestRetrieval:
         self.ingest(engine)
         result = engine.retrieve("  ECONNRESET   reset ", "docs")
         names = [s.name for s in result.trace.stages]
-        assert names == ["query_processing", "sparse", "dense", "fusion"]
+        assert names == ["query_processing", "sparse", "dense", "fusion", "graph"]
+        off = engine.retrieve("  ECONNRESET   reset ", "docs", graph=False)
+        assert [s.name for s in off.trace.stages] == names[:-1]
         assert result.trace.processed_query == "ECONNRESET reset"
         assert (
             result.hits[0].chunk.metadata.source_uri is None

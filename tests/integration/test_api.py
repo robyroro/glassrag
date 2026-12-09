@@ -82,7 +82,7 @@ def test_end_to_end_flow(client: TestClient) -> None:
     )
     body = retrieval.json()
     assert body["hits"][0]["chunk"]["metadata"]["document_id"] == doc_id
-    assert [s["name"] for s in body["trace"]["stages"]][-1] == "fusion"
+    assert [s["name"] for s in body["trace"]["stages"]][-2:] == ["fusion", "graph"]
 
     answer = client.post(
         "/api/v1/query", json={"question": "What is ECONNRESET?", "collection": "docs"}
