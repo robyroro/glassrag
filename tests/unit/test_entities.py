@@ -79,3 +79,18 @@ def test_long_runs_only_contribute_known_spans() -> None:
 def test_numbers_and_uncased_scripts_give_no_mentions() -> None:
     assert mention_keys("In 1998, 42 people came.") == frozenset()
     assert mention_keys("東京は日本の首都です。") == frozenset()
+
+
+def test_named_by_matches_title_keys_as_whole_phrases() -> None:
+    from rag_engine.retrieval.entities import named_by
+
+    question = "Which playwright lived a longer life, Edward Albee or J. M. Barrie?"
+    assert named_by(question, "J. M. Barrie")  # initials the name extractor drops
+    assert named_by(
+        "Did Lewis Allen or Danny DeVito play Louie De Palma?", "Lewis Allen (director)"
+    )
+    assert named_by("Was Keri Hulme’s novel first?", "Keri Hulme")  # curly apostrophe
+    assert named_by("My Dog Tulip or Monsters vs. Aliens?", "Monsters vs. Aliens")
+    assert not named_by(question, "Reed A. Albee")
+    assert not named_by("Born in Germany?", "Germ")  # whole words only
+    assert not named_by("Which one?", "")  # no key, never named

@@ -212,10 +212,11 @@ class GraphSettings(_Section):
     """Graph expansion: add chunks linked to the top hits by shared entities.
 
     See ``rag_engine.retrieval.graph``. Needs no model; the entity graph is built in memory from
-    the stored chunks on the first query and updated in place by the engine's writes.
+    the stored chunks on the first query and updated in place by the engine's writes. On by
+    default since the 2026-12-09 evaluation, with ``protect_named`` and ``min_about_link`` 8.
     """
 
-    enabled: bool = False
+    enabled: bool = True
     seed_k: int = Field(default=3, ge=1, le=50, description="Top hits whose entities are followed.")
     expand_k: int = Field(
         default=1, ge=1, le=50, description="Linked chunks placed among the hits."
@@ -254,11 +255,16 @@ class GraphSettings(_Section):
         "fraction of the top hit's (0: no threshold).",
     )
     min_about_link: float = Field(
-        default=0.0,
+        default=8.0,
         ge=0.0,
         le=100.0,
         description="Place a linked chunk only if its links through entities that one side is "
         "about and the other mentions score at least this much (0: no threshold).",
+    )
+    protect_named: bool = Field(
+        default=True,
+        description="Never let a placed chunk push a hit whose document title the question "
+        "names out of top_k: the lowest unnamed hit gives way, or nothing is placed.",
     )
 
 

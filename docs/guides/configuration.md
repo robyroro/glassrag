@@ -61,10 +61,11 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 | `multi_step.enabled` | `false` | Retrieve in rounds whose follow-up queries the generation model writes; needs `[generation]` (see [Multi-step retrieval](#multi-step-retrieval)) |
 | `multi_step.max_steps`, `.merge`, `.follow_up_k` | 2, `quota`, 3 | Rounds including the first; how rounds are combined (`quota`: each follow-up's top `follow_up_k` hits get a place, or `rrf`) |
 | `multi_step.context_passages`, `.passage_words`, `.max_query_tokens` | 6, 120, 48 | What the model reads before writing a follow-up query, and the reply's token limit |
-| `graph.enabled` | `false` | Place chunks linked to the top hits by shared entities among the hits; no model needed (see [Graph expansion](#graph-expansion)) |
+| `graph.enabled` | `true` | Place chunks linked to the top hits by shared entities among the hits; no model needed (see [Graph expansion](#graph-expansion)) |
 | `graph.seed_k`, `.expand_k` | 3, 1 | Top hits whose entities are followed; linked chunks placed among the hits |
 | `graph.first_rank`, `.min_query_ratio` | 6, 0 | Rank of the first placed chunk (the hits above it keep their ranks; lowered to fit `top_k`); place a linked chunk only if its BM25 score reaches this fraction of the top hit's |
-| `graph.min_about_link` | 0 | Place a linked chunk only if its about links (one chunk about an entity, the other mentioning it) score at least this much; 0: no threshold |
+| `graph.min_about_link` | 8 | Place a linked chunk only if its about links (one chunk about an entity, the other mentioning it) score at least this much; 0: no threshold |
+| `graph.protect_named` | `true` | Never let a placed chunk push a hit whose document title the question names out of `top_k`; the lowest unnamed hit gives way, or nothing is placed |
 | `graph.max_entity_chunks`, `.co_mention_weight`, `.query_weight` | 50, 0.25, 1.0 | Entities linked to more chunks are not followed; weight of links between chunks that both mention an entity; weight of a linked chunk's BM25 match with the query |
 | `fusion` | `rrf` | `rrf` or `convex` (min-max normalized weighted sum) |
 | `rrf_k`, `dense_weight`, `sparse_weight` | 60, 1.0, 1.0 | Fusion parameters |
@@ -323,7 +324,12 @@ a model:
 - the top `expand_k` are placed from rank `first_rank` on, taking turns with the remaining hits;
   the hits above `first_rank` keep their ranks, and the hits fill the rest of `top_k`. By default
   one linked chunk takes rank 6; when `top_k` is smaller, `first_rank` is lowered so the placed
-  chunks fit (with `top_k` 5: rank 5).
+  chunks fit (with `top_k` 5: rank 5);
+- with `protect_named`, a hit whose document title the question names (as a whole phrase:
+  "Who was born first, Andy Warhol or Alexander Butler?" names the page "Alexander Butler") is
+  never pushed out of `top_k` by a placed chunk: the lowest unnamed hit from `first_rank` on
+  gives way, or nothing is placed. Without it, a comparison question can lose the page about its
+  second entity to a chunk linked to the first.
 
 The entity graph is held in memory per collection, built from the stored chunks by the first
 graph query (which waits for it: 21,523 chunks take about 6 s, 68,257 about 25 s). With
@@ -337,12 +343,13 @@ links but not show what a caller may not see. The graph takes about 3 KB of memo
 chunk. It composes with multi-step retrieval (graph expansion runs on the merged rounds), and the
 trace records a `graph` stage with the seeds, entities, neighbour count, the placed chunks and
 their link and query scores (and with `min_about_link`, their about-link score), how many
-neighbours each threshold dropped (`below_ratio`, `below_about`), whether the query waited for a
+neighbours each threshold dropped (`below_ratio`, `below_about`), with `protect_named` how many
+hits the question names (`named`) and how many linked chunks were not placed (`unplaced`), whether the query waited for a
 build (`built`, `build_ms`) and whether the graph was `stale`.
 
-It is off by default. Turn it on for every request with `retrieval.graph.enabled = true`, or per
-request with `graph: true` (REST and SDKs) or `--graph` (CLI); `graph: false` turns it off for
-one request. It calls no model, so a graph request is not charged against the query quota. The
+It is on by default, with `min_about_link` 8 and `protect_named`. Turn it off for every request
+with `retrieval.graph.enabled = false`, or per request with `graph: false` (REST and SDKs) or
+`--no-graph` (CLI); `graph: true` or `--graph` turns it on for one request when it is off. It calls no model, so a graph request is not charged against the query quota. The
 extractor relies on capitalization, so in scripts without case (Chinese, Japanese, Arabic, ...)
 chunks are linked only through document titles, and documents whose titles are file names gain
 little.
@@ -363,15 +370,23 @@ of the gain (complete@10 from 0.228 to 0.286 before and 0.268 now on MuSiQue, fr
 0.852 before and 0.834 now on HotpotQA, p < 0.001) with MRR@10 unchanged on all four sets and nDCG@10 unchanged on SciFact and NFCorpus
 (−0.02 and −0.04 points, not significant), but it no longer helps within the top 5.
 
-Graph expansion stays off by default. With the default `top_k` of 5 the placed chunk takes rank
+In 0.8.0 graph expansion stayed off by default. With the default `top_k` of 5 the placed chunk takes rank
 5, where it still helps multi-hop questions (complete@5 from 0.148 to 0.190 on MuSiQue and from
 0.654 to 0.752 on HotpotQA, p < 0.001) but costs where the first five hits were right: nDCG@5 fell
 by 0.67 points on NFCorpus (p = 0.019), HotpotQA comparison questions lost 1.9 points of
 complete@5 (2 of 106), and SciFact was unchanged. That missed the rule fixed before the runs.
-Turn it on for collections whose questions chain facts across documents with useful titles
-(encyclopedic pages, product or people directories), or per request; with `top_k` 6 or more the
-placed chunk leaves the first five hits alone. See the experiment log (2026-12-06 and
+With `top_k` 6 or more the placed chunk leaves the first five hits alone. See the experiment log (2026-12-06 and
 2026-12-07) for the per-question analysis.
+
+Two changes fixed those losses, and graph expansion is now on by default with both. The gate
+`min_about_link` 8 places only chunks that the top hits are about or mention (on NFCorpus, whose
+titles are article titles, links were almost all co-mentions such as "Vitamin D"), and
+`protect_named` keeps the page about a comparison question's second entity. Against no graph
+expansion at `top_k` 5, complete@5 rose from 0.148 to 0.196 on MuSiQue and from 0.654 to 0.778
+on HotpotQA (p < 0.001; comparison questions +0.9 points), SciFact was identical query by query,
+and on NFCorpus one query gained and none lost. A collection without entity-like titles mostly
+gets nothing placed, at 1 to 5 ms per query plus the graph's build and memory (above). The
+evaluation samples had decided the earlier attempts too (experiment log, 2026-12-09).
 
 ## Context compression
 

@@ -109,7 +109,16 @@ def _engine(tmp_path: Path, generator: FakeGenerator | None = None, **graph: obj
         retrieval={
             "mode": "sparse",
             "top_k": 3,
-            "graph": {"enabled": True, "seed_k": 1, "expand_k": 1, "first_rank": 2, **graph},
+            # The mechanism without the default gate and protection; tests that need them set them.
+            "graph": {
+                "enabled": True,
+                "seed_k": 1,
+                "expand_k": 1,
+                "first_rank": 2,
+                "min_about_link": 0,
+                "protect_named": False,
+                **graph,
+            },
         },
     )
     engine.create_collection("c")
@@ -129,13 +138,14 @@ def _titles(result: object) -> list[str]:
     return [hit.chunk.metadata.document_title for hit in result.hits]  # type: ignore[attr-defined]
 
 
-def test_graph_is_off_by_default(tmp_path: Path) -> None:
+def test_graph_is_on_by_default_with_the_gate_and_protection(tmp_path: Path) -> None:
     engine = make_engine(tmp_path, retrieval={"mode": "sparse"})
     try:
         engine.create_collection("c")
         engine.ingest_bytes("c", b"Green is an album by Steve Hillage.", "a.txt", title="Green")
-        result = engine.retrieve("album Green", "c")
-        assert result.trace.stage("graph") is None
+        stage = engine.retrieve("album Green", "c").trace.stage("graph")
+        assert stage is not None
+        assert stage.detail["min_about_link"] == 8 and stage.detail["protect_named"] is True
     finally:
         engine.close()
 
@@ -143,7 +153,14 @@ def test_graph_is_off_by_default(tmp_path: Path) -> None:
 def test_graph_can_be_switched_per_request(tmp_path: Path) -> None:
     from rag_engine.core.models import RetrievalRequest
 
-    engine = make_engine(tmp_path, retrieval={"mode": "sparse", "top_k": 3})
+    engine = make_engine(
+        tmp_path,
+        retrieval={
+            "mode": "sparse",
+            "top_k": 3,
+            "graph": {"enabled": False, "min_about_link": 0, "protect_named": False},
+        },
+    )
     try:
         engine.create_collection("c")
         for title, text in DOCUMENTS.items():
@@ -217,7 +234,12 @@ def test_query_match_chooses_between_linked_pages(tmp_path: Path) -> None:
                 store=engine.store,
                 sparse=engine.sparse,
                 settings=GraphSettings(
-                    enabled=True, seed_k=1, expand_k=1, query_weight=query_weight
+                    enabled=True,
+                    seed_k=1,
+                    expand_k=1,
+                    query_weight=query_weight,
+                    min_about_link=0,
+                    protect_named=False,
                 ),
             )
             result = expander.expand(request, asked, top_k=2)
@@ -356,6 +378,52 @@ def test_placement_fits_within_top_k() -> None:
     assert [h.chunk.id for h in GraphExpander._place(hits, one, 10, first_rank=6)][5] == "x"
 
 
+def test_protected_placement_keeps_named_hits() -> None:
+    from rag_engine.retrieval.graph import _Neighbour
+
+    def named(ids: str):  # type: ignore[no-untyped-def]
+        return lambda hit: hit.chunk.id in ids
+
+    hits = _hits("abcde")
+    one = [(_Neighbour("x", 1.0, 0.0, 1.0), _hits("x")[0])]
+
+    def place(hits: list, top_k: int, first_rank: int, ids: str | None) -> str:  # type: ignore[type-arg]
+        protect = named(ids) if ids is not None else None
+        placed = GraphExpander._place(hits, one, top_k, first_rank=first_rank, named=protect)
+        return "".join(h.chunk.id for h in placed)
+
+    # Today x takes rank 5 and pushes e out; a named e stays and x is not placed.
+    assert place(hits, 5, 6, None) == "abcdx"
+    assert place(hits, 5, 6, "e") == "abcde"
+    # With room from first_rank on, the lowest unnamed hit gives way instead.
+    assert place(hits, 5, 3, "e") == "abxce"
+    # Nothing named: today's placement.
+    assert place(hits, 5, 3, "") == "abxcd"
+    # A named placed chunk is kept like a named hit; hits beyond top_k are never pulled up.
+    assert place(_hits("abcdef"), 5, 6, "xf") == "abcdx"
+
+
+def test_protect_named_keeps_the_page_the_question_names(tmp_path: Path) -> None:
+    def expand(protect: bool) -> tuple[list[str], dict[str, object]]:
+        engine = _engine(tmp_path / str(protect), first_rank=6, protect_named=protect)
+        try:
+            result = engine.retrieve("album Green or Bees", "c", top_k=2)
+        finally:
+            engine.close()
+        stage = result.trace.stage("graph")
+        assert stage is not None and stage.detail["protect_named"] is protect
+        return _titles(result), stage.detail
+
+    # Without protection the linked Steve Hillage page pushes out Bees, which the question names.
+    titles, detail = expand(False)
+    assert titles == ["Green (album)", "Steve Hillage"]
+    assert (detail["named"], detail["unplaced"], len(detail["placed"])) == (0, 0, 1)  # type: ignore[arg-type]
+    # With it the hits come back unchanged: both name pages the question names.
+    titles, detail = expand(True)
+    assert titles == ["Green (album)", "Bees"]
+    assert (detail["named"], detail["unplaced"], detail["placed"]) == (2, 1, [])
+
+
 def test_min_query_ratio_drops_linked_chunks_that_miss_the_question(tmp_path: Path) -> None:
     from rag_engine.config import GraphSettings
     from rag_engine.core.models import RetrievalRequest
@@ -374,7 +442,14 @@ def test_min_query_ratio_drops_linked_chunks_that_miss_the_question(tmp_path: Pa
                 cache=engine.graph_cache,
                 store=engine.store,
                 sparse=engine.sparse,
-                settings=GraphSettings(enabled=True, seed_k=1, expand_k=2, min_query_ratio=ratio),
+                settings=GraphSettings(
+                    enabled=True,
+                    seed_k=1,
+                    expand_k=2,
+                    min_query_ratio=ratio,
+                    min_about_link=0,
+                    protect_named=False,
+                ),
             )
             result = expander.expand(RetrievalRequest(query=query, collection="c"), asked, top_k=3)
             stage = result.trace.stage("graph")

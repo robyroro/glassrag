@@ -44,11 +44,11 @@ name = "single-7b"
 
 [[variants]]
 name = "graph-7b"
-retrieval = { graph = { enabled = true } }
+retrieval = { graph = { enabled = true, protect_named = false, min_about_link = 0 } }
 
 [[variants]]
 name = "graph-multi2-7b"
-retrieval = { graph = { enabled = true }, multi_step = { enabled = true } }
+retrieval = { graph = { enabled = true, protect_named = false, min_about_link = 0 }, multi_step = { enabled = true } }
 
 [generation]
 variants = ["single-7b", "graph-7b"]

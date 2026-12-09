@@ -66,7 +66,7 @@ trust boundaries and threats we design against, what is implemented, and what is
   the same collection with the request's filters and access groups, and is at most 200
   characters; the worst case is a wasted round or less relevant hits, never another
   collection's or a hidden document's text.
-- Graph expansion (opt-in) adds chunks that share names with the top hits. Text in a document can
+- Graph expansion (on by default) adds chunks that share names with the top hits. Text in a document can
   steer which chunks are linked (by naming other entities), but neighbours come only from the
   same collection and are checked against the request's filters and access groups in the
   metadata store, so a crafted document can only change the order of visible hits. The graph

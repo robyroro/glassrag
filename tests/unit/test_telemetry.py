@@ -87,7 +87,7 @@ def assert_no_content(spans: list[ReadableSpan]) -> None:
 
 
 def test_retrieve_spans_nest_stages(rag: RAGEngine, otel: Otel) -> None:
-    rag.retrieve(SECRET_QUERY, "docs", mode="hybrid", top_k=3)
+    rag.retrieve(SECRET_QUERY, "docs", mode="hybrid", top_k=3, graph=False)
     root = otel.named("rag.retrieve")
     assert root.attributes == {
         "rag.collection": "docs",
