@@ -4,7 +4,7 @@ A modular, provider-agnostic retrieval and context engineering engine for buildi
 applications on your own documents. It runs locally without API keys, explains every retrieval
 decision, and treats evaluation as part of the product rather than an afterthought.
 
-> **Status: pre-alpha (0.8.0).** The core pipeline works end to end and is tested, but the
+> **Status: pre-alpha (0.9.0).** The core pipeline works end to end and is tested, but the
 > public API may still change and it has not been run in production.
 > See [Known limitations](#known-limitations).
 

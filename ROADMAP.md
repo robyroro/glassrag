@@ -82,12 +82,15 @@ Release checklist:
 - [x] Graph expansion on by default, measured at `top_k` 5: it helps multi-hop questions but
   costs on NFCorpus (nDCG@5 −0.67 points, p = 0.019), so it stays off by default
 
-## Unreleased — Graph expansion on by default
+## v0.9.0 — Graph expansion on by default (released 2026-12-09)
 
 - [x] An about-link gate (`min_about_link`) and protection of the pages the question names
   (`protect_named`): complete@5 +4.8 points on MuSiQue and +12.4 on HotpotQA with no question
   type lower and SciFact and NFCorpus unchanged, so graph expansion is on by default
-- [ ] Confirm it on a fresh sample of multi-hop questions
+
+## v0.10.0 — Planned
+
+- [ ] Confirm graph expansion on by default on a fresh sample of multi-hop questions
 
 ## Later
 

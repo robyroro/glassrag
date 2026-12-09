@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     )
     from rag_engine.engine import IngestionSource, RAGEngine
 
-__version__ = "0.8.0"
+__version__ = "0.9.0"
 
 _EXPORTS = {
     "Settings": "rag_engine.config",
