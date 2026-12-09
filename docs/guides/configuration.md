@@ -65,6 +65,7 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 | `graph.seed_k`, `.expand_k` | 3, 1 | Top hits whose entities are followed; linked chunks placed among the hits |
 | `graph.first_rank`, `.min_query_ratio` | 6, 0 | Rank of the first placed chunk (the hits above it keep their ranks; lowered to fit `top_k`); place a linked chunk only if its BM25 score reaches this fraction of the top hit's |
 | `graph.min_about_link` | 0 | Place a linked chunk only if its about links (one chunk about an entity, the other mentioning it) score at least this much; 0: no threshold |
+| `graph.protect_named` | `false` | Never let a placed chunk push a hit whose document title the question names out of `top_k`; the lowest unnamed hit gives way, or nothing is placed |
 | `graph.max_entity_chunks`, `.co_mention_weight`, `.query_weight` | 50, 0.25, 1.0 | Entities linked to more chunks are not followed; weight of links between chunks that both mention an entity; weight of a linked chunk's BM25 match with the query |
 | `fusion` | `rrf` | `rrf` or `convex` (min-max normalized weighted sum) |
 | `rrf_k`, `dense_weight`, `sparse_weight` | 60, 1.0, 1.0 | Fusion parameters |
@@ -323,7 +324,12 @@ a model:
 - the top `expand_k` are placed from rank `first_rank` on, taking turns with the remaining hits;
   the hits above `first_rank` keep their ranks, and the hits fill the rest of `top_k`. By default
   one linked chunk takes rank 6; when `top_k` is smaller, `first_rank` is lowered so the placed
-  chunks fit (with `top_k` 5: rank 5).
+  chunks fit (with `top_k` 5: rank 5);
+- with `protect_named`, a hit whose document title the question names (as a whole phrase:
+  "Who was born first, Andy Warhol or Alexander Butler?" names the page "Alexander Butler") is
+  never pushed out of `top_k` by a placed chunk: the lowest unnamed hit from `first_rank` on
+  gives way, or nothing is placed. Without it, a comparison question can lose the page about its
+  second entity to a chunk linked to the first.
 
 The entity graph is held in memory per collection, built from the stored chunks by the first
 graph query (which waits for it: 21,523 chunks take about 6 s, 68,257 about 25 s). With
@@ -337,7 +343,8 @@ links but not show what a caller may not see. The graph takes about 3 KB of memo
 chunk. It composes with multi-step retrieval (graph expansion runs on the merged rounds), and the
 trace records a `graph` stage with the seeds, entities, neighbour count, the placed chunks and
 their link and query scores (and with `min_about_link`, their about-link score), how many
-neighbours each threshold dropped (`below_ratio`, `below_about`), whether the query waited for a
+neighbours each threshold dropped (`below_ratio`, `below_about`), with `protect_named` how many
+hits the question names (`named`) and how many linked chunks were not placed (`unplaced`), whether the query waited for a
 build (`built`, `build_ms`) and whether the graph was `stale`.
 
 It is off by default. Turn it on for every request with `retrieval.graph.enabled = true`, or per

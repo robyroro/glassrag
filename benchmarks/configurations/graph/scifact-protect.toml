@@ -1,0 +1,41 @@
+# Graph expansion that keeps the pages the question names on BEIR scifact, test split, retrieval only.
+# Fetch the dataset with: rag-engine benchmark datasets fetch scifact
+#
+#   rag-engine benchmark run benchmarks/configurations/graph/scifact-protect.toml
+#
+# The runs of scifact-default.toml (same sample, index settings and top_k 5, evidence_returned)
+# with a third variant: graph expansion with protect_named and min_about_link 8, the variant
+# the development selection rule chose (docs/superpowers/specs/2026-12-09-graph-protect-design.md).
+# Variants: hybrid (no graph expansion), graph (graph expansion with its defaults) and protected.
+
+name = "scifact-protect"
+dataset = "../../datasets/scifact"
+k_values = [1, 5]
+seed = 13
+evidence_returned = true
+
+[base.embedding]
+provider = "fastembed"
+model = "BAAI/bge-small-en-v1.5"
+
+[base.chunking]
+strategy = "recursive"
+max_tokens = 256
+overlap_tokens = 32
+
+[base.retrieval]
+graph = { enabled = false }  # pinned, so the baseline does not follow the engine default
+candidate_k = 50
+mode = "hybrid"
+top_k = 5
+
+[[variants]]
+name = "hybrid"
+
+[[variants]]
+name = "graph"
+retrieval = { graph = { enabled = true } }
+
+[[variants]]
+name = "protected"
+retrieval = { graph = { enabled = true, protect_named = true, min_about_link = 8 } }
