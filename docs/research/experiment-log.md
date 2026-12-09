@@ -1080,6 +1080,61 @@ link. As the rule says, nothing changes by default and the evaluation runs were 
 `min_about_link` lands as an opt-in setting (default 0). For multi-hop collections, 6 to 8 gave
 the best development trade-off.
 
+## 2026-12-09 — Keeping the pages the question names (`20261209T132240Z_musique-protect`, `20261209T135003Z_hotpotqa-protect`, `20261209T152239Z_scifact-protect`, `20261209T153707Z_nfcorpus-protect`)
+
+In all seven HotpotQA development comparison questions that graph expansion made incomplete
+(eight with `min_about_link` 8), the page about the second entity the question names was at
+rank 5, and the placed chunk, linked to the first entity, pushed it out. `protect_named` keeps a
+hit whose document title the question names as a whole phrase (normalized like entity keys):
+from `first_rank` on, the lowest unnamed hit gives way to the placed chunk, and if every hit
+there is named, nothing is placed. The variants, the selection rule and the decision rule were
+fixed before the development data was read (design spec 2026-12-09).
+
+**Development** (the same data and scratch probe as the gate, which reproduced the engine's
+graph expansion with and without protection exactly). Differences against no graph expansion,
+in points, with queries gained/lost:
+
+| Variant | NFCorpus dev nDCG@5 (324) | SciFact train nDCG@5 (809) | MuSiQue dev complete@5 (1,917) | HotpotQA dev complete@5 (1,000) | HotpotQA comparison (192) |
+|---|---:|---:|---:|---:|---:|
+| graph | −1.29 (10/38) | −0.37 (7/15) | +4.96 (119/24) | +8.30 (108/25) | −3.12 (1/7) |
+| protect | −1.29 | −0.37 | +5.06 (118/21) | +9.20 | +0.52 (1/0) |
+| protect + about ≥ 4 | −0.20 | 0.00 | +6.42 (139/16) | +11.00 | +0.52 |
+| protect + about ≥ 6 | −0.18 (0/4) | 0.00 | +6.83 (146/15) | +11.20 | +0.52 |
+| protect + about ≥ 8 | 0.00 (0/0) | 0.00 | +6.05 (127/11) | +10.70 (120/13) | +0.52 (2/1) |
+
+Protection turns the comparison loss into a small gain for every variant and leaves bridge
+questions almost as they were (+11.26 points against +11.01 without it, +13.12 with the gate
+either way).
+The selection rule allowed at most 0.1 points of nDCG@5 loss on NFCorpus and SciFact, which only
+`min_about_link` 8 meets, so it was chosen (sum of multi-hop gains 16.75 points).
+
+**Evaluation** (`graph/*-protect.toml`: the samples of 2026-12-07, hybrid, bge-small-en-v1.5,
+`top_k` 5, five hits returned; the `graph` variant reproduces the 2026-12-07 graph variant query
+by query). Intervals: paired bootstrap; p: paired randomization test (`rag-engine benchmark
+compare`), not adjusted for multiple comparisons.
+
+| Set (queries) | Metric | No graph | Graph | Protected | Protected − no graph [95% interval] | p |
+|---|---|---:|---:|---:|---|---:|
+| MuSiQue (500) | complete@5 | 0.148 | 0.190 | 0.196 | +0.048 [+0.028, +0.070] | <0.001 |
+| HotpotQA (500) | complete@5 | 0.654 | 0.752 | 0.778 | +0.124 [+0.094, +0.154] | <0.001 |
+| SciFact (300) | nDCG@5 | 0.6773 | 0.6786 | 0.6773 | 0 (identical) | 1.000 |
+| SciFact (300) | Recall@5 | 0.7493 | 0.7542 | 0.7493 | 0 (identical) | 1.000 |
+| NFCorpus (323) | nDCG@5 | 0.3573 | 0.3507 | 0.3576 | +0.0003 [+0.0000, +0.0008] | 1.000 |
+| NFCorpus (323) | Recall@5 | 0.1243 | 0.1240 | 0.1244 | +0.0001 [+0.0000, +0.0002] | 1.000 |
+
+By question type (complete@5, no graph → protected, gained/lost): MuSiQue 2-hop 0.252 → 0.337
+(+8.5 points, 25/2), 3-hop 0.039 → 0.045 (1/0), 4-hop unchanged at 0; HotpotQA bridge 0.581 →
+0.736 (+15.5, 63/2), comparison 0.925 → 0.934 (+0.9, 1/0), where ungated graph expansion lost
+1.9 points (1/3). On NFCorpus one query gained and none lost (29 lost with ungated graph
+expansion); on SciFact no query changed. The graph stage took 0.9 to 5.0 ms p50.
+
+Every condition of the decision rule holds, so **graph expansion is on by default** with
+`protect_named` and `min_about_link` 8. A caveat: these evaluation samples also decided the
+2026-12-07 attempt and fixed the targets of the gate and of this change (their losses were
+read from the development sets, but the conditions they had to meet came from the test
+results), so this is a third look at the same test data. The development gains were of the
+same size, and a fresh sample of HotpotQA or MuSiQue questions is the cleaner check.
+
 ## Next experiments
 
 1. Persist the BM25 arrays across restarts if start-up rebuilds matter for large collections.
@@ -1098,7 +1153,7 @@ the best development trade-off.
    follow-ups rarely help: try upfront question decomposition, a deeper candidate pool per round
    (top_k above 10 for questions with four paragraphs) or a stronger model for the follow-up
    queries.
-8. Graph expansion: keep comparison questions' second entity in the top 5 (for example, place
-   nothing when the top hits are already about two entities the question names), the condition
-   the about-link gate could not meet at `top_k` 5; LLM entity extraction against the rule-based extractor on the 3- and 4-hop
-   questions the graph still misses; a compact span index if the doubled graph memory matters.
+8. Graph expansion: confirm the default on a fresh sample of HotpotQA and MuSiQue questions (the
+   2026-12-09 decision was a third look at the same evaluation samples); LLM entity extraction
+   against the rule-based extractor on the 3- and 4-hop questions the graph still misses; a
+   compact span index if the doubled graph memory matters.

@@ -1,6 +1,9 @@
 # Graph expansion: keep the pages the question names
 
-Date: 2026-12-09. Status: design fixed before the development runs.
+Date: 2026-12-09. Status: design fixed before the development runs. Result (2026-12-09): the
+selection rule chose `protect_named` with `min_about_link` 8, and it passed the decision rule
+(complete@5 +4.8 points on MuSiQue and +12.4 on HotpotQA, p < 0.001; no question type lower;
+SciFact identical, NFCorpus +0.03 points), so graph expansion is on by default with both.
 
 ## Problem
 

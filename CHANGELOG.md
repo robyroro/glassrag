@@ -8,12 +8,33 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- Graph expansion gate: `retrieval.graph.min_about_link` (0: off) places a linked chunk only if
-  its about links (one chunk about an entity, the other mentioning it) reach the threshold, so
-  chunks that only share mentions with the top hits are not placed. The trace's `graph` stage
-  reports each placed chunk's about-link score and how many neighbours the gate dropped
-  (`below_about`). Off by default: on development data no threshold kept HotpotQA comparison
-  questions within the rule (experiment log, 2026-12-09); 6 to 8 suits multi-hop collections.
+- Graph expansion gate: `retrieval.graph.min_about_link` (0: off; default 8) places a linked
+  chunk only if its about links (one chunk about an entity, the other mentioning it) reach the
+  threshold, so chunks that only share mentions with the top hits are not placed. The trace's
+  `graph` stage reports each placed chunk's about-link score and how many neighbours the gate
+  dropped (`below_about`).
+- `retrieval.graph.protect_named` (default on): a placed chunk never pushes a hit whose document
+  title the question names (as a whole phrase) out of `top_k`; the lowest unnamed hit gives way,
+  or nothing is placed. The trace's `graph` stage reports `protect_named`, how many hits the
+  question names (`named`) and how many linked chunks were not placed (`unplaced`).
+  `benchmarks/configurations/graph/*-protect.toml` measure it.
+
+### Changed
+
+- Graph expansion is on by default (`retrieval.graph.enabled = true`, with `protect_named` and
+  `min_about_link` 8). At the default `top_k` of 5, complete@5 rose from 0.148 to 0.196 on
+  MuSiQue and from 0.654 to 0.778 on HotpotQA (p < 0.001), no hop count or question type fell
+  (HotpotQA comparison questions +0.9 points, where ungated graph expansion lost 1.9), SciFact
+  was identical query by query and NFCorpus nDCG@5 rose by 0.03 points (one query). This is the
+  third decision on the same evaluation samples (experiment log, 2026-12-09). The graph stage
+  takes 1 to 5 ms p50; the first graph query of a collection waits for its graph to be built
+  (about 6 s for 21,523 chunks), and the API server builds all graphs in the background on
+  start, about 3 KB of memory per chunk. Turn it off with `retrieval.graph.enabled = false`, or
+  per request with `graph: false` or `--no-graph`.
+- Benchmark configurations whose baselines mean "no graph expansion" set
+  `retrieval.graph.enabled = false`, and the graph variants of earlier reports set
+  `protect_named = false` and `min_about_link = 0`, so they keep measuring what their reports
+  measured.
 
 ## [0.8.0] - 2026-12-07
 

@@ -34,7 +34,7 @@ only for well-defined jobs such as PDF parsing, ONNX inference and vector storag
 |---|---|
 | Ingestion | PDF, DOCX, Markdown, HTML, plain text, CSV, JSON, JSON Lines; content-based format detection; size, page, character, nesting and zip-bomb limits; SHA-256 fingerprints, deduplication, versioned re-ingestion, deletion |
 | Chunking | Fixed token windows, recursive, sentence, paragraph and structure-aware strategies; overlap; deterministic chunk IDs; heading paths, page ranges and character offsets for every chunk |
-| Retrieval | Dense (FastEmbed ONNX models, or PyTorch models such as BGE-M3 through sentence-transformers), sparse (BM25 over an SQLite inverted index, identifier-aware tokenization, CJK bigrams), hybrid with Reciprocal Rank Fusion or score fusion, metadata filters, optional cross-encoder reranking with fallback, opt-in multi-step retrieval (the generation model writes follow-up search queries), opt-in graph expansion (chunks linked to the top hits by the names they share, no model), per-stage traces |
+| Retrieval | Dense (FastEmbed ONNX models, or PyTorch models such as BGE-M3 through sentence-transformers), sparse (BM25 over an SQLite inverted index, identifier-aware tokenization, CJK bigrams), hybrid with Reciprocal Rank Fusion or score fusion, metadata filters, optional cross-encoder reranking with fallback, opt-in multi-step retrieval (the generation model writes follow-up search queries), graph expansion (on by default: chunks linked to the top hits by the names they share, no model), per-stage traces |
 | Storage | SQLite for metadata and the lexical index, or PostgreSQL to share them between processes and hosts; Qdrant embedded (no server), Qdrant server or pgvector in the same PostgreSQL; in-memory store for tests |
 | Generation | Ollama, vLLM, llama.cpp, OpenAI, Anthropic, Gemini and other OpenAI-compatible servers; streaming; retries; normalized errors |
 | Grounding | Token-budgeted context assembly with deduplication and per-document caps; delimited, injection-resistant prompts; citation validation; abstention |
@@ -448,6 +448,26 @@ off by default (reports:
 [NFCorpus](benchmarks/reports/20261207T124458Z_nfcorpus-default/summary.md)). The engine's
 writes update the graph in place, so only the first graph query of a collection waits for a
 build ([upkeep report](benchmarks/reports/20261207_graph-upkeep/summary.md)).
+
+**Graph expansion on by default** (the same samples and `top_k` 5; reports:
+[MuSiQue](benchmarks/reports/20261209T132240Z_musique-protect/summary.md),
+[HotpotQA](benchmarks/reports/20261209T135003Z_hotpotqa-protect/summary.md),
+[SciFact](benchmarks/reports/20261209T152239Z_scifact-protect/summary.md),
+[NFCorpus](benchmarks/reports/20261209T153707Z_nfcorpus-protect/summary.md)). Two settings
+chosen on development questions remove those losses: a linked chunk is placed only if the top
+hits are about it or mention what it is about (`min_about_link` 8), and a hit whose title the
+question names is never pushed out (`protect_named`):
+
+| Retrieval | MuSiQue complete@5 | HotpotQA complete@5 | HotpotQA comparison | SciFact nDCG@5 | NFCorpus nDCG@5 |
+|---|---:|---:|---:|---:|---:|
+| no graph expansion | 0.148 | 0.654 | 0.925 | 0.677 | 0.357 |
+| graph expansion (0.8.0 settings) | 0.190 | 0.752 | 0.906 | 0.679 | 0.351 |
+| graph expansion (default) | 0.196 | 0.778 | 0.934 | 0.677 | 0.358 |
+
+Both multi-hop gains are significant (p < 0.001), no question type falls, SciFact is identical
+query by query and NFCorpus changes on one query, so graph expansion is now on by default. These
+samples also decided the earlier attempts, so a fresh sample is the cleaner check (experiment
+log, 2026-12-09).
 
 **Answerability check on Qasper** (the same 300 questions; before answering, the model is asked
 whether the sources state the answer, and the query abstains if it says no;
