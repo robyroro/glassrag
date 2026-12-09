@@ -20,7 +20,10 @@ without any model, and places the best-linked chunks among the hits:
 4. the top ``expand_k`` neighbours are placed from rank ``first_rank`` on, taking turns with the
    remaining hits (with ``first_rank`` 2: the first hit, the best neighbour, the second hit, ...);
    the hits above ``first_rank`` keep their ranks and the hits fill the rest up to ``top_k``.
-   ``first_rank`` is lowered when needed so the placed chunks fit within ``top_k``.
+   ``first_rank`` is lowered when needed so the placed chunks fit within ``top_k``. With
+   ``protect_named`` a placed chunk never pushes a hit whose document title the question names
+   (``named_by``) out of ``top_k``: the lowest unnamed hit from ``first_rank`` on gives way, or
+   the chunk is not placed.
 
 The graph is derived from the stored chunks and kept in memory per collection. The first query
 builds it; the engine's own writes are applied to it as deltas, giving the graph a full rebuild
@@ -49,7 +52,7 @@ from rag_engine.core.models import (
     RetrievedChunk,
     StageTrace,
 )
-from rag_engine.retrieval.entities import about_keys, mention_candidates
+from rag_engine.retrieval.entities import about_keys, mention_candidates, named_by
 from rag_engine.retrieval.multistep import interleave
 from rag_engine.retrieval.retrievers import BM25Retriever
 from rag_engine.storage.metadata import MetadataStore
@@ -603,17 +606,30 @@ class GraphExpander:
             ranked = kept
         placed = self._hydrate(ranked, collection)
 
+        question = result.trace.original_query
+        named: Callable[[RetrievedChunk], bool] | None = (
+            (lambda hit: named_by(question, hit.chunk.metadata.document_title or ""))
+            if settings.protect_named
+            else None
+        )
         hits = list(result.hits)
         candidates: list[Candidate] = []
+        landed: list[tuple[_Neighbour, RetrievedChunk]] = []
         if placed:
-            hits = self._place(result.hits, placed, top_k, first_rank=settings.first_rank)
-            candidates = [
-                Candidate(chunk_id=hit.chunk.id, score=hit.score, rank=hit.rank) for hit in hits
-            ]
+            expanded = self._place(
+                result.hits, placed, top_k, first_rank=settings.first_rank, named=named
+            )
+            ids = {hit.chunk.id for hit in expanded}
+            landed = [(n, chunk) for n, chunk in placed if n.chunk_id in ids]
+            if landed:
+                hits = expanded
+                candidates = [
+                    Candidate(chunk_id=hit.chunk.id, score=hit.score, rank=hit.rank) for hit in hits
+                ]
         stage = StageTrace(
             name="graph",
             latency_ms=_ms(started),
-            score_kind=SCORE_KIND if placed else None,
+            score_kind=SCORE_KIND if landed else None,
             candidates=tuple(candidates),
             detail={
                 "seeds": len(seeds),
@@ -630,7 +646,7 @@ class GraphExpander:
                             else {}
                         ),
                     }
-                    for n, _ in placed
+                    for n, _ in landed
                 ],
                 "built": found.build_ms is not None,
                 "build_ms": found.build_ms,
@@ -644,6 +660,9 @@ class GraphExpander:
                 "below_ratio": below_ratio,
                 "min_about_link": settings.min_about_link,
                 "below_about": below_about,
+                "protect_named": settings.protect_named,
+                "named": sum(named(hit) for hit in hits[:top_k]) if named is not None else 0,
+                "unplaced": len(placed) - len(landed),
             },
         )
         trace = result.trace
@@ -728,19 +747,36 @@ class GraphExpander:
         top_k: int,
         *,
         first_rank: int = 2,
+        named: Callable[[RetrievedChunk], bool] | None = None,
     ) -> list[RetrievedChunk]:
         """Hits above ``first_rank`` stay; from there placed chunks and hits take turns.
 
         ``first_rank`` is lowered when needed so every placed chunk lands within ``top_k`` (with
-        ``top_k`` 5 and one placed chunk: rank 5).
+        ``top_k`` 5 and one placed chunk: rank 5). With ``named``, only the hits within ``top_k``
+        and the placed chunks are candidates, and filling ``top_k`` in that order keeps every
+        named candidate: an unnamed one is skipped when the places left are needed for the named
+        candidates after it.
         """
         graph_hits = [hit for _, hit in placed]
         first_rank = max(2, min(first_rank, top_k - 2 * (len(graph_hits) - 1)))
         head = list(hits[: first_rank - 1])
         kept = {hit.chunk.id for hit in head}
         tail = [hit for hit in graph_hits if hit.chunk.id not in kept]
-        limit = max(top_k, len(hits))
+        # With ``named`` a candidate past ``top_k`` may still be kept, so nothing is cut here.
+        limit = max(top_k, len(hits)) + (len(tail) if named is not None else 0)
         merged = head + interleave([tail, list(hits[first_rank - 1 :])], limit - len(head))
+        if named is not None:
+            allowed = {hit.chunk.id for hit in hits[:top_k]} | {hit.chunk.id for hit in graph_hits}
+            candidates = [hit for hit in merged if hit.chunk.id in allowed]
+            flags = [named(hit) for hit in candidates]
+            ahead = sum(flags)
+            chosen: list[RetrievedChunk] = []
+            for hit, flag in zip(candidates, flags, strict=True):
+                ahead -= flag
+                left = top_k - len(chosen)
+                if left > 0 and (flag or left > ahead):
+                    chosen.append(hit)
+            merged = chosen
         original = {hit.chunk.id: hit for hit in hits}
         linked = {hit.chunk.id: hit for hit in graph_hits}
         result: list[RetrievedChunk] = []

@@ -356,6 +356,52 @@ def test_placement_fits_within_top_k() -> None:
     assert [h.chunk.id for h in GraphExpander._place(hits, one, 10, first_rank=6)][5] == "x"
 
 
+def test_protected_placement_keeps_named_hits() -> None:
+    from rag_engine.retrieval.graph import _Neighbour
+
+    def named(ids: str):  # type: ignore[no-untyped-def]
+        return lambda hit: hit.chunk.id in ids
+
+    hits = _hits("abcde")
+    one = [(_Neighbour("x", 1.0, 0.0, 1.0), _hits("x")[0])]
+
+    def place(hits: list, top_k: int, first_rank: int, ids: str | None) -> str:  # type: ignore[type-arg]
+        protect = named(ids) if ids is not None else None
+        placed = GraphExpander._place(hits, one, top_k, first_rank=first_rank, named=protect)
+        return "".join(h.chunk.id for h in placed)
+
+    # Today x takes rank 5 and pushes e out; a named e stays and x is not placed.
+    assert place(hits, 5, 6, None) == "abcdx"
+    assert place(hits, 5, 6, "e") == "abcde"
+    # With room from first_rank on, the lowest unnamed hit gives way instead.
+    assert place(hits, 5, 3, "e") == "abxce"
+    # Nothing named: today's placement.
+    assert place(hits, 5, 3, "") == "abxcd"
+    # A named placed chunk is kept like a named hit; hits beyond top_k are never pulled up.
+    assert place(_hits("abcdef"), 5, 6, "xf") == "abcdx"
+
+
+def test_protect_named_keeps_the_page_the_question_names(tmp_path: Path) -> None:
+    def expand(protect: bool) -> tuple[list[str], dict[str, object]]:
+        engine = _engine(tmp_path / str(protect), first_rank=6, protect_named=protect)
+        try:
+            result = engine.retrieve("album Green or Bees", "c", top_k=2)
+        finally:
+            engine.close()
+        stage = result.trace.stage("graph")
+        assert stage is not None and stage.detail["protect_named"] is protect
+        return _titles(result), stage.detail
+
+    # Without protection the linked Steve Hillage page pushes out Bees, which the question names.
+    titles, detail = expand(False)
+    assert titles == ["Green (album)", "Steve Hillage"]
+    assert (detail["named"], detail["unplaced"], len(detail["placed"])) == (0, 0, 1)  # type: ignore[arg-type]
+    # With it the hits come back unchanged: both name pages the question names.
+    titles, detail = expand(True)
+    assert titles == ["Green (album)", "Bees"]
+    assert (detail["named"], detail["unplaced"], detail["placed"]) == (2, 1, [])
+
+
 def test_min_query_ratio_drops_linked_chunks_that_miss_the_question(tmp_path: Path) -> None:
     from rag_engine.config import GraphSettings
     from rag_engine.core.models import RetrievalRequest

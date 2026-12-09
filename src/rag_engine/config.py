@@ -260,6 +260,11 @@ class GraphSettings(_Section):
         description="Place a linked chunk only if its links through entities that one side is "
         "about and the other mentions score at least this much (0: no threshold).",
     )
+    protect_named: bool = Field(
+        default=False,
+        description="Never let a placed chunk push a hit whose document title the question "
+        "names out of top_k: the lowest unnamed hit gives way, or nothing is placed.",
+    )
 
 
 class RetrievalSettings(_Section):
