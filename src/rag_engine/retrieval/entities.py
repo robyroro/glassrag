@@ -68,6 +68,24 @@ def about_keys(title: str) -> frozenset[str]:
     return frozenset(key for form in forms if (key := normalize_key(form)) is not None)
 
 
+def _normal_text(text: str) -> str:
+    """``text`` in the normal form of entity keys (NFKC, casefolded, collapsed whitespace)."""
+    return " ".join(unicodedata.normalize("NFKC", text).replace("’", "'").casefold().split())
+
+
+def named_by(question: str, title: str) -> bool:
+    """Whether one of ``title``'s about keys occurs in ``question`` as a whole phrase.
+
+    Phrase matching, not the question's extracted names: the extractor drops initials ("J. M.
+    Barrie" gives "barrie") and splits "Monsters vs. Aliens".
+    """
+    text = _normal_text(question)
+    return any(
+        re.search(r"(?<![^\W_])" + re.escape(key) + r"(?![^\W_])", text) is not None
+        for key in about_keys(title)
+    )
+
+
 def _runs(text: str) -> list[list[str]]:
     """Maximal runs of capitalized words, with inner connectors kept."""
     runs: list[list[str]] = []
