@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Graph expansion gate: `retrieval.graph.min_about_link` (0: off) places a linked chunk only if
+  its about links (one chunk about an entity, the other mentioning it) reach the threshold, so
+  chunks that only share mentions with the top hits are not placed. The trace's `graph` stage
+  reports each placed chunk's about-link score and how many neighbours the gate dropped
+  (`below_about`). Off by default: on development data no threshold kept HotpotQA comparison
+  questions within the rule (experiment log, 2026-12-09); 6 to 8 suits multi-hop collections.
+
 ## [0.8.0] - 2026-12-07
 
 ### Added

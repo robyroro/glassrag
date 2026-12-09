@@ -1041,6 +1041,45 @@ rank 5 often displaces one of them. Two conditions failed (NFCorpus nDCG@5 and H
 comparison questions), so **graph expansion stays off by default**. The graph stage took 1.8 to
 4.4 ms p50.
 
+## 2026-12-09 — Graph expansion gate (development only)
+
+At `top_k` 5 the expander always placed its best neighbour; on NFCorpus that was almost always a
+chunk linked only by co-mentions (both chunks mention "Vitamin D"), since its titles are article
+titles, not entity names. Multi-hop bridges are the other kind of link: one chunk mentions what
+the other is about. The gate `min_about_link` keeps only neighbours whose *about links* (weight 1)
+reach a threshold and places the best remaining one, or nothing. The candidates, the selection
+rule and the decision rule were fixed before the multi-hop development data was read (design
+spec 2026-12-07).
+
+**Development** (outside the evaluation samples, retrieval only, `top_k` 5, graph defaults,
+hybrid, bge-small-en-v1.5; a scratch probe computed every gate from the same graph lookups, and
+its ungated variant reproduced the engine's graph expansion exactly). Differences against no
+graph expansion, in points, with the number of queries that gained/lost:
+
+| Gate | NFCorpus dev nDCG@5 (324) | SciFact train nDCG@5 (809) | MuSiQue dev complete@5 (1,917) | HotpotQA dev complete@5 (1,000) | HotpotQA comparison (192) |
+|---|---:|---:|---:|---:|---:|
+| none (graph) | −1.29 (10/38) | −0.37 (7/15) | +4.96 (119/24) | +8.30 (108/25) | −3.12 (1/7) |
+| about > 0 | −0.51 (1/12) | −0.05 (0/1) | +6.26 (142/22) | +10.00 (124/24) | −3.65 (1/8) |
+| about ≥ 4 | −0.20 (1/5) | 0.00 (0/0) | +6.42 (142/19) | +10.30 (127/24) | −3.12 (2/8) |
+| about ≥ 6 | −0.18 (0/4) | 0.00 (0/0) | +6.89 (149/17) | +10.50 (127/22) | −3.12 (2/8) |
+| about ≥ 8 | 0.00 (0/0) | 0.00 (0/0) | +6.00 (128/13) | +10.00 (122/22) | −3.12 (2/8) |
+| about share ≥ 0.75 | −0.46 (1/11) | −0.05 (0/1) | +6.00 (144/29) | +12.00 (143/23) | −3.12 (2/8) |
+| link ≥ 8 (no split) | −0.20 (1/5) | −0.07 (0/2) | +5.43 (118/14) | +8.40 (105/21) | −3.12 (1/7) |
+
+The gate does what it was meant to on the single-hop sets: with `about ≥ 8` no NFCorpus or
+SciFact query changes, and every about-link gate raises complete@5 on both multi-hop sets more
+than no gate does, because dropping co-mention neighbours lets a better bridge take rank 5
+(MuSiQue +6.9 points with `about ≥ 6` against +5.0; HotpotQA bridge questions +13.7 against
++11.0).
+
+**No gate qualifies.** The rule also required HotpotQA comparison questions to lose at most 0.5
+points, and every candidate, gated or not, loses 3.1 to 3.7 (6 or 7 of 192 questions, net). A
+comparison question needs one paragraph about each of its two entities; the gate does not stop
+the placed chunk from pushing the second one out of the top 5, since that chunk is a real about
+link. As the rule says, nothing changes by default and the evaluation runs were not made:
+`min_about_link` lands as an opt-in setting (default 0). For multi-hop collections, 6 to 8 gave
+the best development trade-off.
+
 ## Next experiments
 
 1. Persist the BM25 arrays across restarts if start-up rebuilds matter for large collections.
@@ -1059,7 +1098,7 @@ comparison questions), so **graph expansion stays off by default**. The graph st
    follow-ups rarely help: try upfront question decomposition, a deeper candidate pool per round
    (top_k above 10 for questions with four paragraphs) or a stronger model for the follow-up
    queries.
-8. Graph expansion: a gate that places a linked chunk only when its link score clears a
-   threshold (or only for queries that look multi-hop), measured against the NFCorpus cost at
-   `top_k` 5; LLM entity extraction against the rule-based extractor on the 3- and 4-hop
+8. Graph expansion: keep comparison questions' second entity in the top 5 (for example, place
+   nothing when the top hits are already about two entities the question names), the condition
+   the about-link gate could not meet at `top_k` 5; LLM entity extraction against the rule-based extractor on the 3- and 4-hop
    questions the graph still misses; a compact span index if the doubled graph memory matters.

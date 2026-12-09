@@ -253,6 +253,13 @@ class GraphSettings(_Section):
         description="Place a linked chunk only if its BM25 score for the query is at least this "
         "fraction of the top hit's (0: no threshold).",
     )
+    min_about_link: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=100.0,
+        description="Place a linked chunk only if its links through entities that one side is "
+        "about and the other mentions score at least this much (0: no threshold).",
+    )
 
 
 class RetrievalSettings(_Section):

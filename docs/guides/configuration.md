@@ -64,6 +64,7 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 | `graph.enabled` | `false` | Place chunks linked to the top hits by shared entities among the hits; no model needed (see [Graph expansion](#graph-expansion)) |
 | `graph.seed_k`, `.expand_k` | 3, 1 | Top hits whose entities are followed; linked chunks placed among the hits |
 | `graph.first_rank`, `.min_query_ratio` | 6, 0 | Rank of the first placed chunk (the hits above it keep their ranks; lowered to fit `top_k`); place a linked chunk only if its BM25 score reaches this fraction of the top hit's |
+| `graph.min_about_link` | 0 | Place a linked chunk only if its about links (one chunk about an entity, the other mentioning it) score at least this much; 0: no threshold |
 | `graph.max_entity_chunks`, `.co_mention_weight`, `.query_weight` | 50, 0.25, 1.0 | Entities linked to more chunks are not followed; weight of links between chunks that both mention an entity; weight of a linked chunk's BM25 match with the query |
 | `fusion` | `rrf` | `rrf` or `convex` (min-max normalized weighted sum) |
 | `rrf_k`, `dense_weight`, `sparse_weight` | 60, 1.0, 1.0 | Fusion parameters |
@@ -315,7 +316,10 @@ a model:
   `max_entity_chunks` chunks are not followed;
 - linked chunks are ranked by their link score plus `query_weight` times their BM25 match with
   the question (each scaled to the best one); with `min_query_ratio` above 0, a linked chunk
-  whose BM25 score is below that fraction of the top hit's is dropped;
+  whose BM25 score is below that fraction of the top hit's is dropped; with `min_about_link`
+  above 0, so is one whose *about links* (the links of weight 1, where one chunk mentions what
+  the other is about) score below it, so chunks that only share mentions with the top hits are
+  not placed;
 - the top `expand_k` are placed from rank `first_rank` on, taking turns with the remaining hits;
   the hits above `first_rank` keep their ranks, and the hits fill the rest of `top_k`. By default
   one linked chunk takes rank 6; when `top_k` is smaller, `first_rank` is lowered so the placed
@@ -332,8 +336,9 @@ it `stale`. Neighbours respect the request's filters and access groups, so a sta
 links but not show what a caller may not see. The graph takes about 3 KB of memory per
 chunk. It composes with multi-step retrieval (graph expansion runs on the merged rounds), and the
 trace records a `graph` stage with the seeds, entities, neighbour count, the placed chunks and
-their link and query scores, whether the query waited for a build (`built`, `build_ms`) and
-whether the graph was `stale`.
+their link and query scores (and with `min_about_link`, their about-link score), how many
+neighbours each threshold dropped (`below_ratio`, `below_about`), whether the query waited for a
+build (`built`, `build_ms`) and whether the graph was `stale`.
 
 It is off by default. Turn it on for every request with `retrieval.graph.enabled = true`, or per
 request with `graph: true` (REST and SDKs) or `--graph` (CLI); `graph: false` turns it off for
