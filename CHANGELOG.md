@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-09
+
 ### Added
 
 - Graph expansion gate: `retrieval.graph.min_about_link` (0: off; default 8) places a linked
