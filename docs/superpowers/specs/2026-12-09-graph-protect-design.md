@@ -42,7 +42,8 @@ With `retrieval.graph.protect_named` on, placement keeps named chunks:
 
 So a named hit is never pushed out of `top_k` by a placed chunk: the lowest unnamed hit gives way
 instead, and when every hit from `first_rank` on is named, nothing is placed. A placed chunk that
-is itself named is kept like a named hit. Hits beyond `top_k` are never pulled up. Off (the
+is itself named is kept like a named hit. Hits above `first_rank` keep their places (there is
+always room for the named candidates after them), and hits beyond `top_k` are never pulled up. Off (the
 default until the decision rule below says otherwise), placement is today's.
 
 The trace's `graph` stage reports `protect_named`, how many named hits were kept (`named`) and
