@@ -1,7 +1,9 @@
 # Graph expansion gate
 
 Date: 2026-12-07. Status: design fixed before the development runs; the gate and its threshold
-are chosen by the rule below.
+are chosen by the rule below. Result (2026-12-09): no gate qualified (every candidate lowered
+HotpotQA comparison questions by 3.1 to 3.7 points), so the evaluation was not run and the
+setting stays off by default (experiment log, 2026-12-09).
 
 ## Problem
 
