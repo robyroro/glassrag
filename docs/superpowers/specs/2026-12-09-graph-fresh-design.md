@@ -1,6 +1,7 @@
 # Graph expansion on by default: confirmation on fresh HotpotQA questions
 
-Date: 2026-12-09. Status: rule fixed before the run.
+Date: 2026-12-09. Status: rule fixed before the run. Result (2026-12-10): confirmed. Complete@5
+rose from 0.627 to 0.748 (p < 0.001); bridge +14.8 points, comparison +0.5.
 
 ## Why
 

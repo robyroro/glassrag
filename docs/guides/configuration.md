@@ -386,7 +386,9 @@ expansion at `top_k` 5, complete@5 rose from 0.148 to 0.196 on MuSiQue and from 
 on HotpotQA (p < 0.001; comparison questions +0.9 points), SciFact was identical query by query,
 and on NFCorpus one query gained and none lost. A collection without entity-like titles mostly
 gets nothing placed, at 1 to 5 ms per query plus the graph's build and memory (above). The
-evaluation samples had decided the earlier attempts too (experiment log, 2026-12-09).
+evaluation samples had decided the earlier attempts too, so the default was confirmed on 1,000
+HotpotQA questions no experiment had used: complete@5 from 0.627 to 0.748 (p < 0.001), comparison
+questions +0.5 points (experiment log, 2026-12-10).
 
 ## Context compression
 

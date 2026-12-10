@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `scripts/hotpotqa_fresh_split.py` writes the HotpotQA dev questions outside every sample used
+  so far as the split `fresh`, and `benchmarks/configurations/graph/hotpotqa-fresh.toml`
+  measures graph expansion on 1,000 of them. The 0.9.0 default is confirmed there: complete@5
+  rose from 0.627 to 0.748 (p < 0.001), bridge questions by 14.8 points and comparison
+  questions by 0.5 (experiment log, 2026-12-10).
+
 ## [0.9.0] - 2026-12-09
 
 ### Added

@@ -1135,6 +1135,31 @@ read from the development sets, but the conditions they had to meet came from th
 results), so this is a third look at the same test data. The development gains were of the
 same size, and a fresh sample of HotpotQA or MuSiQue questions is the cleaner check.
 
+## 2026-12-10 — Graph expansion on fresh HotpotQA questions (`20261209T185207Z_hotpotqa-fresh`)
+
+The 0.9.0 default (graph expansion with `protect_named` and `min_about_link` 8) was decided on
+evaluation samples that had decided the earlier attempts too. To check it on unseen data,
+`scripts/hotpotqa_fresh_split.py` writes the HotpotQA dev questions outside the evaluation
+sample (500, seed 13) and the probes' development sample (1,000, seed 7) as the split `fresh`:
+5,905 questions, none of them in the probe output or the evaluation report. `graph/hotpotqa-fresh.toml`
+draws 1,000 of them (seed 13: 810 bridge, 190 comparison) and runs them as
+`graph/hotpotqa-protect.toml` does (hybrid, bge-small-en-v1.5, `top_k` 5, five hits returned).
+The rule was fixed before the run (design spec 2026-12-09, graph-fresh): confirmed if complete@5
+rises with p < 0.05 and neither question type loses more than a point; otherwise the default goes
+back to off. MuSiQue has no unused dev questions and is not part of this check. The runner warns
+that the dataset differs from the catalog fingerprint, because the split file is new.
+
+| Metric | No graph | Default | Difference [95% interval] | p |
+|---|---:|---:|---|---:|
+| complete@5 | 0.627 | 0.748 | +0.121 [+0.100, +0.142] | <0.001 |
+| nDCG@5 | 0.7834 | 0.8134 | +0.0300 [+0.0249, +0.0352] | <0.001 |
+| Recall@5 | 0.8020 | 0.8650 | +0.0630 [+0.0525, +0.0740] | <0.001 |
+
+Bridge questions rose from 0.553 to 0.701 (+14.8 points, 125 gained, 5 lost) and comparison
+questions from 0.942 to 0.947 (+0.5, 1 gained, none lost). MRR@5 and Hit@2 were unchanged (0.909
+→ 0.910, 0.933). The graph stage took 4.8 ms p50. **The default is confirmed**, with a gain of
+the same size as on the evaluation sample (+12.4 points there).
+
 ## Next experiments
 
 1. Persist the BM25 arrays across restarts if start-up rebuilds matter for large collections.
@@ -1153,7 +1178,7 @@ same size, and a fresh sample of HotpotQA or MuSiQue questions is the cleaner ch
    follow-ups rarely help: try upfront question decomposition, a deeper candidate pool per round
    (top_k above 10 for questions with four paragraphs) or a stronger model for the follow-up
    queries.
-8. Graph expansion: confirm the default on a fresh sample of HotpotQA and MuSiQue questions (the
-   2026-12-09 decision was a third look at the same evaluation samples); LLM entity extraction
-   against the rule-based extractor on the 3- and 4-hop questions the graph still misses; a
-   compact span index if the doubled graph memory matters.
+8. Graph expansion: confirm the default on another multi-hop set (MuSiQue has no unused dev
+   questions; 2WikiMultihopQA is one option), since the fresh check covered HotpotQA only; LLM
+   entity extraction against the rule-based extractor on the 3- and 4-hop questions the graph
+   still misses; a compact span index if the doubled graph memory matters.
