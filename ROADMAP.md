@@ -88,10 +88,11 @@ Release checklist:
   (`protect_named`): complete@5 +4.8 points on MuSiQue and +12.4 on HotpotQA with no question
   type lower and SciFact and NFCorpus unchanged, so graph expansion is on by default
 
-## v0.10.0 — Planned
+## v0.10.0 — glassrag on PyPI (released 2026-12-10)
 
 - [x] Confirm graph expansion on by default on a fresh sample of multi-hop questions (1,000
   unused HotpotQA questions: complete@5 +12.1 points, no question type lower)
+- [x] Rename the project to glassrag and publish it on PyPI (`pip install glassrag`)
 
 ## Later
 

@@ -7,17 +7,17 @@
 A local-first retrieval and RAG engine for your own documents. It explains every retrieval
 decision, checks every citation and measures every change.
 
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776ab.svg)](pyproject.toml)
-[![Status: pre-alpha](https://img.shields.io/badge/status-pre--alpha%200.9.0-orange.svg)](#known-limitations)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/robyroro/glassrag/blob/main/LICENSE)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776ab.svg)](https://github.com/robyroro/glassrag/blob/main/pyproject.toml)
+[![Status: pre-alpha](https://img.shields.io/badge/status-pre--alpha%200.10.0-orange.svg)](#known-limitations)
 [![Runs on CPU](https://img.shields.io/badge/runs%20on-CPU%2C%20no%20API%20keys-2ea44f.svg)](#requirements)
 
 [Quick start](#quick-start) · [Features](#features) · [Results](#results) ·
-[Documentation](docs/guides/configuration.md) · [Roadmap](ROADMAP.md)
+[Documentation](https://github.com/robyroro/glassrag/blob/main/docs/guides/configuration.md) · [Roadmap](https://github.com/robyroro/glassrag/blob/main/ROADMAP.md)
 
 </div>
 
-> **Status: pre-alpha (0.9.0).** The core pipeline works end to end and is tested, but the
+> **Status: pre-alpha (0.10.0).** The core pipeline works end to end and is tested, but the
 > public API may still change and it has not been run in production. The project was called
 > `rag-engine` until 0.9.0. See [Known limitations](#known-limitations).
 
@@ -45,7 +45,7 @@ only for well-defined jobs such as PDF parsing, ONNX inference and vector storag
 ## Results
 
 Measured on one CPU-only desktop; every number links to a full report in the
-[detailed results](docs/research/results.md).
+[detailed results](https://github.com/robyroro/glassrag/blob/main/docs/research/results.md).
 
 | What | Result |
 |---|---|
@@ -61,7 +61,16 @@ No claims are made about quality relative to other systems; see
 
 ## Quick start
 
-From a clone of this repository:
+Install from PyPI into a virtual environment (Python 3.12 or newer):
+
+```bash
+pip install "glassrag[all]"   # local embeddings, embedded Qdrant, REST API and web console
+glassrag init                 # writes glassrag.toml with local defaults
+glassrag ingest path/to/your/docs --collection demo
+glassrag retrieve "your question" --collection demo --trace
+```
+
+Or from a clone of this repository, with the sample documents:
 
 ```bash
 uv sync                    # creates .venv with all extras and dev tools
@@ -85,7 +94,7 @@ On Windows PowerShell use `$env:GLASSRAG_GENERATION__PROVIDER="ollama"` and so o
 values in the `[generation]` section of `glassrag.toml`.
 
 `uv run glassrag doctor` checks the configuration, storage, cached models and the generation
-provider. To install without uv, run `pip install ".[all]"` inside a virtual environment.
+provider (drop the `uv run` prefix when glassrag was installed with pip).
 
 ## Features
 
@@ -101,7 +110,7 @@ provider. To install without uv, run `pip install ".[all]"` inside a virtual env
 | Observability | Structured logs, in-process request metrics, and opt-in OpenTelemetry traces and metrics over OTLP/HTTP (HTTP requests, ingestion, retrieval stages, generation with token usage; no document text) |
 | Evaluation | Recall/Precision/MRR/nDCG/Hit@k, complete@k (all relevant documents retrieved), EM, token F1, answer containment, citation validity, abstention rates, latency percentiles, indexing throughput, memory; paired bootstrap intervals and randomization tests |
 
-Planned work is listed in [ROADMAP.md](ROADMAP.md). Nothing in the roadmap is implemented unless
+Planned work is listed in [ROADMAP.md](https://github.com/robyroro/glassrag/blob/main/ROADMAP.md). Nothing in the roadmap is implemented unless
 it appears in the table above.
 
 ## How it works
@@ -128,7 +137,7 @@ it appears in the table above.
 
 SQLite is the source of truth; vectors whose chunk no longer exists are ignored at read time, so
 an interrupted write can never surface deleted content. Details are in
-[docs/architecture/overview.md](docs/architecture/overview.md).
+[docs/architecture/overview.md](https://github.com/robyroro/glassrag/blob/main/docs/architecture/overview.md).
 
 ## Usage
 
@@ -160,7 +169,7 @@ with RAGEngine.from_settings(load_settings()) as engine:
 
 Components are plain constructor arguments, so any of them can be replaced with your own
 implementation of the protocols in `glassrag/core/protocols.py`. A runnable script is in
-[examples/python_quickstart.py](examples/python_quickstart.py).
+[examples/python_quickstart.py](https://github.com/robyroro/glassrag/blob/main/examples/python_quickstart.py).
 
 ### CLI
 
@@ -189,7 +198,7 @@ under `/api/v1`:
 - `collections/{name}/eval-sets` and `collections/{name}/eval-runs` for evaluation;
 - `ingestion`, `retrieval` and `query` (JSON or server-sent events).
 
-Examples and the authentication model are in [docs/api/rest.md](docs/api/rest.md). The server
+Examples and the authentication model are in [docs/api/rest.md](https://github.com/robyroro/glassrag/blob/main/docs/api/rest.md). The server
 refuses to listen on a non-loopback address unless API keys are configured or that is explicitly
 overridden.
 
@@ -203,17 +212,17 @@ release wheels and the Docker image include it. It does the following:
 It uses the same API keys as the REST API.
 
 - **Python:** `glassrag.client` wraps the API with `Client` and `AsyncClient`, with the same
-  result types as the in-process engine ([guide](docs/guides/python-sdk.md)).
+  result types as the in-process engine ([guide](https://github.com/robyroro/glassrag/blob/main/docs/guides/python-sdk.md)).
 - **JavaScript and TypeScript:** `sdk/typescript` (`glassrag-client`) covers the same API with
   `fetch` and no dependencies, in browsers, Node, Deno and Bun
-  ([guide](docs/guides/typescript-sdk.md)).
+  ([guide](https://github.com/robyroro/glassrag/blob/main/docs/guides/typescript-sdk.md)).
 
 ## Configuration
 
 Settings come from (highest priority first) `GLASSRAG_*` environment variables, a
 `glassrag.toml` file, and defaults. Nested keys use `__`, for example
 `GLASSRAG_RETRIEVAL__MODE=sparse`. Secrets are never read from the config file; providers name
-an environment variable instead. See [docs/guides/configuration.md](docs/guides/configuration.md).
+an environment variable instead. See [docs/guides/configuration.md](https://github.com/robyroro/glassrag/blob/main/docs/guides/configuration.md).
 
 ## Deployment with Docker
 
@@ -226,7 +235,7 @@ The stack has been run end to end: ingestion, sparse, dense and hybrid retrieval
 grounded answers with streaming, restart persistence and the CLI inside the container.
 `scripts/compose_smoke.sh` checks it; it ran in GitHub Actions on every change up to 0.6.0.
 Configuration for the Ollama profile, upgrades and backups is in
-[docs/guides/deployment.md](docs/guides/deployment.md).
+[docs/guides/deployment.md](https://github.com/robyroro/glassrag/blob/main/docs/guides/deployment.md).
 
 ## Evaluation
 
@@ -240,12 +249,12 @@ Datasets use the BEIR layout. The suite's six datasets (four English BEIR sets a
 and Yoruba) are downloaded from their publishers, checked against pinned hashes and converted.
 They are not redistributed here; check each dataset's license. Suite reports compare every
 variant with BM25 query by query, with bootstrap intervals and Holm-adjusted p-values.
-Methodology and metric definitions are in [docs/guides/evaluation.md](docs/guides/evaluation.md).
+Methodology and metric definitions are in [docs/guides/evaluation.md](https://github.com/robyroro/glassrag/blob/main/docs/guides/evaluation.md).
 
 The full results (retrieval suite, multilingual retrieval, chunking, routing, context
 allocation, entailment, answer quality, multi-step retrieval, graph expansion and the
-answerability check) are in [docs/research/results.md](docs/research/results.md). The analysis
-behind each run is in the [experiment log](docs/research/experiment-log.md).
+answerability check) are in [docs/research/results.md](https://github.com/robyroro/glassrag/blob/main/docs/research/results.md). The analysis
+behind each run is in the [experiment log](https://github.com/robyroro/glassrag/blob/main/docs/research/experiment-log.md).
 
 ## Requirements
 
@@ -290,7 +299,7 @@ No GPU is required. The numbers above were measured on a 6-core desktop CPU.
   which undercounts subword tokens. A Hugging Face tokenizer can be configured
   (`chunking.token_counter = "hf:<name>"`).
 - **The parser sandbox limits time, memory and crashes, not file or network access.** Parsers run
-  in a worker process (see [ADR 0004](docs/adr/0004-parser-sandbox.md)); macOS does not enforce
+  in a worker process (see [ADR 0004](https://github.com/robyroro/glassrag/blob/main/docs/adr/0004-parser-sandbox.md)); macOS does not enforce
   its memory limit. Use a container for file system and network confinement.
 - **No OCR.** Scanned PDFs without a text layer produce no text. Page numbers are physical page
   indexes, not printed page labels.
@@ -306,16 +315,16 @@ No GPU is required. The numbers above were measured on a 6-core desktop CPU.
 
 ## Contributing and security
 
-Contributions are welcome; start with [CONTRIBUTING.md](CONTRIBUTING.md). Please report security
-issues privately as described in [SECURITY.md](SECURITY.md), not in public issues.
+Contributions are welcome; start with [CONTRIBUTING.md](https://github.com/robyroro/glassrag/blob/main/CONTRIBUTING.md). Please report security
+issues privately as described in [SECURITY.md](https://github.com/robyroro/glassrag/blob/main/SECURITY.md), not in public issues.
 
 ## Citing
 
 If you use glassrag in research, please cite it with the metadata in
-[CITATION.cff](CITATION.cff); GitHub's "Cite this repository" button reads it.
+[CITATION.cff](https://github.com/robyroro/glassrag/blob/main/CITATION.cff); GitHub's "Cite this repository" button reads it.
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Model weights downloaded at
+Apache License 2.0. See [LICENSE](https://github.com/robyroro/glassrag/blob/main/LICENSE) and [NOTICE](https://github.com/robyroro/glassrag/blob/main/NOTICE). Model weights downloaded at
 runtime are subject to their own licenses (the defaults are MIT or Apache-2.0); see
-[docs/guides/licensing.md](docs/guides/licensing.md).
+[docs/guides/licensing.md](https://github.com/robyroro/glassrag/blob/main/docs/guides/licensing.md).

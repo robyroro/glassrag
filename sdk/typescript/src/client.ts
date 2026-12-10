@@ -42,7 +42,7 @@ import type {
   WaitOptions,
 } from "./types.js";
 
-export const VERSION = "0.9.0";
+export const VERSION = "0.10.0";
 export const DEFAULT_BASE_URL = "http://127.0.0.1:8000";
 export const API_KEY_ENV = "GLASSRAG_API_KEY";
 

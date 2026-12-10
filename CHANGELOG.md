@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-10
+
 ### Changed
 
 - **Renamed to glassrag** (breaking; the name `rag-engine` is taken on PyPI). The Python package
@@ -18,7 +20,10 @@ All notable changes to this project are documented here. The format follows
   `RagEngineClient` keep their names. To upgrade, rename `rag-engine.toml` and `.rag-engine` and
   the `RAG_ENGINE_*` variables.
 - The README is shorter, with a results summary; the detailed results moved to
-  `docs/research/results.md`.
+  `docs/research/results.md`. Its links are absolute so they also work on PyPI, and the quick
+  start installs from PyPI (`pip install "glassrag[all]"`).
+- The package metadata has a new description and project URLs. glassrag is published on PyPI
+  from this release on.
 
 ### Added
 
