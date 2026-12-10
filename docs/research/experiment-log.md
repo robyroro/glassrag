@@ -11,7 +11,7 @@ With n = 27, a difference of one query is 3.7 percentage points; none of the dif
 should be read as statistically meaningful.
 
 Report manifests originally contained absolute local paths. They were rewritten to relative
-paths with `rag_engine.evaluation.runner.portable_paths` before being committed; no measured
+paths with `glassrag.evaluation.runner.portable_paths` before being committed; no measured
 value was changed.
 
 ## 2026-11-29 — Retrieval baselines (`20261129T170433Z_smoke-retrieval`)
@@ -566,7 +566,7 @@ on the CPU.
 | Mean lexical support of citations | 0.50 | 0.57 | | |
 | Generation p50 / p95 | 5.1 / 6.2 s | 13.0 / 19.5 s | | |
 
-Intervals: paired bootstrap; p: paired randomization test (`rag-engine benchmark compare
+Intervals: paired bootstrap; p: paired randomization test (`glassrag benchmark compare
 --metric ...`), not adjusted. A difference of one unanswerable question is 1.3 points.
 
 - The 7B model contains the reference answer more often, and the difference holds on the paired
@@ -631,7 +631,7 @@ passages.
 | Contains answer | +0.000 [−0.026, +0.026], 1.0 | +0.020 [+0.002, +0.038], 0.053 |
 | Token F1 | +0.002 [−0.004, +0.008], 0.42 | +0.002 [−0.002, +0.006], 0.31 |
 
-Intervals: paired bootstrap; p: paired randomization test (`rag-engine benchmark compare`), not
+Intervals: paired bootstrap; p: paired randomization test (`glassrag benchmark compare`), not
 adjusted for the ten comparisons. For complete@10 the bootstrap interval excludes zero with the
 3B model while p is 0.064: only 11 questions change, and the two tests treat so few changes
 differently.
@@ -769,7 +769,7 @@ their answers differ (contains answer 0.120 with 3B, 0.162 with 7B).
 | nDCG@10 | +0.007 [+0.001, +0.013], 0.021 | +0.007 [−0.000, +0.014], 0.061 | +0.008 [+0.004, +0.013], <0.001 | +0.009 [+0.005, +0.015], <0.001 |
 | Contains answer | +0.024 [+0.004, +0.044], 0.034 | +0.022 [+0.002, +0.044], 0.062 | +0.004 [−0.006, +0.016], 0.73 | +0.004 [−0.006, +0.016], 0.73 |
 
-Intervals: paired bootstrap; p: paired randomization test (`rag-engine benchmark compare`), not
+Intervals: paired bootstrap; p: paired randomization test (`glassrag benchmark compare`), not
 adjusted. A third round against two: +0.002 complete@10 for either model (one question, p = 1.0).
 
 - One round rarely finds every paragraph: recall@10 is 0.585, but all supporting paragraphs are
@@ -1110,7 +1110,7 @@ The selection rule allowed at most 0.1 points of nDCG@5 loss on NFCorpus and Sci
 
 **Evaluation** (`graph/*-protect.toml`: the samples of 2026-12-07, hybrid, bge-small-en-v1.5,
 `top_k` 5, five hits returned; the `graph` variant reproduces the 2026-12-07 graph variant query
-by query). Intervals: paired bootstrap; p: paired randomization test (`rag-engine benchmark
+by query). Intervals: paired bootstrap; p: paired randomization test (`glassrag benchmark
 compare`), not adjusted for multiple comparisons.
 
 | Set (queries) | Metric | No graph | Graph | Protected | Protected − no graph [95% interval] | p |

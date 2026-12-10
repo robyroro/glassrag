@@ -1,7 +1,7 @@
 # Graph expansion placement on BEIR scifact, test split, retrieval only.
-# Fetch the dataset with: rag-engine benchmark datasets fetch scifact
+# Fetch the dataset with: glassrag benchmark datasets fetch scifact
 #
-#   rag-engine benchmark run benchmarks/configurations/graph/scifact-placement.toml
+#   glassrag benchmark run benchmarks/configurations/graph/scifact-placement.toml
 #
 # Same index settings as the retrieval-v1 suite and scifact-graph-check.toml (bge-small-en-v1.5,
 # recursive chunks of 256 tokens, candidate_k 50, hybrid).

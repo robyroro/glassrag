@@ -9,10 +9,10 @@ from typing import Any
 
 import pytest
 
+from glassrag import RAGEngine
+from glassrag.core.errors import CollectionNotFoundError, ConflictError, EvaluationBusyError
+from glassrag.storage.sqlite import MIGRATIONS, SQLiteStore
 from helpers import make_engine, raw_rows
-from rag_engine import RAGEngine
-from rag_engine.core.errors import CollectionNotFoundError, ConflictError, EvaluationBusyError
-from rag_engine.storage.sqlite import MIGRATIONS, SQLiteStore
 
 NOW = "2026-12-01T10:00:00+00:00"
 

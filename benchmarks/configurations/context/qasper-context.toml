@@ -1,5 +1,5 @@
 # Context allocation on Qasper: what the assembled context holds at a given token budget.
-# Fetch the dataset with: rag-engine benchmark datasets fetch qasper
+# Fetch the dataset with: glassrag benchmark datasets fetch qasper
 #
 # Every variant retrieves the same 20 hits from one index (recursive chunks of 256 tokens,
 # hybrid retrieval) and differs only in how the context assembler turns them into a context:

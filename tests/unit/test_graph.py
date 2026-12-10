@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
+from glassrag.engine import RAGEngine
+from glassrag.retrieval.graph import SCORE_KIND, EntityGraph, GraphExpander
 from helpers import FakeGenerator, make_engine
-from rag_engine.engine import RAGEngine
-from rag_engine.retrieval.graph import SCORE_KIND, EntityGraph, GraphExpander
 
 ROWS = [
     ("album", "Green (album)", "Green is an album by Steve Hillage on Virgin Records."),
@@ -62,7 +62,7 @@ def test_links_run_both_ways_and_seeds_are_not_neighbours() -> None:
 
 def test_equal_link_scores_are_stable_across_hash_seeds() -> None:
     script = """
-from rag_engine.retrieval.graph import EntityGraph
+from glassrag.retrieval.graph import EntityGraph
 
 rows = [
     ('seed', 'Start', 'Alpha. Bravo. Charlie. Delta. Echo. Foxtrot.'),
@@ -151,7 +151,7 @@ def test_graph_is_on_by_default_with_the_gate_and_protection(tmp_path: Path) -> 
 
 
 def test_graph_can_be_switched_per_request(tmp_path: Path) -> None:
-    from rag_engine.core.models import RetrievalRequest
+    from glassrag.core.models import RetrievalRequest
 
     engine = make_engine(
         tmp_path,
@@ -213,8 +213,8 @@ def test_graph_places_the_linked_page_second(tmp_path: Path) -> None:
 
 
 def test_query_match_chooses_between_linked_pages(tmp_path: Path) -> None:
-    from rag_engine.config import GraphSettings
-    from rag_engine.core.models import RetrievalRequest
+    from glassrag.config import GraphSettings
+    from glassrag.core.models import RetrievalRequest
 
     engine = _engine(tmp_path)
     try:
@@ -317,8 +317,8 @@ def test_deleting_a_collection_drops_its_graph(tmp_path: Path) -> None:
 
 
 def test_a_neighbour_already_among_the_hits_moves_up() -> None:
-    from rag_engine.core.models import ChunkMetadata, DocumentChunk, RetrievedChunk, SourceLocation
-    from rag_engine.retrieval.graph import _Neighbour
+    from glassrag.core.models import ChunkMetadata, DocumentChunk, RetrievedChunk, SourceLocation
+    from glassrag.retrieval.graph import _Neighbour
 
     def hit(chunk_id: str, rank: int, kind: str = "bm25") -> RetrievedChunk:
         metadata = ChunkMetadata.model_construct(document_id=chunk_id, document_title=chunk_id,
@@ -338,7 +338,7 @@ def test_a_neighbour_already_among_the_hits_moves_up() -> None:
 
 
 def _hits(ids: str) -> list:  # type: ignore[type-arg]
-    from rag_engine.core.models import ChunkMetadata, DocumentChunk, RetrievedChunk, SourceLocation
+    from glassrag.core.models import ChunkMetadata, DocumentChunk, RetrievedChunk, SourceLocation
 
     hits = []
     for rank, chunk_id in enumerate(ids, start=1):
@@ -353,7 +353,7 @@ def _hits(ids: str) -> list:  # type: ignore[type-arg]
 
 
 def test_placement_from_a_later_rank_keeps_the_first_hits() -> None:
-    from rag_engine.retrieval.graph import _Neighbour
+    from glassrag.retrieval.graph import _Neighbour
 
     hits = _hits("abcdef")
     placed = [(_Neighbour(h.chunk.id, 1.0, 0.0, 1.0), h) for h in _hits("xy")]
@@ -368,7 +368,7 @@ def test_placement_from_a_later_rank_keeps_the_first_hits() -> None:
 
 
 def test_placement_fits_within_top_k() -> None:
-    from rag_engine.retrieval.graph import _Neighbour
+    from glassrag.retrieval.graph import _Neighbour
 
     hits = _hits("abcdef")
     one = [(_Neighbour("x", 1.0, 0.0, 1.0), _hits("x")[0])]
@@ -379,7 +379,7 @@ def test_placement_fits_within_top_k() -> None:
 
 
 def test_protected_placement_keeps_named_hits() -> None:
-    from rag_engine.retrieval.graph import _Neighbour
+    from glassrag.retrieval.graph import _Neighbour
 
     def named(ids: str):  # type: ignore[no-untyped-def]
         return lambda hit: hit.chunk.id in ids
@@ -425,8 +425,8 @@ def test_protect_named_keeps_the_page_the_question_names(tmp_path: Path) -> None
 
 
 def test_min_query_ratio_drops_linked_chunks_that_miss_the_question(tmp_path: Path) -> None:
-    from rag_engine.config import GraphSettings
-    from rag_engine.core.models import RetrievalRequest
+    from glassrag.config import GraphSettings
+    from glassrag.core.models import RetrievalRequest
 
     engine = _engine(tmp_path)
     try:
@@ -514,7 +514,7 @@ def test_warm_graphs_builds_ahead_of_the_first_query(tmp_path: Path) -> None:
 def test_the_api_warms_graphs_on_start(tmp_path: Path) -> None:
     from fastapi.testclient import TestClient
 
-    from rag_engine.api.app import create_app
+    from glassrag.api.app import create_app
 
     engine = _engine(tmp_path)
     try:

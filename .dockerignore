@@ -1,6 +1,6 @@
 .git
 .venv
-.rag-engine
+.glassrag
 **/__pycache__
 .mypy_cache
 .ruff_cache
@@ -13,4 +13,4 @@ examples
 *.sqlite3
 .env
 web/node_modules
-src/rag_engine/api/ui_static
+src/glassrag/api/ui_static

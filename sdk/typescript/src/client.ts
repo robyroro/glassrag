@@ -44,7 +44,7 @@ import type {
 
 export const VERSION = "0.9.0";
 export const DEFAULT_BASE_URL = "http://127.0.0.1:8000";
-export const API_KEY_ENV = "RAG_ENGINE_API_KEY";
+export const API_KEY_ENV = "GLASSRAG_API_KEY";
 
 const API_PREFIX = "/api/v1";
 const RETRY_STATUSES = new Set([429, 502, 503, 504]);
@@ -60,7 +60,7 @@ export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 export interface ClientOptions {
   /** The server's address, without /api/v1. Default http://127.0.0.1:8000. */
   baseUrl?: string;
-  /** Sent as a bearer token; defaults to RAG_ENGINE_API_KEY where process.env exists. */
+  /** Sent as a bearer token; defaults to GLASSRAG_API_KEY where process.env exists. */
   apiKey?: string | null;
   /** How long a request may take (for a streamed answer: until it starts). Default 30 000. */
   timeoutMs?: number;
@@ -870,7 +870,7 @@ export class Evaluation extends Namespace {
   }
 }
 
-/** A client for a rag-engine server. */
+/** A client for a glassrag server. */
 export class RagEngineClient {
   readonly collections: Collections;
   readonly documents: Documents;

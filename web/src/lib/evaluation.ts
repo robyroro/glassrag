@@ -281,7 +281,7 @@ const FIELD_LABELS: Record<string, string> = {
   generation: "Generation model",
   "generation.provider": "Generation provider",
   "generation.model": "Generation model",
-  rag_engine: "rag-engine version",
+  glassrag: "glassrag version",
   mode: "Retrieval mode",
   rerank: "Rerank",
   candidate_k: "Candidates per retriever",

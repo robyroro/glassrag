@@ -255,8 +255,8 @@ export function RunSetup({ run }: { run: EvalRun }) {
           <dd className="mono">{s.reranker ?? "none"}</dd>
           <dt>Generation model</dt>
           <dd className="mono">{s.generation ? `${s.generation.provider}:${s.generation.model}` : "none"}</dd>
-          <dt>rag-engine</dt>
-          <dd className="mono">{s.rag_engine}</dd>
+          <dt>glassrag</dt>
+          <dd className="mono">{s.glassrag}</dd>
         </dl>
       ) : (
         <p className="muted">The snapshot is taken when the run starts.</p>

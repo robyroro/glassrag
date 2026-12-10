@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 
-from rag_engine.core.errors import InvalidInputError
-from rag_engine.evaluation.aggregate import aggregate_results
-from rag_engine.evaluation.compare import compare_runs, is_question_metric
+from glassrag.core.errors import InvalidInputError
+from glassrag.evaluation.aggregate import aggregate_results
+from glassrag.evaluation.compare import compare_runs, is_question_metric
 
 
 def ok(

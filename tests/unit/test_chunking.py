@@ -2,20 +2,20 @@ from __future__ import annotations
 
 import pytest
 
-from rag_engine.chunking.builder import build_chunks, index_text
-from rag_engine.chunking.strategies import (
+from glassrag.chunking.builder import build_chunks, index_text
+from glassrag.chunking.strategies import (
     STRATEGIES,
     ChunkSizing,
     StructureChunker,
     build_chunker,
     sentence_spans,
 )
-from rag_engine.config import IngestionSettings
-from rag_engine.core.models import Document, ParsedDocument, utc_now
-from rag_engine.core.tokens import RegexTokenCounter
-from rag_engine.ingestion.detect import DocumentFormat
-from rag_engine.ingestion.normalize import Block, assemble
-from rag_engine.ingestion.parsers import parse
+from glassrag.config import IngestionSettings
+from glassrag.core.models import Document, ParsedDocument, utc_now
+from glassrag.core.tokens import RegexTokenCounter
+from glassrag.ingestion.detect import DocumentFormat
+from glassrag.ingestion.normalize import Block, assemble
+from glassrag.ingestion.parsers import parse
 
 COUNTER = RegexTokenCounter()
 

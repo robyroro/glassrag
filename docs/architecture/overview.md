@@ -1,12 +1,12 @@
 # Architecture overview
 
-rag-engine is one Python distribution (`src/rag_engine`) with subpackages that have a single
+glassrag is one Python distribution (`src/glassrag`) with subpackages that have a single
 responsibility each. The engine depends only on the protocols in `core/protocols.py`; adapters for
 models and storage are chosen in `factory.py` and can be replaced by passing instances to
 `RAGEngine` directly.
 
 ```
-rag_engine/
+glassrag/
 ├── core/            data models, protocols, errors, deterministic IDs, token counters
 ├── config.py        typed settings (TOML + environment)
 ├── ingestion/       format detection, safe parsers, parser sandbox, normalization → ParsedDocument
@@ -57,7 +57,7 @@ reported as `duplicate`. Chunk IDs are UUIDv5 of document ID, version, ordinal a
 
 SQLite is the source of truth. If a crash happens between the vector write and the SQLite commit,
 the new vectors are orphans; the retrieval pipeline drops any candidate without a chunk row and
-reports it in the trace warnings. `rag-engine collections verify` compares counts. The failure
+reports it in the trace warnings. `glassrag collections verify` compares counts. The failure
 mode is therefore extra storage, never stale or deleted content in results.
 
 ### Retrieval
@@ -108,8 +108,8 @@ If retrieval yields no context, the engine abstains without calling the model.
 
 - **Python**: `RAGEngine` (collections, ingestion, documents, `retrieve`, `query`,
   `stream_query`, `verify_collection`, `reconfigure`).
-- **CLI**: `rag_engine.cli.main` (Typer).
-- **REST**: `rag_engine.api.app.create_app(settings, engine=None)`; see `docs/api/rest.md`.
+- **CLI**: `glassrag.cli.main` (Typer).
+- **REST**: `glassrag.api.app.create_app(settings, engine=None)`; see `docs/api/rest.md`.
 
 ## Concurrency
 

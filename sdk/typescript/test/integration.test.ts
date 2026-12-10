@@ -1,5 +1,5 @@
 /**
- * Against a real server: set RAG_ENGINE_URL (CI starts tests/e2e/serve_console.py, which runs
+ * Against a real server: set GLASSRAG_URL (CI starts tests/e2e/serve_console.py, which runs
  * offline with a scripted generator). Skipped otherwise.
  */
 import { describe, expect, it } from "vitest";
@@ -7,12 +7,12 @@ import { describe, expect, it } from "vitest";
 import { ApiError, RagEngineClient } from "../src/index.js";
 import type { QueryEvent } from "../src/index.js";
 
-const baseUrl = process.env.RAG_ENGINE_URL;
+const baseUrl = process.env.GLASSRAG_URL;
 const DOC = "# Errors\n\nECONNRESET means the connection was reset by the peer.\n";
 const SET = '{"id": "reset", "question": "What does ECONNRESET mean?", "relevant": ["errors.md"]}\n';
 
 describe.skipIf(!baseUrl)("against a server", () => {
-  const client = new RagEngineClient({ baseUrl, apiKey: process.env.RAG_ENGINE_API_KEY ?? null });
+  const client = new RagEngineClient({ baseUrl, apiKey: process.env.GLASSRAG_API_KEY ?? null });
   const collection = `sdk-${Date.now().toString(36)}`;
 
   it("covers the main workflow", async () => {

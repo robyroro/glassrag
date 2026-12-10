@@ -1,8 +1,8 @@
 # Answer quality on Qasper with two local models (Ollama, CPU).
-# Fetch the dataset with: rag-engine benchmark datasets fetch qasper-qa
+# Fetch the dataset with: glassrag benchmark datasets fetch qasper-qa
 # Requires `ollama serve` with qwen2.5:3b and qwen2.5:7b pulled. No data leaves the machine.
 #
-#   rag-engine benchmark run benchmarks/configurations/answers/qasper-answers.toml
+#   glassrag benchmark run benchmarks/configurations/answers/qasper-answers.toml
 #
 # Each question is asked about its own paper (document scope). The sample holds every question
 # that all annotators marked unanswerable and answerable ones up to 300. Retrieval and context

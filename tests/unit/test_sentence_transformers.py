@@ -11,14 +11,14 @@ from typing import Any
 import numpy as np
 import pytest
 
-from helpers import make_settings
-from rag_engine.config import Settings
-from rag_engine.core.errors import DependencyMissingError, EmbeddingError, RerankerError
-from rag_engine.embeddings.sentence_transformers import (
+from glassrag.config import Settings
+from glassrag.core.errors import DependencyMissingError, EmbeddingError, RerankerError
+from glassrag.embeddings.sentence_transformers import (
     SentenceTransformersEmbedder,
     SentenceTransformersReranker,
 )
-from rag_engine.factory import build_embedder, build_reranker
+from glassrag.factory import build_embedder, build_reranker
+from helpers import make_settings
 
 CALLS: list[tuple[str, Any]] = []
 
@@ -75,7 +75,7 @@ def st_settings(tmp_path: Path, **embedding: Any) -> Settings:
 
 def test_missing_library_names_the_extra(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "sentence_transformers", None)
-    with pytest.raises(DependencyMissingError, match=r"rag-engine\[sentence-transformers\]"):
+    with pytest.raises(DependencyMissingError, match=r"glassrag\[sentence-transformers\]"):
         SentenceTransformersEmbedder("BAAI/bge-m3")
     with pytest.raises(DependencyMissingError):
         SentenceTransformersReranker("BAAI/bge-reranker-v2-m3")
@@ -179,7 +179,7 @@ def test_reranker_errors(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.usefixtures("fake_library")
 def test_engine_ingests_and_retrieves(tmp_path: Path) -> None:
-    from rag_engine import RAGEngine
+    from glassrag import RAGEngine
 
     with RAGEngine.from_settings(
         st_settings(tmp_path).model_copy(
@@ -213,7 +213,7 @@ def test_real_model(tmp_path: Path) -> None:  # pragma: no cover - needs PyTorch
 def test_doctor_names_the_missing_extra(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import importlib.util
 
-    from rag_engine.cli import doctor
+    from glassrag.cli import doctor
 
     real = importlib.util.find_spec
     monkeypatch.setattr(

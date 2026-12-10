@@ -6,8 +6,8 @@ import time
 
 import pytest
 
-from rag_engine.core.errors import EvalSetRejectedError
-from rag_engine.evaluation.sets import EvalItem, parse_eval_set, relevant_keys
+from glassrag.core.errors import EvalSetRejectedError
+from glassrag.evaluation.sets import EvalItem, parse_eval_set, relevant_keys
 
 
 def parse(text: str, filename: str = "set.jsonl", max_items: int = 1000) -> list[EvalItem]:

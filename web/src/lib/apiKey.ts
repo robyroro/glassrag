@@ -1,6 +1,6 @@
 /** The API key typed into the console. Kept for this tab only and never written elsewhere. */
 
-const STORAGE_KEY = "rag-engine.api-key";
+const STORAGE_KEY = "glassrag.api-key";
 
 export function getApiKey(): string | null {
   try {

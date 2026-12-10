@@ -1,8 +1,8 @@
 # Multi-step retrieval on HotpotQA (distractor dev, pooled), with two local models (Ollama).
-# Fetch the dataset with: rag-engine benchmark datasets fetch hotpotqa
+# Fetch the dataset with: glassrag benchmark datasets fetch hotpotqa
 # Requires `ollama serve` with qwen2.5:3b and qwen2.5:7b pulled. No data leaves the machine.
 #
-#   rag-engine benchmark run benchmarks/configurations/multihop/hotpotqa-multistep.toml
+#   glassrag benchmark run benchmarks/configurations/multihop/hotpotqa-multistep.toml
 #
 # Every question searches the whole pooled corpus (66,635 paragraphs). Each model answers once
 # with single-step retrieval and once with multi-step retrieval (at most 2 rounds), where the

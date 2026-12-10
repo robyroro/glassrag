@@ -1,5 +1,5 @@
 # Adaptive retrieval depth on Qasper, within the question's paper (scope 'document').
-# Fetch the dataset with: rag-engine benchmark datasets fetch qasper
+# Fetch the dataset with: glassrag benchmark datasets fetch qasper
 #
 # Every variant searches the same index (recursive chunks of 256 tokens). Fixed depths return
 # exactly top_k hits; the adaptive variants return up to 12 and stop when relevance drops below

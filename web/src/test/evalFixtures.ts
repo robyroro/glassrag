@@ -59,7 +59,7 @@ export const SNAPSHOT: EvalSnapshot = {
   embedding: { provider: "fastembed", model: "BAAI/bge-small-en-v1.5" },
   reranker: null,
   generation: null,
-  rag_engine: "0.1.0",
+  glassrag: "0.1.0",
 };
 
 /** A finished run of the three items: two judged questions, one failed question. */

@@ -9,9 +9,9 @@ from typing import Any
 import httpx
 import pytest
 
-from rag_engine.client import _async as aio
-from rag_engine.client import _sync as sync
-from rag_engine.client.errors import ApiError, WaitTimeoutError
+from glassrag.client import _async as aio
+from glassrag.client import _sync as sync
+from glassrag.client.errors import ApiError, WaitTimeoutError
 
 COLLECTION = {
     "name": "h",

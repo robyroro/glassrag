@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from glassrag.cli.main import app
 from helpers import SAMPLE_DOCS, SMOKE_DATASET
-from rag_engine.cli.main import app
 
 runner = CliRunner()
 
@@ -25,7 +25,7 @@ provider = "{vector_store}"
 
 @pytest.fixture
 def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    path = tmp_path / "rag-engine.toml"
+    path = tmp_path / "glassrag.toml"
     path.write_text(CONFIG.format(vector_store="qdrant"), encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     return path
@@ -38,9 +38,9 @@ def run(*args: str) -> tuple[int, str]:
 
 def test_init_writes_a_valid_config(tmp_path: Path) -> None:
     code, out = run("init", str(tmp_path))
-    assert code == 0 and (tmp_path / "rag-engine.toml").is_file()
+    assert code == 0 and (tmp_path / "glassrag.toml").is_file()
     assert run("init", str(tmp_path))[0] == 1
-    code, out = run("config", "validate", "--config", str(tmp_path / "rag-engine.toml"))
+    code, out = run("config", "validate", "--config", str(tmp_path / "glassrag.toml"))
     assert code == 0 and "valid" in out
 
 

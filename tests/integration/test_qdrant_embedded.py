@@ -9,13 +9,13 @@ import pytest
 
 pytest.importorskip("qdrant_client")
 
+from glassrag import RAGEngine
+from glassrag.core.models import DistanceMetric
+from glassrag.core.protocols import VectorRecord
+from glassrag.embeddings.providers import HashingEmbedder
+from glassrag.storage.sqlite import SQLiteStore
+from glassrag.storage.vectors import QdrantVectorStore
 from helpers import make_settings
-from rag_engine import RAGEngine
-from rag_engine.core.models import DistanceMetric
-from rag_engine.core.protocols import VectorRecord
-from rag_engine.embeddings.providers import HashingEmbedder
-from rag_engine.storage.sqlite import SQLiteStore
-from rag_engine.storage.vectors import QdrantVectorStore
 
 IDS = [f"6f1c2b9e-0000-5000-8000-00000000000{i}" for i in range(4)]
 

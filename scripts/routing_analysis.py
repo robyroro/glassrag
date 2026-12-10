@@ -14,11 +14,11 @@ import argparse
 import json
 from pathlib import Path
 
-from rag_engine.config import RoutingSettings
-from rag_engine.evaluation.datasets import load_beir
-from rag_engine.evaluation.reports import load_report
-from rag_engine.evaluation.routing_analysis import analyze_routing, render_routing
-from rag_engine.retrieval.routing import QueryRouter
+from glassrag.config import RoutingSettings
+from glassrag.evaluation.datasets import load_beir
+from glassrag.evaluation.reports import load_report
+from glassrag.evaluation.routing_analysis import analyze_routing, render_routing
+from glassrag.retrieval.routing import QueryRouter
 
 
 def main() -> None:

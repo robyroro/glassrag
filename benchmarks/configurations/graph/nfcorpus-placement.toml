@@ -1,7 +1,7 @@
 # Graph expansion placement on BEIR nfcorpus, test split, retrieval only.
-# Fetch the dataset with: rag-engine benchmark datasets fetch nfcorpus
+# Fetch the dataset with: glassrag benchmark datasets fetch nfcorpus
 #
-#   rag-engine benchmark run benchmarks/configurations/graph/nfcorpus-placement.toml
+#   glassrag benchmark run benchmarks/configurations/graph/nfcorpus-placement.toml
 #
 # Same index settings as the retrieval-v1 suite and nfcorpus-graph-check.toml (bge-small-en-v1.5,
 # recursive chunks of 256 tokens, candidate_k 50, hybrid).

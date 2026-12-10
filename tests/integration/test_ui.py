@@ -12,10 +12,10 @@ pytest.importorskip("fastapi")
 
 from fastapi.testclient import TestClient
 
+from glassrag.api.app import create_app
+from glassrag.api.security import hash_key
+from glassrag.config import ApiSettings
 from helpers import make_engine
-from rag_engine.api.app import create_app
-from rag_engine.api.security import hash_key
-from rag_engine.config import ApiSettings
 
 INDEX = '<!doctype html><title>console</title><div id="root"></div>'
 
@@ -121,7 +121,7 @@ def test_disabled_console_is_not_mounted(tmp_path: Path) -> None:
 def test_missing_build_is_not_mounted_and_logged(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    caplog.set_level(logging.INFO, logger="rag_engine.api.ui")
+    caplog.set_level(logging.INFO, logger="glassrag.api.ui")
     for client in ui_client(tmp_path, tmp_path / "no-build"):
         assert client.get("/ui/").status_code == 404
     assert "web console is not available" in caplog.text

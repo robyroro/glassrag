@@ -13,8 +13,8 @@ import sys
 import zipfile
 from pathlib import Path
 
-INDEX = "rag_engine/api/ui_static/index.html"
-ASSETS = "rag_engine/api/ui_static/assets/"
+INDEX = "glassrag/api/ui_static/index.html"
+ASSETS = "glassrag/api/ui_static/assets/"
 
 
 def missing_ui(wheel: Path) -> list[str]:

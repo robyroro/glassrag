@@ -10,10 +10,10 @@ from typing import Any
 import httpx
 import pytest
 
+from glassrag.client._sync import Client
+from glassrag.client.errors import ApiError, StreamError, TransportError, WaitTimeoutError
+from glassrag.engine import IngestionSource
 from helpers import FakeGenerator, make_engine
-from rag_engine.client._sync import Client
-from rag_engine.client.errors import ApiError, StreamError, TransportError, WaitTimeoutError
-from rag_engine.engine import IngestionSource
 
 COLLECTION = {
     "name": "h",

@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 
+from glassrag import RAGEngine
+from glassrag.core.errors import CollectionNotFoundError
+from glassrag.engine import IngestionSource
 from helpers import TEST_STORE, make_engine
-from rag_engine import RAGEngine
-from rag_engine.core.errors import CollectionNotFoundError
-from rag_engine.engine import IngestionSource
 
 PLANNED = ("SELECT", "DELETE", "UPDATE")
 pytestmark = pytest.mark.skipif(TEST_STORE != "sqlite", reason="SQLite query plans")

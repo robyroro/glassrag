@@ -6,16 +6,16 @@ from pathlib import Path
 
 import pytest
 
-from helpers import SMOKE_DATASET, FakeGenerator
-from rag_engine import __version__
-from rag_engine.core.errors import ConfigurationError
-from rag_engine.evaluation.datasets import load_beir
-from rag_engine.evaluation.runner import (
+from glassrag import __version__
+from glassrag.core.errors import ConfigurationError
+from glassrag.evaluation.datasets import load_beir
+from glassrag.evaluation.runner import (
     BenchmarkConfig,
     BenchmarkRunner,
     Variant,
     load_benchmark_config,
 )
+from helpers import SMOKE_DATASET, FakeGenerator
 
 
 def test_smoke_dataset_is_well_formed() -> None:
@@ -36,7 +36,7 @@ def test_runner_writes_reproducible_reports(
     installed_version = metadata.version
 
     def version(name: str) -> str:
-        return "0.0.0" if name == "rag-engine" else installed_version(name)
+        return "0.0.0" if name == "glassrag" else installed_version(name)
 
     monkeypatch.setattr(metadata, "version", version)
     config = BenchmarkConfig(
@@ -58,7 +58,7 @@ def test_runner_writes_reproducible_reports(
     results = json.loads((report / "results.json").read_text(encoding="utf-8"))
     rows = (report / "per_query.jsonl").read_text(encoding="utf-8").splitlines()
     assert manifest["dataset"]["fingerprint_sha256"] == load_beir(SMOKE_DATASET).fingerprint
-    assert manifest["software"]["rag-engine"] == __version__
+    assert manifest["software"]["glassrag"] == __version__
     assert set(results) == {"sparse", "hybrid", "structure"}
     # sparse and hybrid share one index; the structure variant needs its own.
     assert (
@@ -78,7 +78,7 @@ def test_runner_writes_reproducible_reports(
 
 
 def test_runner_scores_generated_answers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("rag_engine.evaluation.runner.build_generator", lambda _s: FakeGenerator())
+    monkeypatch.setattr("glassrag.evaluation.runner.build_generator", lambda _s: FakeGenerator())
     config = BenchmarkConfig(
         name="generation",
         dataset=SMOKE_DATASET,
@@ -118,7 +118,7 @@ def test_config_validation(tmp_path: Path) -> None:
 
 
 def test_manifest_paths_are_portable(tmp_path: Path) -> None:
-    from rag_engine.evaluation.runner import portable_paths
+    from glassrag.evaluation.runner import portable_paths
 
     inside = str(Path.cwd() / "benchmarks" / "x.toml")
     outside = str(Path.home() / "private" / "file")
@@ -234,7 +234,7 @@ def test_ignore_identical_ids(tmp_path: Path) -> None:
 
 
 def test_manifest_records_git_and_catalog(tmp_path: Path) -> None:
-    from rag_engine.evaluation.catalog import MANIFEST_NAME
+    from glassrag.evaluation.catalog import MANIFEST_NAME
 
     dataset = _self_retrieval_dataset(tmp_path / "scifact")
     (dataset / MANIFEST_NAME).write_text('{"name": "scifact"}', encoding="utf-8")
@@ -510,9 +510,9 @@ def test_queries_over_the_engine_limit_are_truncated(tmp_path: Path) -> None:
 def test_unanswerable_queries_in_document_scope(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from rag_engine.evaluation.reports import load_report
+    from glassrag.evaluation.reports import load_report
 
-    monkeypatch.setattr("rag_engine.evaluation.runner.build_generator", lambda _s: FakeGenerator())
+    monkeypatch.setattr("glassrag.evaluation.runner.build_generator", lambda _s: FakeGenerator())
     root = _long_documents(tmp_path / "long")
     with (root / "queries.jsonl").open("a", encoding="utf-8") as handle:
         handle.write(json.dumps({"_id": "q4", "text": "who funded the bee study",

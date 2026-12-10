@@ -2,7 +2,7 @@
 
 export type ThemePreference = "system" | "light" | "dark";
 
-const STORAGE_KEY = "rag-engine.theme";
+const STORAGE_KEY = "glassrag.theme";
 
 export function readTheme(): ThemePreference {
   try {

@@ -7,16 +7,16 @@ from pathlib import Path
 
 import pytest
 
-from helpers import FakeGenerator, make_engine
-from rag_engine.core.models import AnswerStatus, ChatMessage
-from rag_engine.engine import RAGEngine
-from rag_engine.grounding.prompts import (
+from glassrag.core.models import AnswerStatus, ChatMessage
+from glassrag.engine import RAGEngine
+from glassrag.grounding.prompts import (
     ABSTAIN_TOKEN,
     ANSWERABILITY_INSTRUCTION,
     build_answerability_messages,
     build_messages,
     parse_answerability,
 )
+from helpers import FakeGenerator, make_engine
 
 DOC = "# Errors\n\nECONNRESET means the connection was reset by the peer.\n"
 QUESTION = "What does ECONNRESET mean?"

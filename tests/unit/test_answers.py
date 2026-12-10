@@ -8,10 +8,10 @@ from typing import Any
 
 import pytest
 
+from glassrag import RAGEngine
+from glassrag.engine import IngestionSource
+from glassrag.evaluation.answers import answer_record, summarize_answers
 from helpers import FakeGenerator, make_engine
-from rag_engine import RAGEngine
-from rag_engine.engine import IngestionSource
-from rag_engine.evaluation.answers import answer_record, summarize_answers
 
 DOC = b"# Errors\n\nECONNRESET means the peer reset the TCP connection with an RST segment."
 

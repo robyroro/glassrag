@@ -13,8 +13,8 @@ coverage.xml
 htmlcov/
 
 # Local engine data, downloaded models and secrets
-.rag-engine/
-rag-engine.toml
+.glassrag/
+glassrag.toml
 .env
 *.sqlite3
 
@@ -33,4 +33,4 @@ Thumbs.db
 web/node_modules/
 web/test-results/
 web/playwright-report/
-src/rag_engine/api/ui_static/
+src/glassrag/api/ui_static/

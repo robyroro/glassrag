@@ -23,7 +23,7 @@ export function AppShell() {
   return (
     <div className="shell">
       <header className="shell-bar">
-        <span className="shell-brand">rag-engine</span>
+        <span className="shell-brand">glassrag</span>
         <nav aria-label="Main">
           <ul>
             {NAV.map((item) => (

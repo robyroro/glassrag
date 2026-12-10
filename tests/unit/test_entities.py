@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from rag_engine.retrieval.entities import about_keys, mention_keys, normalize_key
+from glassrag.retrieval.entities import about_keys, mention_keys, normalize_key
 
 
 @pytest.mark.parametrize(
@@ -82,7 +82,7 @@ def test_numbers_and_uncased_scripts_give_no_mentions() -> None:
 
 
 def test_named_by_matches_title_keys_as_whole_phrases() -> None:
-    from rag_engine.retrieval.entities import named_by
+    from glassrag.retrieval.entities import named_by
 
     question = "Which playwright lived a longer life, Edward Albee or J. M. Barrie?"
     assert named_by(question, "J. M. Barrie")  # initials the name extractor drops

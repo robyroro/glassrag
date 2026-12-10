@@ -9,19 +9,19 @@ from typing import Any
 
 import pytest
 
-from helpers import FakeGenerator, make_engine
-from rag_engine import RAGEngine, __version__
-from rag_engine.core.errors import (
+from glassrag import RAGEngine, __version__
+from glassrag.core.errors import (
     ConfigurationError,
     ConflictError,
     EvaluationBusyError,
     GenerationError,
     InvalidInputError,
 )
-from rag_engine.core.models import ChatMessage
-from rag_engine.engine import IngestionSource
-from rag_engine.evaluation.live import LiveEvaluator, RunParams
-from rag_engine.evaluation.sets import EvalItem
+from glassrag.core.models import ChatMessage
+from glassrag.engine import IngestionSource
+from glassrag.evaluation.live import LiveEvaluator, RunParams
+from glassrag.evaluation.sets import EvalItem
+from helpers import FakeGenerator, make_engine
 
 DOCS = {
     "errors.md": "# Errors\n\nECONNRESET means the peer reset the TCP connection.",
@@ -110,7 +110,7 @@ def test_retrieval_run_scores_each_question(prepare: Callable[..., Prepared]) ->
 
     snapshot = result["snapshot"]
     assert snapshot["documents"] == 3 and snapshot["embedding"]["provider"] == "hashing"
-    assert snapshot["generation"] is None and snapshot["rag_engine"] == __version__
+    assert snapshot["generation"] is None and snapshot["glassrag"] == __version__
     assert snapshot["collection_revision"] == rag.store.collection_revision("docs")
 
 
@@ -184,9 +184,9 @@ def test_deleting_the_collection_stops_a_run(
     rag, evaluator, set_id = prepare(FakeGenerator(respond))
     holder["rag"] = rag
     started = evaluator.start("docs", set_id, RunParams(answers=True, **SPARSE))
-    with caplog.at_level(logging.ERROR, logger="rag_engine.evaluation.live"):
+    with caplog.at_level(logging.ERROR, logger="glassrag.evaluation.live"):
         evaluator.execute(started["id"])
-    assert not [r for r in caplog.records if r.name == "rag_engine.evaluation.live"]
+    assert not [r for r in caplog.records if r.name == "glassrag.evaluation.live"]
     assert rag.store.get_eval_run(started["id"]) is None
 
 
@@ -293,7 +293,7 @@ def test_execute_survives_a_failing_store(
     started = evaluator.start("docs", set_id, RunParams(**SPARSE))
     monkeypatch.setattr(rag.store, "add_eval_result", boom)
     monkeypatch.setattr(rag.store, "finish_eval_run", boom)
-    with caplog.at_level(logging.ERROR, logger="rag_engine.evaluation.live"):
+    with caplog.at_level(logging.ERROR, logger="glassrag.evaluation.live"):
         evaluator.execute(started["id"])  # must not raise
     assert "could not mark evaluation run" in caplog.text
     monkeypatch.undo()

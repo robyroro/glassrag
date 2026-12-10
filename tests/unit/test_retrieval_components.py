@@ -5,13 +5,13 @@ import math
 import numpy as np
 import pytest
 
-from rag_engine.core.models import Candidate, DistanceMetric
-from rag_engine.core.protocols import VectorRecord
-from rag_engine.embeddings.providers import HashingEmbedder
-from rag_engine.retrieval.fusion import convex_combination, reciprocal_rank_fusion
-from rag_engine.retrieval.lexical import LexicalTokenizer, build_tokenizer
-from rag_engine.retrieval.query import QueryProcessor
-from rag_engine.storage.vectors import InMemoryVectorStore, payload_matches
+from glassrag.core.models import Candidate, DistanceMetric
+from glassrag.core.protocols import VectorRecord
+from glassrag.embeddings.providers import HashingEmbedder
+from glassrag.retrieval.fusion import convex_combination, reciprocal_rank_fusion
+from glassrag.retrieval.lexical import LexicalTokenizer, build_tokenizer
+from glassrag.retrieval.query import QueryProcessor
+from glassrag.storage.vectors import InMemoryVectorStore, payload_matches
 
 
 def cands(*ids: str) -> list[Candidate]:
@@ -122,7 +122,7 @@ def test_query_processor_normalizes_and_rejects_empty() -> None:
     processed = QueryProcessor().process("  what\tis\x00 BM25?  ")
     assert processed.text == "what is BM25?"
     assert processed.applied == ("normalize",)
-    from rag_engine.core.errors import InvalidInputError
+    from glassrag.core.errors import InvalidInputError
 
     with pytest.raises(InvalidInputError):
         QueryProcessor().process(" \x01 ")

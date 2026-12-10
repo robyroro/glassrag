@@ -19,7 +19,7 @@ from pathlib import Path
 
 import httpx
 
-from rag_engine.evaluation.entailment_eval import (
+from glassrag.evaluation.entailment_eval import (
     SCIFACT_CLAIMS,
     Checker,
     evaluate,
@@ -29,9 +29,9 @@ from rag_engine.evaluation.entailment_eval import (
     nli_checker,
     render,
 )
-from rag_engine.evaluation.fetch import download
-from rag_engine.evaluation.runner import _hardware, _versions, git_state, portable_paths
-from rag_engine.grounding.entailment import OnnxEntailment
+from glassrag.evaluation.fetch import download
+from glassrag.evaluation.runner import _hardware, _versions, git_state, portable_paths
+from glassrag.grounding.entailment import OnnxEntailment
 
 # (checker name, model, revision, premise mode, premise text)
 NLI_CHECKERS = [
@@ -84,7 +84,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--output", type=Path, default=Path("benchmarks/reports"))
     parser.add_argument("--downloads", type=Path, default=Path("benchmarks/datasets/.downloads"))
-    parser.add_argument("--cache", type=Path, default=Path(".rag-engine/models"))
+    parser.add_argument("--cache", type=Path, default=Path(".glassrag/models"))
     parser.add_argument("--only", nargs="*", help="checker names to run (default: all)")
     parser.add_argument("--limit", type=int, default=0, help="sample this many pairs (testing)")
     args = parser.parse_args()

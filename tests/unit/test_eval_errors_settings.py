@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from helpers import make_settings
-from rag_engine.api.app import status_for
-from rag_engine.core.errors import (
+from glassrag.api.app import status_for
+from glassrag.core.errors import (
     EvalSetRejectedError,
     EvaluationBusyError,
     PayloadTooLargeError,
 )
+from helpers import make_settings
 
 
 def test_error_statuses_and_details() -> None:

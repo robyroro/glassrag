@@ -3,8 +3,8 @@
 ## Running a benchmark
 
 ```bash
-uv run rag-engine benchmark run benchmarks/configurations/smoke-retrieval.toml
-uv run rag-engine benchmark run path/to/config.toml --max-queries 100 --output benchmarks/reports
+uv run glassrag benchmark run benchmarks/configurations/smoke-retrieval.toml
+uv run glassrag benchmark run path/to/config.toml --max-queries 100 --output benchmarks/reports
 ```
 
 A benchmark config names a dataset, shared `base` settings and `variants`:
@@ -39,7 +39,7 @@ output_per_million = 0.0
 
 Variants are deep-merged over `base`. Variants with identical embedding, chunking and lexical
 settings share one index, so comparing retrieval modes or rerankers does not re-embed the corpus.
-Environment variables and `rag-engine.toml` are ignored, so the config file fully determines a run
+Environment variables and `glassrag.toml` are ignored, so the config file fully determines a run
 (except model downloads and the generation server).
 
 Two more keys:
@@ -65,10 +65,10 @@ Two more keys:
 | `miracl-yo` | native-speaker question → Wikipedia passages | Yoruba | 49,043 | 119 (dev) |
 
 ```bash
-uv run rag-engine benchmark datasets list               # catalog, install and verification state
-uv run rag-engine benchmark datasets fetch              # the whole catalog, or name some
-uv run rag-engine benchmark suite run benchmarks/suites/retrieval-v1.toml
-uv run rag-engine benchmark suite run benchmarks/suites/retrieval-v1.toml --max-queries 20
+uv run glassrag benchmark datasets list               # catalog, install and verification state
+uv run glassrag benchmark datasets fetch              # the whole catalog, or name some
+uv run glassrag benchmark suite run benchmarks/suites/retrieval-v1.toml
+uv run glassrag benchmark suite run benchmarks/suites/retrieval-v1.toml --max-queries 20
 ```
 
 `--max-queries` samples queries (seeded); the corpora are still indexed in full, so even a quick
@@ -84,7 +84,7 @@ datasets (about 2.5 hours of indexing on a 12-thread CPU).
 
 ### Datasets and verification
 
-The dataset catalog (`rag_engine.evaluation.catalog`) pins every download: HTTPS URL (Hugging
+The dataset catalog (`glassrag.evaluation.catalog`) pins every download: HTTPS URL (Hugging
 Face URLs at a fixed commit), byte size and SHA-256, plus the fingerprint of the converted dataset,
 the SHA-256 over `corpus.jsonl`, `queries.jsonl` and `qrels/<split>.tsv` that every report records.
 `fetch` downloads into `benchmarks/datasets/.downloads/`, refuses a file whose size or hash
@@ -162,17 +162,17 @@ summary adds the false abstention rate (answerable questions), the correct abste
 "onnx"`, the entailed citation rate. When a dataset has unanswerable questions, `max_queries`
 samples them separately: `unanswerable_queries` of them and the rest answerable. A query without
 judged documents can name its document in `metadata.document`, which the document scope then
-restricts it to. Reports keep these scores per question, so `rag-engine benchmark compare
+restricts it to. Reports keep these scores per question, so `glassrag benchmark compare
 --metric token_f1` (or `false_abstention`, `correct_abstention`, `exact_match`,
 `contains_answer`) compares two models with a paired test.
 `benchmarks/configurations/answers/qasper-answers.toml` compares two local models on `qasper-qa`
 this way, and `qasper-abstention.toml` measures the answerability check on the same questions.
-`qasper-qa-dev` (fetch it with `rag-engine benchmark datasets fetch qasper-qa-dev`) is the Qasper
+`qasper-qa-dev` (fetch it with `glassrag benchmark datasets fetch qasper-qa-dev`) is the Qasper
 dev split in the same form (281 papers, 952 questions, 60 unanswerable): tune prompts and
 thresholds on it and keep the test split for the final comparison. With the check on, each
 answer record also has `answerability_answerable` and `answerability_latency_ms`.
 
-Multi-step retrieval is measured on multi-hop questions: `hotpotqa` (fetch it with `rag-engine
+Multi-step retrieval is measured on multi-hop questions: `hotpotqa` (fetch it with `glassrag
 benchmark datasets fetch hotpotqa`) is the HotpotQA distractor dev set with the context
 paragraphs of all 7,405 questions pooled into one corpus of 66,635 paragraphs, so each question
 searches every paragraph, including other questions' distractors. Each question has two
@@ -184,7 +184,7 @@ paragraphs were retrieved. `benchmarks/configurations/multihop/hotpotqa-multiste
 question type, rounds and stop reasons. The mirror the catalog downloads from is pinned to a
 commit and verified by SHA-256, because the original host serves the file over plain HTTP only.
 
-`musique` (fetch it with `rag-engine benchmark datasets fetch musique`) is MuSiQue-Ans dev, built
+`musique` (fetch it with `glassrag benchmark datasets fetch musique`) is MuSiQue-Ans dev, built
 the same way: the paragraphs of all 2,417 questions pooled into one corpus of 21,100 paragraphs.
 Its questions need two, three or four supporting paragraphs (`metadata.type` is `2-hop`, `3-hop`
 or `4-hop`; `metadata.shape` the finer question shape), and the reference answers include the
@@ -216,9 +216,9 @@ default (recursive 256 tokens, hybrid, document scope) on `evidence_recall@1024`
 ## Comparing reports
 
 ```bash
-uv run rag-engine benchmark compare BASE_REPORT NEW_REPORT                # common variants
-uv run rag-engine benchmark compare REPORT REPORT --base-variant bm25 --new-variant hybrid
-uv run rag-engine benchmark compare BASE NEW --metric recall@10 --json
+uv run glassrag benchmark compare BASE_REPORT NEW_REPORT                # common variants
+uv run glassrag benchmark compare REPORT REPORT --base-variant bm25 --new-variant hybrid
+uv run glassrag benchmark compare BASE NEW --metric recall@10 --json
 ```
 
 For every variant both reports have (or for the named pair), the table gives both means, the
@@ -235,7 +235,7 @@ query fields `answers` (list of reference strings) and `answerable` (boolean) en
 metrics and abstention evaluation. Queries with `answerable: false` need no relevance judgments.
 
 Public datasets are not redistributed in this repository. The suite's datasets are fetched and
-verified with `rag-engine benchmark datasets fetch`; others can be placed by hand. Check each
+verified with `glassrag benchmark datasets fetch`; others can be placed by hand. Check each
 dataset's license; see `benchmarks/datasets/README.md`.
 
 ## Metrics

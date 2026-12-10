@@ -4,14 +4,14 @@ from pathlib import Path
 
 import pytest
 
-from helpers import make_engine
-from rag_engine.core.models import RetrievalMode
-from rag_engine.retrieval.routing import (
+from glassrag.core.models import RetrievalMode
+from glassrag.retrieval.routing import (
     QueryRouter,
     adaptive_cut,
     query_features,
     relevance_signal,
 )
+from helpers import make_engine
 
 
 @pytest.mark.parametrize(

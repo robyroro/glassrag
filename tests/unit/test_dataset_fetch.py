@@ -13,15 +13,15 @@ from typing import Any
 import httpx
 import pytest
 
-from rag_engine.evaluation.catalog import (
+from glassrag.evaluation.catalog import (
     CATALOG,
     MANIFEST_NAME,
     DatasetSpec,
     SourceFile,
     catalog_check,
 )
-from rag_engine.evaluation.datasets import fingerprint, load_beir
-from rag_engine.evaluation.fetch import FetchError, dataset_status, fetch_dataset
+from glassrag.evaluation.datasets import fingerprint, load_beir
+from glassrag.evaluation.fetch import FetchError, dataset_status, fetch_dataset
 
 CORPUS = (
     b'{"_id": "d1", "title": "One", "text": "first"}\n{"_id": "d2", "title": "", "text": "x"}\n'
@@ -273,7 +273,7 @@ def test_catalog_check(tmp_path: Path) -> None:
 def test_qasper_conversion(tmp_path: Path) -> None:
     import tarfile
 
-    from rag_engine.evaluation.fetch import qasper_markdown
+    from glassrag.evaluation.fetch import qasper_markdown
 
     paper = {
         "title": "A  Paper",
@@ -402,7 +402,7 @@ def test_qasper_qa_keeps_unanswerable_questions(tmp_path: Path) -> None:
 
 
 def test_hotpotqa_conversion_pools_paragraphs(tmp_path: Path) -> None:
-    from rag_engine.evaluation.fetch import hotpot_paragraph_id
+    from glassrag.evaluation.fetch import hotpot_paragraph_id
 
     def question(qid: str, kind: str, context: list[list[Any]], facts: list[list[Any]]) -> dict:
         return {"_id": qid, "question": f"  {qid} question? ", "answer": "yes", "type": kind,
@@ -443,7 +443,7 @@ def test_hotpotqa_conversion_pools_paragraphs(tmp_path: Path) -> None:
 
 
 def test_hotpotqa_conversion_rejects_missing_supporting_paragraphs(tmp_path: Path) -> None:
-    from rag_engine.evaluation.fetch import _convert_hotpotqa
+    from glassrag.evaluation.fetch import _convert_hotpotqa
 
     path = tmp_path / "hotpot.json"
     path.write_text(json.dumps([{"_id": "q", "question": "?", "answer": "a", "type": "bridge",
@@ -472,7 +472,7 @@ def _musique(qid: str, paragraphs: list[tuple[str, str, bool]], **extra: Any) ->
 
 
 def test_musique_conversion_pools_paragraphs(tmp_path: Path) -> None:
-    from rag_engine.evaluation.fetch import musique_paragraph_id
+    from glassrag.evaluation.fetch import musique_paragraph_id
 
     shared = ("Green", "Green is an album by Steve Hillage.", True)
     records = [
@@ -523,7 +523,7 @@ def test_musique_conversion_pools_paragraphs(tmp_path: Path) -> None:
 def test_musique_conversion_rejects_bad_records(
     tmp_path: Path, record: dict[str, Any], message: str
 ) -> None:
-    from rag_engine.evaluation.fetch import _convert_musique
+    from glassrag.evaluation.fetch import _convert_musique
 
     path = tmp_path / "musique.jsonl"
     path.write_text(json.dumps(record) + "\n", encoding="utf-8")

@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 
+from glassrag import RAGEngine
+from glassrag.engine import IngestionSource
+from glassrag.evaluation.datasets import load_beir
 from helpers import SMOKE_DATASET, make_engine
-from rag_engine import RAGEngine
-from rag_engine.engine import IngestionSource
-from rag_engine.evaluation.datasets import load_beir
 
 DATASET = load_beir(SMOKE_DATASET)
 

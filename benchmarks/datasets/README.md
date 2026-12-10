@@ -12,14 +12,14 @@ Datasets use the BEIR layout: `corpus.jsonl`, `queries.jsonl` and `qrels/<split>
 
 ## Public datasets (not included)
 
-Public datasets are not redistributed. The catalog (`src/rag_engine/evaluation/catalog.py`) lists
+Public datasets are not redistributed. The catalog (`src/glassrag/evaluation/catalog.py`) lists
 the six datasets of the retrieval suite, Qasper (the chunking suite), `qasper-qa` and
 `qasper-qa-dev` (answer quality and abstention) and two multi-hop sets, `hotpotqa` and `musique`
 (multi-step retrieval); they are installed here with:
 
 ```bash
-rag-engine benchmark datasets fetch              # the whole catalog, or name some: scifact qasper
-rag-engine benchmark datasets verify
+glassrag benchmark datasets fetch              # the whole catalog, or name some: scifact qasper
+glassrag benchmark datasets verify
 ```
 
 Downloads go to `.downloads/` and are checked against the catalog's size and SHA-256; each

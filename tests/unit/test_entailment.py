@@ -7,12 +7,12 @@ import numpy as np
 import pytest
 from test_context_and_grounding import hit
 
+from glassrag.config import Settings
+from glassrag.core.models import AnswerStatus, AssembledContext, ContextItem
+from glassrag.factory import build_entailment
+from glassrag.grounding.citations import check_grounding
+from glassrag.grounding.entailment import EntailmentScore, OnnxEntailment, premise_windows
 from helpers import make_engine
-from rag_engine.config import Settings
-from rag_engine.core.models import AnswerStatus, AssembledContext, ContextItem
-from rag_engine.factory import build_entailment
-from rag_engine.grounding.citations import check_grounding
-from rag_engine.grounding.entailment import EntailmentScore, OnnxEntailment, premise_windows
 
 
 class KeywordNLI:

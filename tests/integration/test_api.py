@@ -13,10 +13,10 @@ pytest.importorskip("fastapi")
 
 from fastapi.testclient import TestClient
 
+from glassrag.api.app import create_app
+from glassrag.api.security import hash_key
+from glassrag.config import ApiSettings
 from helpers import FakeGenerator, make_engine
-from rag_engine.api.app import create_app
-from rag_engine.api.security import hash_key
-from rag_engine.config import ApiSettings
 
 DOC = b"# Errors\n\nECONNRESET means the peer reset the TCP connection with an RST segment."
 
@@ -217,7 +217,7 @@ def test_rate_limit(tmp_path: Path) -> None:
 
 
 def test_refuses_public_bind_without_auth(tmp_path: Path) -> None:
-    from rag_engine.core.errors import ConfigurationError
+    from glassrag.core.errors import ConfigurationError
 
     rag = make_engine(tmp_path)
     settings = rag.settings.model_copy(

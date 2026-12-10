@@ -13,16 +13,16 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     environment:
-      RAG_ENGINE_VECTOR_STORE__URL: http://qdrant:6333
-      RAG_ENGINE_API__ALLOW_UNAUTHENTICATED_REMOTE: "true"
-      RAG_ENGINE_EMBEDDING__CACHE_DIR: /models
-      RAG_ENGINE_RERANKING__CACHE_DIR: /models
+      GLASSRAG_VECTOR_STORE__URL: http://qdrant:6333
+      GLASSRAG_API__ALLOW_UNAUTHENTICATED_REMOTE: "true"
+      GLASSRAG_EMBEDDING__CACHE_DIR: /models
+      GLASSRAG_RERANKING__CACHE_DIR: /models
       # With the ollama profile. "ollama" is a service on this host, so it is listed as local;
       # any other host still needs generation.allow_remote.
-      # RAG_ENGINE_GENERATION__PROVIDER: ollama
-      # RAG_ENGINE_GENERATION__MODEL: qwen2.5:3b
-      # RAG_ENGINE_GENERATION__BASE_URL: http://ollama:11434
-      # RAG_ENGINE_GENERATION__LOCAL_HOSTS: '["ollama"]'
+      # GLASSRAG_GENERATION__PROVIDER: ollama
+      # GLASSRAG_GENERATION__MODEL: qwen2.5:3b
+      # GLASSRAG_GENERATION__BASE_URL: http://ollama:11434
+      # GLASSRAG_GENERATION__LOCAL_HOSTS: '["ollama"]'
     volumes:
       - rag-data:/data
       - rag-models:/models

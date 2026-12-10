@@ -1,5 +1,5 @@
 # Chunking strategies on long structured documents: Qasper (416 NLP papers, 1,310 questions
-# with annotated evidence paragraphs). Fetch with: rag-engine benchmark datasets fetch qasper
+# with annotated evidence paragraphs). Fetch with: glassrag benchmark datasets fetch qasper
 #
 # Each chunking is one index, searched with BM25, dense and hybrid retrieval, both within the
 # question's paper (scope 'document', the 'chat with this document' case) and across all

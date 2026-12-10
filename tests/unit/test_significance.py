@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from rag_engine.evaluation.significance import (
+from glassrag.evaluation.significance import (
     compare_paired,
     holm,
     paired_bootstrap_ci,

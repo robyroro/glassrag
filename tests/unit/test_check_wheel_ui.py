@@ -32,9 +32,9 @@ def test_a_complete_wheel_passes(tmp_path: Path) -> None:
     wheel = make_wheel(
         tmp_path / "ok.whl",
         [
-            "rag_engine/__init__.py",
-            "rag_engine/api/ui_static/index.html",
-            "rag_engine/api/ui_static/assets/index-abc.js",
+            "glassrag/__init__.py",
+            "glassrag/api/ui_static/index.html",
+            "glassrag/api/ui_static/assets/index-abc.js",
         ],
     )
     assert check.missing_ui(wheel) == []
@@ -43,7 +43,7 @@ def test_a_complete_wheel_passes(tmp_path: Path) -> None:
 
 def test_a_wheel_without_the_console_fails(tmp_path: Path) -> None:
     check = load_script()
-    wheel = make_wheel(tmp_path / "bad.whl", ["rag_engine/__init__.py"])
+    wheel = make_wheel(tmp_path / "bad.whl", ["glassrag/__init__.py"])
     problems = check.missing_ui(wheel)
     assert len(problems) == 2
     assert check.main([str(wheel)]) == 1

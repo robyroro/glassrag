@@ -1,8 +1,8 @@
 # The answerability check on Qasper, with two local models (Ollama).
-# Fetch the dataset with: rag-engine benchmark datasets fetch qasper-qa
+# Fetch the dataset with: glassrag benchmark datasets fetch qasper-qa
 # Requires `ollama serve` with qwen2.5:3b and qwen2.5:7b pulled. No data leaves the machine.
 #
-#   rag-engine benchmark run benchmarks/configurations/answers/qasper-abstention.toml
+#   glassrag benchmark run benchmarks/configurations/answers/qasper-abstention.toml
 #
 # The same questions, retrieval, context and generation settings as qasper-answers.toml, with
 # grounding.answerability_check on: before answering, the model is asked whether the sources

@@ -1,6 +1,6 @@
 """PostgreSQL metadata store: the same calls return the same results as the SQLite store.
 
-Runs when ``RAG_ENGINE_TEST_POSTGRES_DSN`` names a database the tests may create schemas in (see
+Runs when ``GLASSRAG_TEST_POSTGRES_DSN`` names a database the tests may create schemas in (see
 ``tests/helpers.py``); skipped otherwise, except the configuration tests.
 """
 
@@ -18,20 +18,14 @@ from typing import Any
 import numpy as np
 import pytest
 
-from helpers import (
-    TEST_POSTGRES_DSN,
-    make_postgres_store,
-    make_settings,
-    new_postgres_schema,
-)
-from rag_engine.core.errors import (
+from glassrag.core.errors import (
     CollectionNotFoundError,
     ConfigurationError,
     ConflictError,
     DocumentNotFoundError,
     EvaluationBusyError,
 )
-from rag_engine.core.models import (
+from glassrag.core.models import (
     ChunkMetadata,
     CollectionInfo,
     DistanceMetric,
@@ -41,12 +35,18 @@ from rag_engine.core.models import (
     SourceLocation,
     utc_now,
 )
-from rag_engine.factory import build_metadata_store, describe_metadata_store
-from rag_engine.storage import postgres, sqlite
-from rag_engine.storage.metadata import MetadataStore, PostgresStore, SQLiteStore
+from glassrag.factory import build_metadata_store, describe_metadata_store
+from glassrag.storage import postgres, sqlite
+from glassrag.storage.metadata import MetadataStore, PostgresStore, SQLiteStore
+from helpers import (
+    TEST_POSTGRES_DSN,
+    make_postgres_store,
+    make_settings,
+    new_postgres_schema,
+)
 
 needs_postgres = pytest.mark.skipif(
-    TEST_POSTGRES_DSN is None, reason="set RAG_ENGINE_TEST_POSTGRES_DSN to run"
+    TEST_POSTGRES_DSN is None, reason="set GLASSRAG_TEST_POSTGRES_DSN to run"
 )
 
 CREATED = datetime(2026, 12, 1, 9, 30, tzinfo=UTC)
@@ -137,7 +137,7 @@ def fill(store: MetadataStore) -> None:
 @pytest.fixture
 def pair(tmp_path: Path) -> Iterator[tuple[SQLiteStore, PostgresStore]]:
     if TEST_POSTGRES_DSN is None:
-        pytest.skip("set RAG_ENGINE_TEST_POSTGRES_DSN to run")
+        pytest.skip("set GLASSRAG_TEST_POSTGRES_DSN to run")
     lite = SQLiteStore(tmp_path / "m.sqlite3")
     pg = make_postgres_store()
     yield lite, pg
@@ -420,10 +420,10 @@ def test_a_second_connection_sees_the_same_schema_and_writers_are_serialized() -
 
 @needs_postgres
 def test_startup_recovery_leaves_runs_of_live_processes_alone(tmp_path: Path) -> None:
-    from rag_engine import RAGEngine
-    from rag_engine.embeddings.providers import HashingEmbedder
-    from rag_engine.evaluation.live import LiveEvaluator
-    from rag_engine.storage.vectors import InMemoryVectorStore
+    from glassrag import RAGEngine
+    from glassrag.embeddings.providers import HashingEmbedder
+    from glassrag.evaluation.live import LiveEvaluator
+    from glassrag.storage.vectors import InMemoryVectorStore
 
     schema = new_postgres_schema()
     owner = make_postgres_store(schema)
@@ -464,12 +464,12 @@ def test_startup_recovery_leaves_runs_of_live_processes_alone(tmp_path: Path) ->
 
 @needs_postgres
 def test_engine_end_to_end_on_postgres(tmp_path: Path) -> None:
-    from rag_engine.core.models import RetrievalMode, RetrievalRequest
+    from glassrag.core.models import RetrievalMode, RetrievalRequest
 
     settings = make_settings(tmp_path)
-    from rag_engine import RAGEngine
-    from rag_engine.embeddings.providers import HashingEmbedder
-    from rag_engine.storage.vectors import InMemoryVectorStore
+    from glassrag import RAGEngine
+    from glassrag.embeddings.providers import HashingEmbedder
+    from glassrag.storage.vectors import InMemoryVectorStore
 
     with RAGEngine(
         settings,
@@ -499,7 +499,7 @@ def test_the_factory_builds_sqlite_by_default(tmp_path: Path) -> None:
 
 def test_postgres_needs_a_connection_string(tmp_path: Path) -> None:
     settings = make_settings(tmp_path, metadata_store={"provider": "postgres"})
-    with pytest.raises(ConfigurationError, match="RAG_ENGINE_POSTGRES_DSN"):
+    with pytest.raises(ConfigurationError, match="GLASSRAG_POSTGRES_DSN"):
         build_metadata_store(settings)
 
 

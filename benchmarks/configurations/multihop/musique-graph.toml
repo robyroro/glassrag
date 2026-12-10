@@ -1,8 +1,8 @@
 # Graph expansion on MuSiQue-Ans (dev, pooled), with answers from a local model (Ollama).
-# Fetch the dataset with: rag-engine benchmark datasets fetch musique
+# Fetch the dataset with: glassrag benchmark datasets fetch musique
 # Requires `ollama serve` with qwen2.5:7b pulled. No data leaves the machine.
 #
-#   rag-engine benchmark run benchmarks/configurations/multihop/musique-graph.toml
+#   glassrag benchmark run benchmarks/configurations/multihop/musique-graph.toml
 #
 # Same sample, embedding model and retrieval as musique-multistep.toml (500 questions, seed 13,
 # hybrid, top_k = 10), so the single-step rows match that report. Graph expansion follows the

@@ -287,7 +287,7 @@ export interface EvalSnapshot {
   embedding: { provider: string; model: string };
   reranker: string | null;
   generation: { provider: string; model: string } | null;
-  rag_engine: string;
+  glassrag: string;
 }
 
 export interface LatencySummary {

@@ -7,12 +7,12 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from glassrag.cli.main import app
+from glassrag.core.errors import ConfigurationError, InvalidInputError
+from glassrag.evaluation.catalog import CATALOG, MANIFEST_NAME
+from glassrag.evaluation.reports import compare_reports, load_report, render_comparison
+from glassrag.evaluation.suite import SuiteRunner, load_suite, preflight
 from helpers import SMOKE_DATASET
-from rag_engine.cli.main import app
-from rag_engine.core.errors import ConfigurationError, InvalidInputError
-from rag_engine.evaluation.catalog import CATALOG, MANIFEST_NAME
-from rag_engine.evaluation.reports import compare_reports, load_report, render_comparison
-from rag_engine.evaluation.suite import SuiteRunner, load_suite, preflight
 
 BASE = """
 k_values = [1, 5, 10]
@@ -198,10 +198,10 @@ def test_cli_suite_compare_and_datasets(tmp_path: Path, monkeypatch: pytest.Monk
 
 
 def test_routing_analysis(tmp_path: Path) -> None:
-    from rag_engine.core.models import RetrievalMode
-    from rag_engine.evaluation.datasets import load_beir
-    from rag_engine.evaluation.routing_analysis import analyze_routing, render_routing
-    from rag_engine.retrieval.routing import QueryRouter
+    from glassrag.core.models import RetrievalMode
+    from glassrag.evaluation.datasets import load_beir
+    from glassrag.evaluation.routing_analysis import analyze_routing, render_routing
+    from glassrag.retrieval.routing import QueryRouter
 
     suite = load_suite(_write_suite(tmp_path))
     report_dir = SuiteRunner(suite, output_root=tmp_path / "reports").run()

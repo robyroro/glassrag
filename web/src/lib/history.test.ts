@@ -21,16 +21,16 @@ test("keeps the newest queries first, without duplicates, up to the limit", () =
 });
 
 test("stores only query parameters, never answers or the API key", () => {
-  sessionStorage.setItem("rag-engine.api-key", "secret-key");
+  sessionStorage.setItem("glassrag.api-key", "secret-key");
   addToHistory(params("What is ECONNRESET?"));
-  const raw = localStorage.getItem("rag-engine.query-history") ?? "";
+  const raw = localStorage.getItem("glassrag.query-history") ?? "";
   expect(raw).toContain("What is ECONNRESET?");
   expect(raw).not.toContain("secret-key");
   expect(Object.keys(JSON.parse(raw)[0])).toEqual(["params", "at"]);
 });
 
 test("survives corrupt storage and can be cleared", () => {
-  localStorage.setItem("rag-engine.query-history", "{not json");
+  localStorage.setItem("glassrag.query-history", "{not json");
   expect(readHistory()).toEqual([]);
   addToHistory(params("x"));
   clearHistory();

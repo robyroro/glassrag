@@ -17,17 +17,17 @@ from pathlib import Path
 
 import pytest
 
+from glassrag.config import IngestionSettings, Settings
+from glassrag.core.errors import DocumentRejectedError
+from glassrag.engine import IngestionSource
+from glassrag.ingestion.detect import DocumentFormat
+from glassrag.ingestion.parsers import parse
+from glassrag.ingestion.sandbox import ParserSandbox
 from helpers import make_docx, make_engine, make_pdf
-from rag_engine.config import IngestionSettings, Settings
-from rag_engine.core.errors import DocumentRejectedError
-from rag_engine.engine import IngestionSource
-from rag_engine.ingestion.detect import DocumentFormat
-from rag_engine.ingestion.parsers import parse
-from rag_engine.ingestion.sandbox import ParserSandbox
 
 HOSTILE = """
 import os, sys, time
-from rag_engine.ingestion.parsers import parse
+from glassrag.ingestion.parsers import parse
 
 def spin(data, fmt, limits):
     while True:
@@ -50,7 +50,7 @@ def environment(data, fmt, limits):
     return parse(" ".join(sorted(os.environ)).encode(), fmt, limits)
 
 def huge(data, fmt, limits):
-    from rag_engine.core.models import ParsedDocument
+    from glassrag.core.models import ParsedDocument
     return ParsedDocument(text="x" * 3_000_000, segments=())
 
 def pid(data, fmt, limits):
@@ -158,7 +158,7 @@ class TestContainment:
             with pytest.raises(DocumentRejectedError):
                 box.parse(b"x", DocumentFormat.TEXT)
             # The same sandbox keeps working with a fresh worker for the next document.
-            box.entry = "rag_engine.ingestion.parsers:parse"
+            box.entry = "glassrag.ingestion.parsers:parse"
             assert box.parse(b"after", DocumentFormat.TEXT).text == "after"
         finally:
             box.close()
@@ -174,14 +174,14 @@ class TestContainment:
         self, hostile: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("OPENAI_API_KEY", "sk-should-not-leak")
-        monkeypatch.setenv("RAG_ENGINE_SECRET_THING", "nope")
+        monkeypatch.setenv("GLASSRAG_SECRET_THING", "nope")
         box = sandbox_with(hostile, "environment")
         try:
             names = box.parse(b"", DocumentFormat.TEXT).text.split()
         finally:
             box.close()
         assert "OPENAI_API_KEY" not in names
-        assert not [n for n in names if n.startswith("RAG_ENGINE")]
+        assert not [n for n in names if n.startswith("GLASSRAG")]
 
     def test_oversized_result_is_rejected(self, hostile: Path) -> None:
         """A worker that ignores max_extracted_chars cannot make the parent read a huge reply."""

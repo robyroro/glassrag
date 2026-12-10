@@ -3,7 +3,7 @@
 # The dataset is not redistributed. Download it from the BEIR project and extract corpus.jsonl,
 # queries.jsonl and qrels/ into benchmarks/datasets/scifact/. SciFact is licensed CC BY-NC 2.0.
 #
-#   rag-engine benchmark run benchmarks/configurations/scifact-retrieval.toml
+#   glassrag benchmark run benchmarks/configurations/scifact-retrieval.toml
 
 name = "scifact-retrieval"
 dataset = "../datasets/scifact"

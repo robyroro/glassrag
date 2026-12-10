@@ -14,14 +14,14 @@ import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from glassrag import RAGEngine
+from glassrag.api.app import create_app
+from glassrag.api.security import hash_key
+from glassrag.client._async import AsyncClient
+from glassrag.client._sync import Client
+from glassrag.client.errors import ApiError
+from glassrag.config import ApiSettings
 from helpers import FakeGenerator, make_engine
-from rag_engine import RAGEngine
-from rag_engine.api.app import create_app
-from rag_engine.api.security import hash_key
-from rag_engine.client._async import AsyncClient
-from rag_engine.client._sync import Client
-from rag_engine.client.errors import ApiError
-from rag_engine.config import ApiSettings
 
 DOCS = {
     "errors.md": b"# Errors\n\nECONNRESET means the peer reset the TCP connection.\n",

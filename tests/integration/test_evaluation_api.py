@@ -14,13 +14,13 @@ pytest.importorskip("fastapi")
 
 from fastapi.testclient import TestClient
 
+from glassrag import RAGEngine
+from glassrag.api.app import create_app
+from glassrag.api.security import hash_key
+from glassrag.config import ApiSettings
+from glassrag.core.errors import GenerationError
+from glassrag.evaluation.live import LiveEvaluator
 from helpers import FakeGenerator, make_engine
-from rag_engine import RAGEngine
-from rag_engine.api.app import create_app
-from rag_engine.api.security import hash_key
-from rag_engine.config import ApiSettings
-from rag_engine.core.errors import GenerationError
-from rag_engine.evaluation.live import LiveEvaluator
 
 DOCS = {
     "errors.md": b"# Errors\n\nECONNRESET means the peer reset the TCP connection.",
