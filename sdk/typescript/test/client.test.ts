@@ -89,8 +89,8 @@ describe("requests", () => {
     expect(JSON.parse(String(sent[0]?.body))).toMatchObject({ question: "why?", answerability_check: true });
   });
 
-  it("reads the API key from RAG_ENGINE_API_KEY unless one is given", async () => {
-    vi.stubEnv("RAG_ENGINE_API_KEY", "from-env");
+  it("reads the API key from GLASSRAG_API_KEY unless one is given", async () => {
+    vi.stubEnv("GLASSRAG_API_KEY", "from-env");
     const env = fakeClient([jsonResponse({ status: "ok", version: "1" })], { apiKey: undefined });
     await env.client.health();
     expect(env.sent[0]?.headers.get("authorization")).toBe("Bearer from-env");

@@ -1,7 +1,7 @@
 # Reproducible retrieval suite: four English BEIR datasets and two MIRACL languages.
 #
-#   rag-engine benchmark datasets fetch            # all six, about 160 MB, checksums verified
-#   rag-engine benchmark suite run benchmarks/suites/retrieval-v1.toml
+#   glassrag benchmark datasets fetch            # all six, about 160 MB, checksums verified
+#   glassrag benchmark suite run benchmarks/suites/retrieval-v1.toml
 #
 # Add --max-queries 20 to sample fewer queries (the corpora are still indexed in full).
 

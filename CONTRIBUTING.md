@@ -34,7 +34,7 @@ npm run dev            # dev server on http://localhost:5173/ui/, proxies /api t
 npm run lint           # ESLint
 npm run typecheck      # tsc --noEmit
 npm test               # Vitest
-npm run build          # writes src/rag_engine/api/ui_static/, served by `rag-engine serve` at /ui/
+npm run build          # writes src/glassrag/api/ui_static/, served by `glassrag serve` at /ui/
 npx playwright install chromium   # once: the browser for end-to-end tests (~150 MB)
 npm run e2e            # end-to-end tests against the build; run `npm run build` first
 ```
@@ -43,7 +43,7 @@ npm run e2e            # end-to-end tests against the build; run `npm run build`
 `uv`, set `E2E_SERVER_COMMAND` to another way of running that script. To use an installed browser
 instead of Playwright's download, set `E2E_BROWSER_CHANNEL` (for example `msedge` or `chrome`).
 
-Run `uv run rag-engine serve` in another terminal while using the dev server.
+Run `uv run glassrag serve` in another terminal while using the dev server.
 
 ## Making changes
 
@@ -57,7 +57,7 @@ Run `uv run rag-engine serve` in another terminal while using the dev server.
 
 ## Code guidelines
 
-- Core logic depends on the protocols in `rag_engine/core/protocols.py`, not on concrete
+- Core logic depends on the protocols in `glassrag/core/protocols.py`, not on concrete
   adapters. New providers go in their own module and are wired in `factory.py`.
 - Treat all document content, queries and model output as untrusted.
 - No new dependency without a clear need; prefer the standard library for small tasks. Check the

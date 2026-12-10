@@ -72,7 +72,7 @@ describe("AppShell", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save key" }));
     await waitFor(() => expect(screen.queryByLabelText("API key")).not.toBeInTheDocument());
     expect(requests.at(-1)?.headers.get("X-API-Key")).toBe("secret-key");
-    expect(sessionStorage.getItem("rag-engine.api-key")).toBe("secret-key");
+    expect(sessionStorage.getItem("glassrag.api-key")).toBe("secret-key");
   });
 
   test("switches the theme", async () => {

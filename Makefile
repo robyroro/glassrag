@@ -26,7 +26,7 @@ test-ollama:
 check: lint typecheck test
 
 bench-smoke:
-	uv run rag-engine benchmark run benchmarks/configurations/smoke-retrieval.toml
+	uv run glassrag benchmark run benchmarks/configurations/smoke-retrieval.toml
 
 audit:
 	uv run pip-audit --skip-editable

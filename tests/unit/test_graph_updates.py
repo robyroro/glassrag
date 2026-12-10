@@ -10,8 +10,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from rag_engine.retrieval.entities import about_keys, mention_candidates, mention_keys
-from rag_engine.retrieval.graph import STALE, EntityGraph, GraphIndexCache, GraphRow
+from glassrag.retrieval.entities import about_keys, mention_candidates, mention_keys
+from glassrag.retrieval.graph import STALE, EntityGraph, GraphIndexCache, GraphRow
 
 
 class ReferenceGraph:

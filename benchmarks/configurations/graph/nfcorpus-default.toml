@@ -1,7 +1,7 @@
 # Graph expansion with the engine's defaults on BEIR nfcorpus, test split, retrieval only.
-# Fetch the dataset with: rag-engine benchmark datasets fetch nfcorpus
+# Fetch the dataset with: glassrag benchmark datasets fetch nfcorpus
 #
-#   rag-engine benchmark run benchmarks/configurations/graph/nfcorpus-default.toml
+#   glassrag benchmark run benchmarks/configurations/graph/nfcorpus-default.toml
 #
 # Same index settings as nfcorpus-placement.toml (bge-small-en-v1.5, recursive chunks of 256 tokens,
 # candidate_k 50, hybrid), but each variant returns the engine's default top_k of 5

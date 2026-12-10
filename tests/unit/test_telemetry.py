@@ -18,12 +18,12 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind, StatusCode
 
+from glassrag import RAGEngine
+from glassrag.api.app import create_app
+from glassrag.config import TelemetrySettings
+from glassrag.core.errors import ConfigurationError, DependencyMissingError, GenerationError
+from glassrag.observability.telemetry import NOOP, OpenTelemetry, build_telemetry
 from helpers import FakeGenerator, make_engine, make_settings
-from rag_engine import RAGEngine
-from rag_engine.api.app import create_app
-from rag_engine.config import TelemetrySettings
-from rag_engine.core.errors import ConfigurationError, DependencyMissingError, GenerationError
-from rag_engine.observability.telemetry import NOOP, OpenTelemetry, build_telemetry
 
 SECRET_QUERY = "zebra passphrase rotation"
 SECRET_TEXT = b"The zebra passphrase rotation happens every ninety days. Keys live in the vault."
@@ -245,7 +245,7 @@ def test_disabled_is_noop() -> None:
 def test_noop_engine_does_not_import_opentelemetry(tmp_path: Path) -> None:
     script = (
         "import sys\n"
-        "from rag_engine import RAGEngine\n"
+        "from glassrag import RAGEngine\n"
         "from helpers import make_settings\n"
         "import pathlib\n"
         f"s = make_settings(pathlib.Path({str(tmp_path)!r}))\n"
@@ -275,7 +275,7 @@ def test_remote_endpoint_needs_allow_remote() -> None:
 
 
 def test_headers_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    from rag_engine.observability.telemetry import _headers
+    from glassrag.observability.telemetry import _headers
 
     monkeypatch.setenv("OTEL_AUTH", "Authorization=Bearer abc, x-tenant = t1")
     assert _headers("OTEL_AUTH") == {"authorization": "Bearer abc", "x-tenant": "t1"}
@@ -303,7 +303,7 @@ def test_global_exporter_uses_host_providers(monkeypatch: pytest.MonkeyPatch, ot
 
 def test_missing_sdk_names_the_extra(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "opentelemetry.sdk.trace", None)
-    with pytest.raises(DependencyMissingError, match=r"rag-engine\[otel\]"):
+    with pytest.raises(DependencyMissingError, match=r"glassrag\[otel\]"):
         build_telemetry(TelemetrySettings(enabled=True))
 
 
@@ -316,7 +316,7 @@ def test_engine_from_settings_builds_and_shuts_down(tmp_path: Path) -> None:
 
 
 def test_failed_reranker_marks_only_its_stage(tmp_path: Path, otel: Otel) -> None:
-    from rag_engine.core.errors import RerankerError
+    from glassrag.core.errors import RerankerError
 
     class Broken:
         model = "broken"
@@ -353,7 +353,7 @@ def test_failed_reranker_marks_only_its_stage(tmp_path: Path, otel: Otel) -> Non
 def test_doctor_reports_telemetry(
     tmp_path: Path, telemetry: dict[str, Any], status: str, detail: str
 ) -> None:
-    from rag_engine.cli.doctor import _telemetry_check
+    from glassrag.cli.doctor import _telemetry_check
 
     check = _telemetry_check(make_settings(tmp_path, telemetry=telemetry))
     assert check.status == status and detail in check.detail

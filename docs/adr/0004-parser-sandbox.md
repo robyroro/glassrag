@@ -22,8 +22,8 @@ Options considered:
 
 ## Decision
 
-- `ingestion.isolation = "process"` (the default) runs `rag_engine.ingestion.parsers.parse` in a
-  persistent worker (`python -P -m rag_engine.ingestion._worker`) managed by
+- `ingestion.isolation = "process"` (the default) runs `glassrag.ingestion.parsers.parse` in a
+  persistent worker (`python -P -m glassrag.ingestion._worker`) managed by
   `ParserSandbox`. `"none"` keeps in-process parsing.
 - **Time**: the parent enforces `parse_timeout_s` (60 s) on wall-clock time and kills the worker.
   A cumulative CPU-time rlimit is not used because the worker is long-lived.
@@ -39,11 +39,11 @@ Options considered:
   its memory. The worker's stdout is redirected to stderr so library output cannot corrupt
   frames.
 - **Environment**: the worker receives an allowlist of variables (`PATH`, Python and locale
-  variables, temp directories), so credentials such as `OPENAI_API_KEY` and `RAG_ENGINE_*`
+  variables, temp directories), so credentials such as `OPENAI_API_KEY` and `GLASSRAG_*`
   settings are not visible to it. `-P` keeps the working directory off `sys.path`. On Linux the
   worker asks to be killed when its parent dies.
 - Parsing is serialized through one worker per engine.
-- The top-level `rag_engine` package exports its names lazily, so the worker imports only the
+- The top-level `glassrag` package exports its names lazily, so the worker imports only the
   parsers (0.7 s, no NumPy) instead of the whole engine (1.5 s).
 
 ## Consequences

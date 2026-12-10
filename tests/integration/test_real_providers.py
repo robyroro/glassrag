@@ -1,7 +1,7 @@
 """Tests against real local models and services. Skipped unless selected:
 
 pytest -m models     # downloads ~150 MB of ONNX models on first run
-pytest -m ollama     # needs `ollama serve` and RAG_ENGINE_TEST_OLLAMA_MODEL (default qwen2.5:3b)
+pytest -m ollama     # needs `ollama serve` and GLASSRAG_TEST_OLLAMA_MODEL (default qwen2.5:3b)
 """
 
 from __future__ import annotations
@@ -12,16 +12,16 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from glassrag import RAGEngine
+from glassrag.core.models import AnswerStatus
 from helpers import REPO_ROOT, make_settings
-from rag_engine import RAGEngine
-from rag_engine.core.models import AnswerStatus
 
-MODEL_CACHE = REPO_ROOT / ".rag-engine" / "models"
+MODEL_CACHE = REPO_ROOT / ".glassrag" / "models"
 
 
 @pytest.mark.models
 def test_fastembed_embeddings_are_semantic() -> None:
-    from rag_engine.embeddings.providers import FastEmbedProvider
+    from glassrag.embeddings.providers import FastEmbedProvider
 
     embedder = FastEmbedProvider("BAAI/bge-small-en-v1.5", cache_dir=MODEL_CACHE)
     assert embedder.dimension == 384
@@ -37,7 +37,7 @@ def test_fastembed_embeddings_are_semantic() -> None:
 
 @pytest.mark.models
 def test_fastembed_reranker_prefers_relevant_passage() -> None:
-    from rag_engine.reranking.providers import FastEmbedReranker
+    from glassrag.reranking.providers import FastEmbedReranker
 
     reranker = FastEmbedReranker("Xenova/ms-marco-MiniLM-L-6-v2", cache_dir=MODEL_CACHE)
     scores = reranker.score(
@@ -70,7 +70,7 @@ def test_engine_with_local_models(tmp_path: Path) -> None:
 
 @pytest.mark.ollama
 def test_ollama_grounded_answer(tmp_path: Path) -> None:
-    model = os.environ.get("RAG_ENGINE_TEST_OLLAMA_MODEL", "qwen2.5:3b")
+    model = os.environ.get("GLASSRAG_TEST_OLLAMA_MODEL", "qwen2.5:3b")
     settings = make_settings(
         tmp_path, generation={"provider": "ollama", "model": model, "max_tokens": 200}
     )

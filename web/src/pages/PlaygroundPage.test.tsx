@@ -125,7 +125,7 @@ describe("PlaygroundPage", () => {
     await ask();
     await screen.findByText("Answered");
     const again = await screen.findByRole("button", { name: `Run again: ${QUESTION}` });
-    expect(localStorage.getItem("rag-engine.query-history")).not.toContain("The peer reset");
+    expect(localStorage.getItem("glassrag.query-history")).not.toContain("The peer reset");
     await userEvent.click(again);
     await waitFor(() => expect(requests.filter((r) => r.url.endsWith("/query"))).toHaveLength(2));
   });

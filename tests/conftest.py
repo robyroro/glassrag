@@ -8,18 +8,18 @@ from pathlib import Path
 
 import pytest
 
+from glassrag import RAGEngine
 from helpers import TEST_POSTGRES_DSN, TEST_SCHEMA_PREFIX, FakeGenerator, make_engine
-from rag_engine import RAGEngine
 
 
 @pytest.fixture(autouse=True)
 def hermetic_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Settings come only from each test: RAG_ENGINE_* variables of the caller are ignored.
+    """Settings come only from each test: GLASSRAG_* variables of the caller are ignored.
 
     Tests that need a variable set it themselves with ``monkeypatch.setenv``.
     """
     for name in list(os.environ):
-        if name.upper().startswith("RAG_ENGINE_"):
+        if name.upper().startswith("GLASSRAG_"):
             monkeypatch.delenv(name)
 
 

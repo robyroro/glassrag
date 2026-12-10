@@ -8,10 +8,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from helpers import FakeGenerator, make_engine, open_second_store
-from rag_engine import RAGEngine
-from rag_engine.core.errors import AccessDeniedError, DocumentNotFoundError, InvalidInputError
-from rag_engine.core.models import (
+from glassrag import RAGEngine
+from glassrag.core.errors import AccessDeniedError, DocumentNotFoundError, InvalidInputError
+from glassrag.core.models import (
     DistanceMetric,
     Document,
     IngestionStatus,
@@ -20,8 +19,9 @@ from rag_engine.core.models import (
     can_write,
     normalize_access_groups,
 )
-from rag_engine.core.protocols import VectorRecord
-from rag_engine.storage.vectors import InMemoryVectorStore, payload_matches
+from glassrag.core.protocols import VectorRecord
+from glassrag.storage.vectors import InMemoryVectorStore, payload_matches
+from helpers import FakeGenerator, make_engine, open_second_store
 
 LEGAL = frozenset({"legal"})
 HR = frozenset({"hr"})

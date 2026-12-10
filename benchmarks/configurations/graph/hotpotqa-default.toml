@@ -1,7 +1,7 @@
 # Graph expansion with the engine's defaults on HotpotQA (distractor dev, pooled), retrieval only. No model is needed.
-# Fetch the dataset with: rag-engine benchmark datasets fetch hotpotqa
+# Fetch the dataset with: glassrag benchmark datasets fetch hotpotqa
 #
-#   rag-engine benchmark run benchmarks/configurations/graph/hotpotqa-default.toml
+#   glassrag benchmark run benchmarks/configurations/graph/hotpotqa-default.toml
 #
 # Same sample and embedding model as hotpotqa-placement.toml (500 questions, seed 13, hybrid), but
 # each variant returns the engine's default top_k of 5 (evidence_returned), so the one linked chunk

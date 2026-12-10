@@ -79,7 +79,7 @@ filtered=$(curl -s -X POST "$API/retrieval" -H 'Content-Type: application/json' 
 [ "$(json 'len(d["hits"])' <<<"$filtered")" = 0 ] || fail "metadata filter did not exclude"
 
 step "metadata and vectors agree (CLI inside the container)"
-verify=$(in_api rag-engine collections verify "$COLLECTION")
+verify=$(in_api glassrag collections verify "$COLLECTION")
 [ "$(json 'd["consistent"] and d["chunks"] > 0' <<<"$verify")" = True ] ||
   fail "inconsistent collection: $verify"
 

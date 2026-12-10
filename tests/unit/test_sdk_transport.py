@@ -5,16 +5,16 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from rag_engine.client._transport import (
+from glassrag.client._transport import (
     default_headers,
     error_from_response,
     retry_delay,
     should_retry_status,
 )
-from rag_engine.client.errors import ApiError, ClientError, StreamError, TransportError
-from rag_engine.client.models import IngestionJob, ModelInfo, Page
-from rag_engine.core.errors import RagEngineError
-from rag_engine.core.models import CollectionInfo
+from glassrag.client.errors import ApiError, ClientError, StreamError, TransportError
+from glassrag.client.models import IngestionJob, ModelInfo, Page
+from glassrag.core.errors import RagEngineError
+from glassrag.core.models import CollectionInfo
 
 COLLECTION = {
     "name": "h",
@@ -31,14 +31,14 @@ COLLECTION = {
 def test_headers_carry_the_key_from_the_argument_or_the_environment(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("RAG_ENGINE_API_KEY", raising=False)
+    monkeypatch.delenv("GLASSRAG_API_KEY", raising=False)
     assert "Authorization" not in default_headers(None, None)
     assert default_headers("k1", {"X-Extra": "1"})["Authorization"] == "Bearer k1"
     assert default_headers("k1", {"X-Extra": "1"})["X-Extra"] == "1"
-    monkeypatch.setenv("RAG_ENGINE_API_KEY", "from-env")
+    monkeypatch.setenv("GLASSRAG_API_KEY", "from-env")
     assert default_headers(None, None)["Authorization"] == "Bearer from-env"
     assert default_headers("explicit", None)["Authorization"] == "Bearer explicit"
-    assert default_headers(None, None)["User-Agent"].startswith("rag-engine-client/")
+    assert default_headers(None, None)["User-Agent"].startswith("glassrag-client/")
 
 
 def test_retry_rules() -> None:

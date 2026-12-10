@@ -1,7 +1,7 @@
 # Answer-level evaluation on the smoke corpus with a local Ollama model.
 # Requires `ollama serve` and `ollama pull qwen2.5:3b`. No data leaves the machine.
 #
-#   rag-engine benchmark run benchmarks/configurations/smoke-generation.toml
+#   glassrag benchmark run benchmarks/configurations/smoke-generation.toml
 
 name = "smoke-generation"
 dataset = "../datasets/smoke"

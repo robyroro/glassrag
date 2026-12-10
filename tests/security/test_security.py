@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
+from glassrag import RAGEngine
+from glassrag.core.errors import InvalidInputError
+from glassrag.core.models import IngestionStatus
 from helpers import make_engine
-from rag_engine import RAGEngine
-from rag_engine.core.errors import InvalidInputError
-from rag_engine.core.models import IngestionStatus
 
 
 def test_symlinks_and_hidden_files_are_not_followed(engine: RAGEngine, tmp_path: Path) -> None:
@@ -35,7 +35,7 @@ def test_api_upload_names_cannot_traverse(tmp_path: Path) -> None:
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
 
-    from rag_engine.api.app import create_app
+    from glassrag.api.app import create_app
 
     rag = make_engine(tmp_path)
     with TestClient(create_app(rag.settings, engine=rag)) as client:

@@ -1,10 +1,10 @@
 # REST API
 
-Start the server with `rag-engine serve` (default `127.0.0.1:8000`). Interactive OpenAPI
+Start the server with `glassrag serve` (default `127.0.0.1:8000`). Interactive OpenAPI
 documentation is served at `/docs` and the schema at `/openapi.json`. All endpoints are under
 `/api/v1`.
 
-From Python, use the client in `rag_engine.client` ([guide](../guides/python-sdk.md)).
+From Python, use the client in `glassrag.client` ([guide](../guides/python-sdk.md)).
 From JavaScript or TypeScript, use `sdk/typescript` ([guide](../guides/typescript-sdk.md)).
 
 ## Conventions
@@ -92,7 +92,7 @@ default `true`). Its pages load without an API key and send a strict Content-Sec
 the console then calls the endpoints above with the key the user enters.
 
 Evaluation sets and runs are described in [the evaluation guide](../guides/evaluation.md#evaluating-a-live-collection).
-`rag-engine benchmark run` remains the tool for comparing methods on public datasets.
+`glassrag benchmark run` remains the tool for comparing methods on public datasets.
 
 ### Document metadata and bulk operations
 

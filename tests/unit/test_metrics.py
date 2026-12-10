@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from rag_engine.evaluation.metrics import (
+from glassrag.evaluation.metrics import (
     answer_contains,
     exact_match,
     hit_rate_at_k,
@@ -73,7 +73,7 @@ def test_latency_summary() -> None:
 
 
 def test_complete_at_k_needs_every_relevant_document() -> None:
-    from rag_engine.evaluation.metrics import complete_at_k
+    from glassrag.evaluation.metrics import complete_at_k
 
     qrels = {"a": 1, "b": 2, "c": 0}
     assert complete_at_k(["a", "x", "b"], qrels, 3) == 1.0

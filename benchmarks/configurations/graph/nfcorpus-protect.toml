@@ -1,7 +1,7 @@
 # Graph expansion that keeps the pages the question names on BEIR nfcorpus, test split, retrieval only.
-# Fetch the dataset with: rag-engine benchmark datasets fetch nfcorpus
+# Fetch the dataset with: glassrag benchmark datasets fetch nfcorpus
 #
-#   rag-engine benchmark run benchmarks/configurations/graph/nfcorpus-protect.toml
+#   glassrag benchmark run benchmarks/configurations/graph/nfcorpus-protect.toml
 #
 # The runs of nfcorpus-default.toml (same sample, index settings and top_k 5, evidence_returned)
 # with a third variant: graph expansion with protect_named and min_about_link 8, the variant

@@ -2,7 +2,7 @@
 
 ## Local (single process)
 
-`rag-engine serve` with the defaults is the simplest deployment: SQLite and embedded Qdrant under
+`glassrag serve` with the defaults is the simplest deployment: SQLite and embedded Qdrant under
 `data_dir`, models in `data_dir/models`, the API on `127.0.0.1:8000`. Embedded Qdrant allows only
 one process to open its directory, so stop the server before using the CLI on the same data, or
 use a Qdrant server.
@@ -14,7 +14,7 @@ docker compose up --build --wait             # API + Qdrant server
 scripts/compose_smoke.sh                     # optional end-to-end check (also run in CI)
 ```
 
-To generate answers with the Ollama container, uncomment the four `RAG_ENGINE_GENERATION__*`
+To generate answers with the Ollama container, uncomment the four `GLASSRAG_GENERATION__*`
 variables of the `api` service in `docker-compose.yml`, then:
 
 ```bash
@@ -22,14 +22,14 @@ docker compose --profile ollama up --build --wait
 docker compose exec ollama ollama pull qwen2.5:3b
 ```
 
-`RAG_ENGINE_GENERATION__LOCAL_HOSTS: '["ollama"]'` tells the engine that the `ollama` service runs
+`GLASSRAG_GENERATION__LOCAL_HOSTS: '["ollama"]'` tells the engine that the `ollama` service runs
 on this machine. Without it the engine refuses the provider, because a host name that is not
 loopback is treated as remote (see `generation.allow_remote`). To use an Ollama server running on
 the Docker host instead, set the base URL to `http://host.docker.internal:11434` and list
 `host.docker.internal`.
 
 - Host ports are bound to `127.0.0.1`. The API listens on `0.0.0.0` inside its container, which
-  the engine only allows because compose sets `RAG_ENGINE_API__ALLOW_UNAUTHENTICATED_REMOTE=true`.
+  the engine only allows because compose sets `GLASSRAG_API__ALLOW_UNAUTHENTICATED_REMOTE=true`.
   Configure `api.api_keys` and remove that variable before exposing the port elsewhere.
 - Volumes: `rag-data` (SQLite, ingestion jobs), `rag-models` (model cache), `qdrant-data`,
   `ollama-data`.
@@ -72,18 +72,18 @@ State lives in two places that must be backed up together:
    which is safe while the server runs:
 
    ```bash
-   sqlite3 .rag-engine/metadata.sqlite3 ".backup 'backup/metadata.sqlite3'"
+   sqlite3 .glassrag/metadata.sqlite3 ".backup 'backup/metadata.sqlite3'"
    ```
 
    With the PostgreSQL store, dump its schema instead:
-   `pg_dump --schema=rag_engine --format=custom "$RAG_ENGINE_POSTGRES_DSN" > metadata.dump`.
+   `pg_dump --schema=rag_engine --format=custom "$GLASSRAG_POSTGRES_DSN" > metadata.dump`.
 
 2. **Vectors**: for embedded Qdrant, stop the process and copy `<data_dir>/qdrant/`. For a Qdrant
    server, use its snapshot API (`POST /collections/{name}/snapshots`). With pgvector, dump both
    schemas in one consistent snapshot:
-   `pg_dump --schema=rag_engine --schema=rag_engine_vectors --format=custom "$RAG_ENGINE_POSTGRES_DSN" > rag.dump`.
+   `pg_dump --schema=rag_engine --schema=rag_engine_vectors --format=custom "$GLASSRAG_POSTGRES_DSN" > rag.dump`.
 
-Restore both from the same point in time. If they diverge, `rag-engine collections verify <name>`
+Restore both from the same point in time. If they diverge, `glassrag collections verify <name>`
 reports the mismatch; vectors without chunk rows are ignored by retrieval, and missing vectors can
 be recreated by re-ingesting the affected documents (re-ingestion of changed content creates a new
 version; unchanged content is skipped, so delete and re-ingest documents whose vectors are lost).

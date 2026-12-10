@@ -3,13 +3,13 @@
 Settings are resolved in this order (first wins):
 
 1. keyword arguments to `load_settings(...)`;
-2. environment variables `RAG_ENGINE_<SECTION>__<KEY>` (for example `RAG_ENGINE_RETRIEVAL__TOP_K=8`);
-3. the TOML file given with `--config`, named by `RAG_ENGINE_CONFIG`, or `./rag-engine.toml`;
+2. environment variables `GLASSRAG_<SECTION>__<KEY>` (for example `GLASSRAG_RETRIEVAL__TOP_K=8`);
+3. the TOML file given with `--config`, named by `GLASSRAG_CONFIG`, or `./glassrag.toml`;
 4. defaults.
 
 Unknown keys are rejected. A relative `data_dir` in a config file is resolved against the file's
-directory. `rag-engine config show` prints the effective configuration and
-`rag-engine config validate` checks it.
+directory. `glassrag config show` prints the effective configuration and
+`glassrag config validate` checks it.
 
 Secrets are never read from the file. Settings named `api_key_env` hold the *name* of an
 environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` and
@@ -19,7 +19,7 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 
 | Key | Default | Meaning |
 |---|---|---|
-| `data_dir` | `.rag-engine` | SQLite database, embedded Qdrant data and model cache |
+| `data_dir` | `.glassrag` | SQLite database, embedded Qdrant data and model cache |
 | **embedding** | | |
 | `provider` | `fastembed` | `fastembed` (ONNX, local), `sentence_transformers` (PyTorch, local; see [PyTorch models](#pytorch-models-sentence-transformers)) or `hashing` (offline lexical baseline for tests) |
 | `model` | `BAAI/bge-small-en-v1.5` | For `fastembed`, any model listed by `fastembed.TextEmbedding.list_supported_models()`, or another Hugging Face repository with an ONNX export when `pooling` is set; for `sentence_transformers`, a Hugging Face repository or a local path |
@@ -39,13 +39,13 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 | `api_key_env` | — | Environment variable holding the Qdrant API key |
 | `collection_prefix` | `rag_engine_` | Prefix for Qdrant collection names and pgvector table names |
 | `timeout_s` | 10 | Qdrant request timeout; pgvector connection timeout |
-| `dsn_env` | `RAG_ENGINE_POSTGRES_DSN` | pgvector: environment variable holding the PostgreSQL connection string |
+| `dsn_env` | `GLASSRAG_POSTGRES_DSN` | pgvector: environment variable holding the PostgreSQL connection string |
 | `schema_name` | `rag_engine_vectors` | pgvector: schema for the vector tables, created if missing |
 | `index` | `hnsw` | pgvector: `hnsw` (approximate, fast) or `exact` (no index; every search scans the collection) |
 | `hnsw_m`, `hnsw_ef_construction`, `hnsw_ef_search` | 16, 64, 100 | pgvector: HNSW graph degree, build effort and search effort |
 | **metadata_store** | | Collections, documents, chunks, the lexical index, jobs and evaluations; see [Shared metadata store](#shared-metadata-store-postgresql) |
 | `provider` | `sqlite` | `sqlite` (`<data_dir>/metadata.sqlite3`) or `postgres` (needs the `postgres` extra) |
-| `dsn_env` | `RAG_ENGINE_POSTGRES_DSN` | Environment variable holding the PostgreSQL connection string |
+| `dsn_env` | `GLASSRAG_POSTGRES_DSN` | Environment variable holding the PostgreSQL connection string |
 | `schema_name` | `rag_engine` | PostgreSQL schema for the tables, created if missing |
 | `connect_timeout_s` | 10 | Connection timeout |
 | **chunking** | | |
@@ -105,11 +105,11 @@ environment variable; the cloud providers default to `OPENAI_API_KEY`, `ANTHROPI
 | **api** | | `host` (`127.0.0.1`), `port` (8000), `api_keys` (each with `name`, `sha256`, `collections` and optional access `groups`; see [Access groups](../api/rest.md#access-groups)), `allow_unauthenticated_remote` (`false`), `cors_origins`, `rate_limit_per_minute` (0), `max_upload_bytes` (50 MiB), `max_upload_files` (32), `ui_enabled` (`true`), `request_timeout_s` (300), `max_concurrent_requests_per_key` (0), `ingestion_workers` (1), `ingestion_queue_size` (16), `ingestion_queue_bytes` (512 MiB); per key also `rate_limit_per_minute`, `max_concurrent_requests`, `queries_per_day`, `upload_bytes_per_day` (see [Limits and quotas](../api/rest.md#limits-and-quotas)) |
 | **evaluation** | | `max_set_items` (1000): most questions one evaluation set may hold |
 | **logging** | | `level` (`INFO`), `json_format` (`false`) |
-| **telemetry** | | Opt-in OpenTelemetry export; see [Telemetry](#telemetry). `enabled` (`false`), `exporter` (`otlp` or `global`), `endpoint` (`http://127.0.0.1:4318`), `headers_env`, `allow_remote` (`false`), `local_hosts`, `traces` and `metrics` (`true`), `sample_ratio` (1.0), `metric_interval_s` (60), `timeout_s` (5), `service_name` (`rag-engine`), `resource_attributes` |
+| **telemetry** | | Opt-in OpenTelemetry export; see [Telemetry](#telemetry). `enabled` (`false`), `exporter` (`otlp` or `global`), `endpoint` (`http://127.0.0.1:4318`), `headers_env`, `allow_remote` (`false`), `local_hosts`, `traces` and `metrics` (`true`), `sample_ratio` (1.0), `metric_interval_s` (60), `timeout_s` (5), `service_name` (`glassrag`), `resource_attributes` |
 
 ## Telemetry
 
-rag-engine can export OpenTelemetry traces and metrics to a collector you run (the OpenTelemetry
+glassrag can export OpenTelemetry traces and metrics to a collector you run (the OpenTelemetry
 Collector, Grafana Alloy, Jaeger, Tempo and others accept OTLP/HTTP). It is off by default and
 needs the `otel` extra, which `all` and the Docker image include.
 
@@ -145,12 +145,12 @@ As with generation, an endpoint that is not on this machine needs `allow_remote 
 in `local_hosts`, for a Compose service). The standard `OTEL_EXPORTER_OTLP_*` variables are not
 read for the endpoint, so the environment cannot redirect telemetry past that check.
 
-An application that embeds rag-engine and configures OpenTelemetry itself sets
-`exporter = "global"`: rag-engine then records into the application's tracer and meter providers,
-and its spans nest under the application's. With `otlp`, rag-engine uses its own providers and
+An application that embeds glassrag and configures OpenTelemetry itself sets
+`exporter = "global"`: glassrag then records into the application's tracer and meter providers,
+and its spans nest under the application's. With `otlp`, glassrag uses its own providers and
 never replaces the application's global ones.
 
-Exports are batched. On shutdown rag-engine flushes what is pending; an unreachable collector
+Exports are batched. On shutdown glassrag flushes what is pending; an unreachable collector
 delays shutdown by at most `timeout_s` per signal. Telemetry settings take effect at startup.
 
 ## Shared metadata store (PostgreSQL)
@@ -160,8 +160,8 @@ and their text, the BM25 postings, ingestion jobs and evaluations. One process o
 one store between several API processes or hosts, put it in PostgreSQL (14 or later):
 
 ```bash
-pip install "rag-engine[all,postgres]"
-export RAG_ENGINE_POSTGRES_DSN="postgresql://rag@db.internal:5432/rag"
+pip install "glassrag[all,postgres]"
+export GLASSRAG_POSTGRES_DSN="postgresql://rag@db.internal:5432/rag"
 export PGPASSWORD="<password>"   # or a ~/.pgpass entry: libpq reads either
 ```
 
@@ -180,7 +180,7 @@ or keep the vectors in the same database with `[vector_store] provider = "pgvect
 The tables are created in `schema_name` on first start, and later schema versions are applied
 under an advisory lock, so several processes can start at once. The connection string is read
 only from the environment variable named by `dsn_env`, so passwords stay out of the configuration
-file; `rag-engine doctor` reports which store is in use and its schema version.
+file; `glassrag doctor` reports which store is in use and its schema version.
 
 Both stores return the same results for the same data (the test suite runs the store contract
 against both), with one difference: a metadata filter value `true` matches only the JSON value
@@ -207,8 +207,8 @@ schema_name = "rag_engine_vectors"   # default; the metadata store uses "rag_eng
 index = "hnsw"                       # default; "exact" scans every vector
 ```
 
-Both stores read the connection string from `RAG_ENGINE_POSTGRES_DSN` by default (set
-`vector_store.dsn_env` to use another database). On first start rag-engine runs
+Both stores read the connection string from `GLASSRAG_POSTGRES_DSN` by default (set
+`vector_store.dsn_env` to use another database). On first start glassrag runs
 `CREATE EXTENSION IF NOT EXISTS vector`; if its role may not, a superuser has to create the
 extension once. Each collection is one table in `schema_name` with an HNSW index for the
 collection's metric. Searches with metadata filters or access groups use pgvector's iterative
@@ -528,7 +528,7 @@ run through the `sentence_transformers` provider. It needs the optional extra, w
 PyTorch (about 1 GB for the CPU build, several GB with CUDA):
 
 ```bash
-pip install "rag-engine[sentence-transformers]"
+pip install "glassrag[sentence-transformers]"
 # CPU only: install the CPU build of PyTorch first to skip the CUDA libraries
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 ```
@@ -551,9 +551,9 @@ Models that define their own query and document prompts get them automatically (
 `encode_query` and `encode_document`); `query_prefix` and `passage_prefix` are added on top, so
 leave them empty for such models. Models download into `cache_dir` on first use.
 
-Some repositories ship Python code that runs when the model loads. rag-engine refuses it unless
+Some repositories ship Python code that runs when the model loads. glassrag refuses it unless
 `trust_remote_code = true`; enable it only for repositories you trust, ideally pinned to a local
-copy. `rag-engine doctor` reports a missing extra for either provider.
+copy. `glassrag doctor` reports a missing extra for either provider.
 
 ## Local inference servers
 
@@ -564,8 +564,8 @@ model = "Qwen/Qwen2.5-7B-Instruct"
 base_url = "http://127.0.0.1:8001/v1"
 ```
 
-- **vLLM** defaults to `http://127.0.0.1:8000/v1`, the same port as rag-engine's API, so run one
-  of them on another port. `model` must be a name vLLM serves; `rag-engine doctor` lists the
+- **vLLM** defaults to `http://127.0.0.1:8000/v1`, the same port as glassrag's API, so run one
+  of them on another port. `model` must be a name vLLM serves; `glassrag doctor` lists the
   served names when it is not. Streamed answers report token counts.
 - **llama.cpp** (`provider = "llamacpp"`, `llama-server`) defaults to
   `http://127.0.0.1:8080/v1`. The server runs one model and ignores the name, so `model` is only

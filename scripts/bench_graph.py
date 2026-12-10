@@ -27,14 +27,14 @@ import tracemalloc
 from pathlib import Path
 from typing import Any
 
-from rag_engine import RAGEngine
-from rag_engine.embeddings.providers import HashingEmbedder
-from rag_engine.engine import IngestionSource
-from rag_engine.evaluation.datasets import load_beir
-from rag_engine.evaluation.runner import _IsolatedSettings
-from rag_engine.retrieval.graph import EntityGraph, GraphIndexCache
-from rag_engine.storage.sqlite import SQLiteStore
-from rag_engine.storage.vectors import InMemoryVectorStore
+from glassrag import RAGEngine
+from glassrag.embeddings.providers import HashingEmbedder
+from glassrag.engine import IngestionSource
+from glassrag.evaluation.datasets import load_beir
+from glassrag.evaluation.runner import _IsolatedSettings
+from glassrag.retrieval.graph import EntityGraph, GraphIndexCache
+from glassrag.storage.sqlite import SQLiteStore
+from glassrag.storage.vectors import InMemoryVectorStore
 
 COLLECTION = "bench"
 

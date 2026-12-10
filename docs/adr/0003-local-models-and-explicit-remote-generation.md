@@ -27,7 +27,7 @@ multilingual default.
 
 ## Consequences
 
-- `pip install "rag-engine[all]"` works on CPU-only machines; first use downloads about 70 MB.
+- `pip install "glassrag[all]"` works on CPU-only machines; first use downloads about 70 MB.
 - English is the strongest default. Multilingual retrieval needs a configuration change and
   re-indexing.
 - Adding a provider means implementing a small protocol; no SDK version coupling.

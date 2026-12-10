@@ -27,7 +27,7 @@ Release checklist:
 
 - [x] Web interface (overview, collections, documents, upload and ingestion progress, query
   playground, retrieval inspector, citation viewer, model configuration, diagnostics)
-- [x] Python SDK for the REST API (`rag_engine.client`)
+- [x] Python SDK for the REST API (`glassrag.client`)
 - [x] sentence-transformers provider (enables BGE-M3 and other PyTorch-only models)
 - [x] vLLM, llama.cpp and Gemini generation adapters
 - [x] Improved document management (bulk operations, metadata updates without re-ingestion)

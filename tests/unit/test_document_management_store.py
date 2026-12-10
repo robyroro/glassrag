@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from rag_engine.core.models import (
+from glassrag.core.models import (
     ChunkMetadata,
     CollectionInfo,
     DistanceMetric,
@@ -18,7 +18,7 @@ from rag_engine.core.models import (
     SourceLocation,
     utc_now,
 )
-from rag_engine.storage.sqlite import SQLiteStore
+from glassrag.storage.sqlite import SQLiteStore
 
 
 def _document(collection: str, doc_id: str, title: str, key: str, metadata: dict) -> Document:

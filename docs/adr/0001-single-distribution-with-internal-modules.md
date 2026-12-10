@@ -12,15 +12,15 @@ external user consumes a single piece independently.
 
 ## Decision
 
-Ship one distribution, `rag-engine`, with subpackages per responsibility under
-`src/rag_engine/`. Heavy or optional integrations are opt-in extras: `fastembed`, `qdrant`,
+Ship one distribution, `glassrag`, with subpackages per responsibility under
+`src/glassrag/`. Heavy or optional integrations are opt-in extras: `fastembed`, `qdrant`,
 `server`, `all`. The engine depends only on protocols in `core/protocols.py`; concrete adapters
 are constructed in `factory.py`. The future web interface will live in `apps/web/` as a separate
 TypeScript project because it has a different toolchain.
 
 ## Consequences
 
-- One version number and one lockfile; simple installation (`pip install "rag-engine[all]"`).
+- One version number and one lockfile; simple installation (`pip install "glassrag[all]"`).
 - The core can be imported without the API server, CLI dependencies are small, and model
   libraries are only required when configured.
 - Boundaries are enforced by convention and review rather than packaging. If a component gains

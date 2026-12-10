@@ -8,8 +8,8 @@ from typing import Any
 import httpx
 import pytest
 
-from rag_engine.client import _operations as ops
-from rag_engine.client.errors import ApiError
+from glassrag.client import _operations as ops
+from glassrag.client.errors import ApiError
 
 CASES: list[tuple[ops.Operation[Any], str, str, Any, Any, bool]] = [
     (ops.health(), "GET", "/health", None, None, True),

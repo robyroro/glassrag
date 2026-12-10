@@ -5,12 +5,12 @@ from collections.abc import Sequence
 import numpy as np
 import pytest
 
-from rag_engine.config import ContextSettings
-from rag_engine.context.assembler import GAP, ContextAssembler
-from rag_engine.core.errors import ConfigurationError
-from rag_engine.core.models import ChunkMetadata, DocumentChunk, RetrievedChunk, SourceLocation
-from rag_engine.core.tokens import RegexTokenCounter
-from rag_engine.grounding.citations import select_excerpt
+from glassrag.config import ContextSettings
+from glassrag.context.assembler import GAP, ContextAssembler
+from glassrag.core.errors import ConfigurationError
+from glassrag.core.models import ChunkMetadata, DocumentChunk, RetrievedChunk, SourceLocation
+from glassrag.core.tokens import RegexTokenCounter
+from glassrag.grounding.citations import select_excerpt
 
 COUNTER = RegexTokenCounter()
 QUERY = "why do glaciers retreat in warm summers"

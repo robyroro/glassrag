@@ -1,6 +1,6 @@
 # TypeScript client
 
-`sdk/typescript` is a client for the REST API in TypeScript, package `rag-engine-client`. It has
+`sdk/typescript` is a client for the REST API in TypeScript, package `glassrag-client`. It has
 no runtime dependencies: it uses the platform's `fetch`, so the same build runs in browsers,
 Node 20.3+, Deno, Bun and edge runtimes. It is ESM only and ships its type declarations.
 
@@ -8,11 +8,11 @@ It is not on npm yet. Build it from the repository and install the folder, or a 
 
 ```bash
 cd sdk/typescript && npm ci && npm run build
-npm install /path/to/rag-engine/sdk/typescript   # or: npm pack, then install the .tgz
+npm install /path/to/glassrag/sdk/typescript   # or: npm pack, then install the .tgz
 ```
 
 ```ts
-import { RagEngineClient } from "rag-engine-client";
+import { RagEngineClient } from "glassrag-client";
 
 const rag = new RagEngineClient({ baseUrl: "http://127.0.0.1:8000", apiKey: "..." });
 
@@ -31,7 +31,7 @@ for (const citation of answer.citations) {
 
 - `baseUrl` defaults to `http://127.0.0.1:8000` (without `/api/v1`).
 - `apiKey` is sent as `Authorization: Bearer`. Where `process.env` exists (Node, Bun) it defaults
-  to `RAG_ENGINE_API_KEY`; pass `null` or `""` to send none.
+  to `GLASSRAG_API_KEY`; pass `null` or `""` to send none.
 - `timeoutMs` (30 000) bounds each request; for a streamed answer, the wait until it starts.
 - `maxRetries` (2): reads (GET) are retried on connection failures and on 429, 502, 503 and 504.
   429 and 503 wait for `Retry-After` (at most 30 s); otherwise 0.5 s, 1 s, 2 s, ... Uploads,

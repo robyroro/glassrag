@@ -17,11 +17,11 @@ test("saving system removes the attribute and the stored value", () => {
   saveTheme("dark");
   saveTheme("system");
   expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
-  expect(localStorage.getItem("rag-engine.theme")).toBeNull();
+  expect(localStorage.getItem("glassrag.theme")).toBeNull();
 });
 
 test("an unknown stored value falls back to system", () => {
-  localStorage.setItem("rag-engine.theme", "sepia");
+  localStorage.setItem("glassrag.theme", "sepia");
   expect(readTheme()).toBe("system");
   applyTheme(readTheme());
   expect(document.documentElement.hasAttribute("data-theme")).toBe(false);

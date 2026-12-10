@@ -69,7 +69,7 @@ function snapshot(revision: number) {
     embedding: { provider: "hash", model: "h" },
     reranker: null,
     generation: null,
-    rag_engine: "0.1.0",
+    glassrag: "0.1.0",
   };
 }
 

@@ -8,9 +8,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from helpers import FakeGenerator, make_docx, make_engine, make_pdf
-from rag_engine import RAGEngine
-from rag_engine.core.errors import (
+from glassrag import RAGEngine
+from glassrag.core.errors import (
     CollectionNotFoundError,
     ConfigurationError,
     ConflictError,
@@ -19,9 +18,10 @@ from rag_engine.core.errors import (
     InvalidInputError,
     RerankerError,
 )
-from rag_engine.core.models import AnswerStatus, ChatMessage, IngestionStatus, RetrievalMode
-from rag_engine.core.protocols import VectorRecord
-from rag_engine.embeddings.providers import HashingEmbedder
+from glassrag.core.models import AnswerStatus, ChatMessage, IngestionStatus, RetrievalMode
+from glassrag.core.protocols import VectorRecord
+from glassrag.embeddings.providers import HashingEmbedder
+from helpers import FakeGenerator, make_docx, make_engine, make_pdf
 
 TCP = b"# Networking\n\n## Resets\n\nA peer resets a TCP connection with an RST segment. Sockets report ECONNRESET.\n"
 WAL = b"SQLite WAL mode lets readers continue while a writer appends to the write-ahead log."
@@ -80,7 +80,7 @@ class TestIngestion:
         assert all(h.chunk.metadata.document_version == 2 for h in hits)
 
     def test_failures_are_isolated(self, engine: RAGEngine) -> None:
-        from rag_engine.engine import IngestionSource
+        from glassrag.engine import IngestionSource
 
         report = engine.ingest_sources(
             "docs",

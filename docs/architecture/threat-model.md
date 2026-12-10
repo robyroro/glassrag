@@ -1,6 +1,6 @@
 # Threat model
 
-Scope: rag-engine 0.9.0 as a library, CLI and API server (one process, or several sharing a
+Scope: glassrag 0.9.0 as a library, CLI and API server (one process, or several sharing a
 PostgreSQL metadata store and a Qdrant server or pgvector). This document lists the assets,
 trust boundaries and threats we design against, what is implemented, and what is not.
 

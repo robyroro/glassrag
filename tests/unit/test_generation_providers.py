@@ -8,11 +8,11 @@ from collections.abc import Callable
 import httpx
 import pytest
 
-from rag_engine.config import GenerationSettings, load_settings
-from rag_engine.core.errors import ConfigurationError, GenerationError
-from rag_engine.core.models import ChatMessage, GenerationOptions
-from rag_engine.factory import build_generator
-from rag_engine.generation.providers import AnthropicProvider, OllamaProvider, OpenAIChatProvider
+from glassrag.config import GenerationSettings, load_settings
+from glassrag.core.errors import ConfigurationError, GenerationError
+from glassrag.core.models import ChatMessage, GenerationOptions
+from glassrag.factory import build_generator
+from glassrag.generation.providers import AnthropicProvider, OllamaProvider, OpenAIChatProvider
 
 MESSAGES = [ChatMessage(role="system", content="rules"), ChatMessage(role="user", content="hi")]
 OPTIONS = GenerationOptions(temperature=0.1, max_tokens=50)
@@ -316,7 +316,7 @@ class TestFactory:
             )
 
     def test_local_hosts_from_the_environment(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("RAG_ENGINE_GENERATION__LOCAL_HOSTS", '["ollama", "llm.internal"]')
+        monkeypatch.setenv("GLASSRAG_GENERATION__LOCAL_HOSTS", '["ollama", "llm.internal"]')
         assert load_settings(None).generation.local_hosts == ["ollama", "llm.internal"]
 
     @pytest.mark.parametrize("host", ["", "http://ollama", "ollama:11434", "two words"])

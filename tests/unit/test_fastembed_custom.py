@@ -9,10 +9,10 @@ import pytest
 
 fastembed = pytest.importorskip("fastembed")
 
-from rag_engine.config import Settings  # noqa: E402
-from rag_engine.core.errors import ConfigurationError  # noqa: E402
-from rag_engine.embeddings.providers import FastEmbedProvider  # noqa: E402
-from rag_engine.factory import build_embedder  # noqa: E402
+from glassrag.config import Settings  # noqa: E402
+from glassrag.core.errors import ConfigurationError  # noqa: E402
+from glassrag.embeddings.providers import FastEmbedProvider  # noqa: E402
+from glassrag.factory import build_embedder  # noqa: E402
 
 
 class FakeTextEmbedding:

@@ -1,11 +1,11 @@
 # Python client
 
-`rag_engine.client` talks to a rag-engine server over its REST API. It ships with the
-`rag-engine` package (`pip install rag-engine`) and returns the same models as the in-process
+`glassrag.client` talks to a glassrag server over its REST API. It ships with the
+`glassrag` package (`pip install glassrag`) and returns the same models as the in-process
 `RAGEngine`: `Answer`, `RetrievalResult`, `CollectionInfo`, `Document`, `QueryEvent`.
 
 ```python
-from rag_engine.client import Client
+from glassrag.client import Client
 
 with Client("http://127.0.0.1:8000", api_key="...") as rag:
     rag.collections.create("handbook")
@@ -21,7 +21,7 @@ with Client("http://127.0.0.1:8000", api_key="...") as rag:
 `Client(base_url, *, api_key=None, timeout=30.0, stream_timeout=None, max_retries=2,
 headers=None, http_client=None)`
 
-- `api_key` defaults to the `RAG_ENGINE_API_KEY` environment variable and is sent as
+- `api_key` defaults to the `GLASSRAG_API_KEY` environment variable and is sent as
   `Authorization: Bearer`. Pass `api_key=""` to send no key even when the variable is set.
 - `timeout` applies to each request; `stream_timeout` is the longest wait between two events of
   a streamed answer (no limit by default, since a slow model can pause).
@@ -128,7 +128,7 @@ progress on a server; starting another raises `ApiError` with `code == "evaluati
 | `StreamError` | a streamed answer failed after it started (an `ApiError` with status 200) |
 | `WaitTimeoutError` | `wait` ran out of time; `last` holds the last state read |
 
-All derive from `rag_engine.RagEngineError`. Compare `code` with the codes listed in
+All derive from `glassrag.RagEngineError`. Compare `code` with the codes listed in
 [the REST reference](../api/rest.md), for example `collection_not_found` or `evaluation_busy`.
 `request_id` matches the server's logs.
 
@@ -144,7 +144,7 @@ evaluation runs are never retried automatically.
 `AsyncClient` has the same methods as coroutines:
 
 ```python
-from rag_engine.client import AsyncClient
+from glassrag.client import AsyncClient
 
 async with AsyncClient("http://127.0.0.1:8000") as rag:
     answer = await rag.query("Is PUT idempotent?", "handbook")

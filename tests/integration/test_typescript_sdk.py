@@ -12,10 +12,10 @@ pytest.importorskip("fastapi")
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from glassrag.api.app import create_app
+from glassrag.config import ApiSettings
+from glassrag.engine import RAGEngine
 from helpers import FakeGenerator, make_engine
-from rag_engine.api.app import create_app
-from rag_engine.config import ApiSettings
-from rag_engine.engine import RAGEngine
 
 ROOT = Path(__file__).resolve().parents[2]
 SDK_CLIENT = ROOT / "sdk" / "typescript" / "src" / "client.ts"

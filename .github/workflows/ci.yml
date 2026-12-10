@@ -72,7 +72,7 @@ jobs:
           uv sync --locked
           uv run python tests/e2e/serve_console.py --port 8766 > "$RUNNER_TEMP/server.log" 2>&1 &
           for _ in $(seq 60); do curl -sf http://127.0.0.1:8766/api/v1/health > /dev/null && break; sleep 1; done
-          RAG_ENGINE_URL=http://127.0.0.1:8766 npm --prefix sdk/typescript test -- test/integration.test.ts
+          GLASSRAG_URL=http://127.0.0.1:8766 npm --prefix sdk/typescript test -- test/integration.test.ts
         working-directory: .
       - if: failure()
         run: cat "$RUNNER_TEMP/server.log" || true
@@ -160,9 +160,9 @@ jobs:
       # tests still use SQLite, and the vector store contract runs against pgvector too.
       - run: uv run pytest
         env:
-          RAG_ENGINE_TEST_POSTGRES_DSN: postgresql://rag:rag@127.0.0.1:5432/rag_test
-          RAG_ENGINE_TEST_STORE: postgres
-          RAG_ENGINE_TEST_VECTORS: pgvector
+          GLASSRAG_TEST_POSTGRES_DSN: postgresql://rag:rag@127.0.0.1:5432/rag_test
+          GLASSRAG_TEST_STORE: postgres
+          GLASSRAG_TEST_VECTORS: pgvector
 
   build:
     name: Build and install
@@ -186,9 +186,9 @@ jobs:
         run: |
           uv venv /tmp/wheel-env
           uv pip install --python /tmp/wheel-env "$(ls dist/*.whl)[all]"
-          /tmp/wheel-env/bin/rag-engine --version
+          /tmp/wheel-env/bin/glassrag --version
       - name: Build the container image
-        run: docker build --tag rag-engine:ci .
+        run: docker build --tag glassrag:ci .
       - name: Smoke-test the Docker Compose deployment
         run: |
           docker compose up --detach --build --wait

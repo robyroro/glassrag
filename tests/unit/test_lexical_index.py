@@ -13,12 +13,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from glassrag import RAGEngine
+from glassrag.core.models import Candidate, MetadataFilter
+from glassrag.retrieval.lexical_index import BM25Index
+from glassrag.retrieval.retrievers import BM25Retriever, rank_candidates
+from glassrag.storage.sqlite import MIGRATIONS, LexicalSnapshot, SQLiteStore
 from helpers import make_engine, open_second_store, raw_rows
-from rag_engine import RAGEngine
-from rag_engine.core.models import Candidate, MetadataFilter
-from rag_engine.retrieval.lexical_index import BM25Index
-from rag_engine.retrieval.retrievers import BM25Retriever, rank_candidates
-from rag_engine.storage.sqlite import MIGRATIONS, LexicalSnapshot, SQLiteStore
 
 WORDS = [f"w{i}" for i in range(40)]
 

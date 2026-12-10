@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from rag_engine.core.models import CollectionInfo, QueryEvent
+from glassrag.core.models import CollectionInfo, QueryEvent
 
 
 def test_query_event_lives_in_the_core_models() -> None:
-    from rag_engine.engine import QueryEvent as FromEngine
+    from glassrag.engine import QueryEvent as FromEngine
 
     assert FromEngine is QueryEvent
     event = QueryEvent("delta", "text")

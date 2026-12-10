@@ -1,6 +1,6 @@
 """Index the sample documents on a running server, ask a question and stream an answer.
 
-rag-engine serve            # in another terminal
+glassrag serve            # in another terminal
 python examples/sdk_quickstart.py
 """
 
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from rag_engine.client import ApiError, Client
+from glassrag.client import ApiError, Client
 
 SAMPLES = Path(__file__).parent / "sample-docs"
 

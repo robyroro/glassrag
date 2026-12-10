@@ -1,4 +1,4 @@
-# MIRACL v1.0 (sw), dev split, full corpus. Fetch with: rag-engine benchmark datasets fetch miracl-sw
+# MIRACL v1.0 (sw), dev split, full corpus. Fetch with: glassrag benchmark datasets fetch miracl-sw
 extends = "_multilingual.toml"
 name = "miracl-sw"
 dataset = "../../datasets/miracl-sw"

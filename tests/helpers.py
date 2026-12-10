@@ -5,12 +5,12 @@ store replaces Qdrant, and generation uses a scripted fake provider. Tests that 
 or services carry the ``models``, ``ollama`` or ``qdrant_server`` markers and are skipped unless
 explicitly selected with ``-m``.
 
-The metadata store is SQLite. With ``RAG_ENGINE_TEST_POSTGRES_DSN`` set, the PostgreSQL store
+The metadata store is SQLite. With ``GLASSRAG_TEST_POSTGRES_DSN`` set, the PostgreSQL store
 tests run against that database (each test in its own schema, dropped at the end of the session),
-and ``RAG_ENGINE_TEST_STORE=postgres`` makes every engine built by ``make_engine`` use PostgreSQL.
-``RAG_ENGINE_TEST_VECTORS=pgvector`` makes those engines keep their vectors in that database too
+and ``GLASSRAG_TEST_STORE=postgres`` makes every engine built by ``make_engine`` use PostgreSQL.
+``GLASSRAG_TEST_VECTORS=pgvector`` makes those engines keep their vectors in that database too
 (it needs the pgvector extension). The variables are read once at import, before the hermetic
-environment fixture clears ``RAG_ENGINE_*`` variables.
+environment fixture clears ``GLASSRAG_*`` variables.
 """
 
 from __future__ import annotations
@@ -21,36 +21,36 @@ import uuid
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 
-from rag_engine import RAGEngine
-from rag_engine.config import Settings
-from rag_engine.core.models import (
+from glassrag import RAGEngine
+from glassrag.config import Settings
+from glassrag.core.models import (
     ChatMessage,
     GenerationChunk,
     GenerationOptions,
     GenerationResult,
     TokenUsage,
 )
-from rag_engine.embeddings.providers import HashingEmbedder
-from rag_engine.storage.metadata import MetadataStore, PostgresStore, SQLiteStore
-from rag_engine.storage.pgvector import PgVectorStore
-from rag_engine.storage.vectors import InMemoryVectorStore
+from glassrag.embeddings.providers import HashingEmbedder
+from glassrag.storage.metadata import MetadataStore, PostgresStore, SQLiteStore
+from glassrag.storage.pgvector import PgVectorStore
+from glassrag.storage.vectors import InMemoryVectorStore
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SMOKE_DATASET = REPO_ROOT / "benchmarks" / "datasets" / "smoke"
 SAMPLE_DOCS = REPO_ROOT / "examples" / "sample-docs"
 
-TEST_POSTGRES_DSN = os.environ.get("RAG_ENGINE_TEST_POSTGRES_DSN") or None
-TEST_STORE = os.environ.get("RAG_ENGINE_TEST_STORE", "sqlite")
+TEST_POSTGRES_DSN = os.environ.get("GLASSRAG_TEST_POSTGRES_DSN") or None
+TEST_STORE = os.environ.get("GLASSRAG_TEST_STORE", "sqlite")
 TEST_SCHEMA_PREFIX = "rag_test_"
 if TEST_STORE not in ("sqlite", "postgres"):
-    raise RuntimeError("RAG_ENGINE_TEST_STORE must be 'sqlite' or 'postgres'")
+    raise RuntimeError("GLASSRAG_TEST_STORE must be 'sqlite' or 'postgres'")
 if TEST_STORE == "postgres" and TEST_POSTGRES_DSN is None:
-    raise RuntimeError("RAG_ENGINE_TEST_STORE=postgres needs RAG_ENGINE_TEST_POSTGRES_DSN")
-TEST_VECTORS = os.environ.get("RAG_ENGINE_TEST_VECTORS", "memory")
+    raise RuntimeError("GLASSRAG_TEST_STORE=postgres needs GLASSRAG_TEST_POSTGRES_DSN")
+TEST_VECTORS = os.environ.get("GLASSRAG_TEST_VECTORS", "memory")
 if TEST_VECTORS not in ("memory", "pgvector"):
-    raise RuntimeError("RAG_ENGINE_TEST_VECTORS must be 'memory' or 'pgvector'")
+    raise RuntimeError("GLASSRAG_TEST_VECTORS must be 'memory' or 'pgvector'")
 if TEST_VECTORS == "pgvector" and TEST_POSTGRES_DSN is None:
-    raise RuntimeError("RAG_ENGINE_TEST_VECTORS=pgvector needs RAG_ENGINE_TEST_POSTGRES_DSN")
+    raise RuntimeError("GLASSRAG_TEST_VECTORS=pgvector needs GLASSRAG_TEST_POSTGRES_DSN")
 
 
 def new_postgres_schema() -> str:
@@ -60,7 +60,7 @@ def new_postgres_schema() -> str:
 def make_postgres_store(schema: str | None = None) -> PostgresStore:
     """A PostgreSQL store in a fresh schema (or ``schema``, to open a second connection)."""
     if TEST_POSTGRES_DSN is None:
-        raise RuntimeError("RAG_ENGINE_TEST_POSTGRES_DSN is not set")
+        raise RuntimeError("GLASSRAG_TEST_POSTGRES_DSN is not set")
     return PostgresStore(TEST_POSTGRES_DSN, schema=schema or new_postgres_schema())
 
 
@@ -78,7 +78,7 @@ def pgvector_available() -> bool:
 def make_pgvector_store(index: str = "hnsw", schema: str | None = None) -> PgVectorStore:
     """A pgvector store in a fresh schema (dropped with the other test schemas)."""
     if TEST_POSTGRES_DSN is None:
-        raise RuntimeError("RAG_ENGINE_TEST_POSTGRES_DSN is not set")
+        raise RuntimeError("GLASSRAG_TEST_POSTGRES_DSN is not set")
     return PgVectorStore(
         TEST_POSTGRES_DSN,
         schema=schema or new_postgres_schema(),

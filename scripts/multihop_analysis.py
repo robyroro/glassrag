@@ -7,7 +7,7 @@ manifest abbreviates the home directory as ``~``). For each variant and question
 complete@10, recall@10 and the answer scores; for multi-step variants the share of questions that
 ran a follow-up round, the stop reasons and the follow-up generation latency; for each ``--pair``
 the questions where the second variant gained or lost a complete retrieval. Paired significance
-tests come from ``rag-engine benchmark compare``.
+tests come from ``glassrag benchmark compare``.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
-from rag_engine.evaluation.datasets import load_beir
+from glassrag.evaluation.datasets import load_beir
 
 METRICS = ("complete@10", "recall@10", "complete@5")
 ANSWERS = ("contains_answer", "token_f1", "exact_match")

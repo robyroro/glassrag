@@ -15,7 +15,7 @@ import argparse
 import csv
 from pathlib import Path
 
-from rag_engine.evaluation.datasets import EvalDataset, load_beir
+from glassrag.evaluation.datasets import EvalDataset, load_beir
 
 EVALUATION = (500, 13)  # max_queries, seed of the evaluation configs
 DEVELOPMENT = (1000, 7)  # sample size, seed of the development probes

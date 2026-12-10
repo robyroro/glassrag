@@ -1,6 +1,6 @@
 # Licensing of dependencies and models
 
-rag-engine is licensed under Apache-2.0. Dependencies were reviewed on 2026-11-29 with
+glassrag is licensed under Apache-2.0. Dependencies were reviewed on 2026-11-29 with
 `pip-licenses` against the locked environment (`uv.lock`); CI fails on GPL/AGPL licenses.
 
 ## Runtime dependencies
@@ -26,7 +26,7 @@ rag-engine is licensed under Apache-2.0. Dependencies were reviewed on 2026-11-2
 | fastapi, uvicorn, python-multipart (extra) | MIT / BSD-3-Clause / Apache-2.0 | API server |
 
 A few transitive packages are under MPL-2.0 (certifi, tqdm, pathspec). They are used unmodified,
-which is compatible with distributing rag-engine under Apache-2.0.
+which is compatible with distributing glassrag under Apache-2.0.
 
 ## Models (downloaded at runtime, not redistributed)
 

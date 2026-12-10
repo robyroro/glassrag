@@ -1,22 +1,22 @@
 from __future__ import annotations
 
-from rag_engine.config import ContextSettings
-from rag_engine.context.assembler import ContextAssembler, truncate_to_tokens
-from rag_engine.core.models import (
+from glassrag.config import ContextSettings
+from glassrag.context.assembler import ContextAssembler, truncate_to_tokens
+from glassrag.core.models import (
     AnswerStatus,
     ChunkMetadata,
     DocumentChunk,
     RetrievedChunk,
     SourceLocation,
 )
-from rag_engine.core.tokens import RegexTokenCounter
-from rag_engine.grounding.citations import (
+from glassrag.core.tokens import RegexTokenCounter
+from glassrag.grounding.citations import (
     check_grounding,
     extract_markers,
     is_abstention,
     select_excerpt,
 )
-from rag_engine.grounding.prompts import build_messages, format_sources
+from glassrag.grounding.prompts import build_messages, format_sources
 
 COUNTER = RegexTokenCounter()
 
@@ -176,7 +176,7 @@ class TestLexicalSupport:
         assert wrong.citations[0].lexical_support == 0.0
 
     def test_marker_before_sentence_and_no_terms(self) -> None:
-        from rag_engine.grounding.citations import lexical_support
+        from glassrag.grounding.citations import lexical_support
 
         ctx = assembler().assemble([hit(1, "The b parameter controls length normalization.")])
         check = check_grounding("[1] The b parameter controls normalization.", ctx, "q")

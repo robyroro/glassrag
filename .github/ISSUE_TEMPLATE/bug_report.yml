@@ -19,7 +19,7 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Output of `rag-engine --version` and `rag-engine doctor --json` (remove anything private).
+      description: Output of `glassrag --version` and `glassrag doctor --json` (remove anything private).
       render: shell
   - type: markdown
     attributes:

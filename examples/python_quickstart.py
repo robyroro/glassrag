@@ -5,15 +5,15 @@ Run from the repository root:
     uv run python examples/python_quickstart.py
 
 Retrieval works with the default local models. Answer generation runs only if a generation
-provider is configured (for example RAG_ENGINE_GENERATION__PROVIDER=ollama and
-RAG_ENGINE_GENERATION__MODEL=qwen2.5:3b).
+provider is configured (for example GLASSRAG_GENERATION__PROVIDER=ollama and
+GLASSRAG_GENERATION__MODEL=qwen2.5:3b).
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from rag_engine import RAGEngine, load_settings
+from glassrag import RAGEngine, load_settings
 
 SAMPLES = Path(__file__).parent / "sample-docs"
 

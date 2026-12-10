@@ -1,4 +1,4 @@
-# BEIR ArguAna, test split. Fetch with: rag-engine benchmark datasets fetch arguana
+# BEIR ArguAna, test split. Fetch with: glassrag benchmark datasets fetch arguana
 # Most queries are themselves corpus documents; retrieving the argument itself is not a hit.
 extends = "_english.toml"
 name = "arguana"

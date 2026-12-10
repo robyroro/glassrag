@@ -5,7 +5,7 @@ test("the key lives in sessionStorage only", () => {
   expect(getApiKey()).toBeNull();
   setApiKey("  secret-key  ");
   expect(getApiKey()).toBe("secret-key");
-  expect(sessionStorage.getItem("rag-engine.api-key")).toBe("secret-key");
+  expect(sessionStorage.getItem("glassrag.api-key")).toBe("secret-key");
   expect(localStorage.length).toBe(0);
 });
 

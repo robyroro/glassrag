@@ -5,7 +5,7 @@ from __future__ import annotations
 import subprocess
 import sys
 
-from rag_engine import client
+from glassrag import client
 
 
 def test_public_names() -> None:
@@ -16,8 +16,8 @@ def test_public_names() -> None:
 
 def test_importing_the_client_does_not_load_the_engine() -> None:
     code = (
-        "import sys, rag_engine.client;"
-        "print('numpy' in sys.modules, 'rag_engine.engine' in sys.modules)"
+        "import sys, glassrag.client;"
+        "print('numpy' in sys.modules, 'glassrag.engine' in sys.modules)"
     )
     result = subprocess.run(  # noqa: S603 - a fixed command with the test's own interpreter
         [sys.executable, "-c", code], capture_output=True, text=True, check=True

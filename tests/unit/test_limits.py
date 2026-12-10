@@ -16,8 +16,7 @@ from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 
-from helpers import TEST_POSTGRES_DSN, make_postgres_store
-from rag_engine.api.limits import (
+from glassrag.api.limits import (
     ConcurrencyLimiter,
     IngestionQueue,
     QueueFullError,
@@ -26,10 +25,11 @@ from rag_engine.api.limits import (
     RequestLimits,
     seconds_until_midnight,
 )
-from rag_engine.api.security import RateLimiter
-from rag_engine.core.errors import PayloadTooLargeError
-from rag_engine.storage.metadata import MetadataStore
-from rag_engine.storage.sqlite import SQLiteStore
+from glassrag.api.security import RateLimiter
+from glassrag.core.errors import PayloadTooLargeError
+from glassrag.storage.metadata import MetadataStore
+from glassrag.storage.sqlite import SQLiteStore
+from helpers import TEST_POSTGRES_DSN, make_postgres_store
 
 # -- middleware ------------------------------------------------------------------------------
 

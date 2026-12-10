@@ -3,7 +3,7 @@
 A summary of how related open-source projects approach retrieval, written to position this
 project. It is based on the projects' public documentation and general familiarity, not on a
 fresh code audit; details change quickly, so verify against current releases before relying on
-any specific claim. No code from these projects is used in rag-engine.
+any specific claim. No code from these projects is used in glassrag.
 
 | Project | What it is | Relevant patterns | Trade-offs we noted |
 |---|---|---|---|
@@ -25,9 +25,9 @@ any specific claim. No code from these projects is used in rag-engine.
   configuration change.
 - Defaults that call hosted models, so document text leaves the machine unexpectedly.
 
-## Where rag-engine differs
+## Where glassrag differs
 
-The goal is not feature parity. rag-engine is a focused engine with: explicit traces for every
+The goal is not feature parity. glassrag is a focused engine with: explicit traces for every
 retrieval stage, citation validation and abstention as part of the core, deterministic and
 reproducible evaluation reports, local-first defaults with explicit remote opt-in, and a small
 dependency surface. Whether these choices produce better results than other systems is an

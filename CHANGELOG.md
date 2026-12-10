@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Renamed to glassrag** (breaking; the name `rag-engine` is taken on PyPI). The Python package
+  and distribution are `glassrag` (`import glassrag`), the command is `glassrag`, environment
+  variables use the prefix `GLASSRAG_`, the config file is `glassrag.toml`, the default data
+  directory is `.glassrag`, the TypeScript SDK is `glassrag-client` and the repository is
+  `robyroro/glassrag`. Storage names keep their old prefix so existing databases keep working:
+  the PostgreSQL schema `rag_engine`, the pgvector schema `rag_engine_vectors` and the vector
+  collection prefix `rag_engine_`. The classes `RAGEngine`, `RagEngineError` and
+  `RagEngineClient` keep their names. To upgrade, rename `rag-engine.toml` and `.rag-engine` and
+  the `RAG_ENGINE_*` variables.
+- The README is shorter, with a results summary; the detailed results moved to
+  `docs/research/results.md`.
+
 ### Added
 
 - `scripts/hotpotqa_fresh_split.py` writes the HotpotQA dev questions outside every sample used

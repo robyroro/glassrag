@@ -8,11 +8,11 @@ from typing import Any
 import httpx
 import pytest
 
-from rag_engine.config import GenerationSettings
-from rag_engine.core.errors import ConfigurationError, GenerationError
-from rag_engine.core.models import ChatMessage, GenerationOptions
-from rag_engine.factory import build_generator
-from rag_engine.generation.providers import GeminiProvider, LlamaCppProvider, VLLMProvider
+from glassrag.config import GenerationSettings
+from glassrag.core.errors import ConfigurationError, GenerationError
+from glassrag.core.models import ChatMessage, GenerationOptions
+from glassrag.factory import build_generator
+from glassrag.generation.providers import GeminiProvider, LlamaCppProvider, VLLMProvider
 
 MESSAGES = [
     ChatMessage(role="system", content="rules"),

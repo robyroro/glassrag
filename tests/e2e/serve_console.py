@@ -19,8 +19,8 @@ sys.path.insert(0, str(TESTS))
 
 import uvicorn  # noqa: E402
 
+from glassrag.api.app import create_app  # noqa: E402
 from helpers import FakeGenerator, make_engine  # noqa: E402
-from rag_engine.api.app import create_app  # noqa: E402
 
 
 def main() -> None:

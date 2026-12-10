@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from rag_engine.evaluation.evidence import (
+from glassrag.evaluation.evidence import (
     LocatedEvidence,
     SelectedChunk,
     coverage,

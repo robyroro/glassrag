@@ -1,7 +1,7 @@
 # Graph expansion placement on MuSiQue-Ans (dev, pooled), retrieval only. No model is needed.
-# Fetch the dataset with: rag-engine benchmark datasets fetch musique
+# Fetch the dataset with: glassrag benchmark datasets fetch musique
 #
-#   rag-engine benchmark run benchmarks/configurations/graph/musique-placement.toml
+#   glassrag benchmark run benchmarks/configurations/graph/musique-placement.toml
 #
 # Same sample, embedding model and retrieval as multihop/musique-graph.toml (500
 # questions, seed 13, hybrid, top_k = 10).

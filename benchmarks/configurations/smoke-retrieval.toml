@@ -1,7 +1,7 @@
 # Retrieval comparison on the bundled smoke corpus (17 documents, 27 judged queries).
 # The corpus is tiny: use it to check that the pipeline and metrics behave, not to rank methods.
 #
-#   rag-engine benchmark run benchmarks/configurations/smoke-retrieval.toml
+#   glassrag benchmark run benchmarks/configurations/smoke-retrieval.toml
 
 name = "smoke-retrieval"
 dataset = "../datasets/smoke"

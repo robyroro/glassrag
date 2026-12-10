@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from rag_engine.core.errors import InvalidInputError
-from rag_engine.evaluation.answers import summarize_answers
-from rag_engine.evaluation.entailment_eval import (
+from glassrag.core.errors import InvalidInputError
+from glassrag.evaluation.answers import summarize_answers
+from glassrag.evaluation.entailment_eval import (
     auroc,
     balanced_accuracy,
     best_threshold,
@@ -22,7 +22,7 @@ from rag_engine.evaluation.entailment_eval import (
     nli_checker,
     render,
 )
-from rag_engine.grounding.entailment import EntailmentScore
+from glassrag.grounding.entailment import EntailmentScore
 
 
 def test_auroc_handles_ties_and_degenerate_labels() -> None:

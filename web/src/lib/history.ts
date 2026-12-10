@@ -7,7 +7,7 @@ export interface HistoryEntry {
   at: string;
 }
 
-const STORAGE_KEY = "rag-engine.query-history";
+const STORAGE_KEY = "glassrag.query-history";
 export const HISTORY_LIMIT = 20;
 
 export function readHistory(): HistoryEntry[] {

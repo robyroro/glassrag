@@ -1,8 +1,8 @@
 # Multi-step retrieval on MuSiQue-Ans (dev, pooled), with two local models (Ollama).
-# Fetch the dataset with: rag-engine benchmark datasets fetch musique
+# Fetch the dataset with: glassrag benchmark datasets fetch musique
 # Requires `ollama serve` with qwen2.5:3b and qwen2.5:7b pulled. No data leaves the machine.
 #
-#   rag-engine benchmark run benchmarks/configurations/multihop/musique-multistep.toml
+#   glassrag benchmark run benchmarks/configurations/multihop/musique-multistep.toml
 #
 # Every question searches the whole pooled corpus (21,100 paragraphs) and needs two, three or four
 # supporting paragraphs. Each model answers once with single-step retrieval and twice with

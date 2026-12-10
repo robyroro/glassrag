@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from rag_engine.client._sse import ServerEvent, SseParser
-from rag_engine.client._stream import StreamState
-from rag_engine.client._uploads import multipart
-from rag_engine.client.errors import StreamError
+from glassrag.client._sse import ServerEvent, SseParser
+from glassrag.client._stream import StreamState
+from glassrag.client._uploads import multipart
+from glassrag.client.errors import StreamError
 
 
 def test_parts_from_paths_tuples_and_open_files(tmp_path: Path) -> None:

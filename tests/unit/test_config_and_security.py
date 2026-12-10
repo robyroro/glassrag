@@ -5,41 +5,41 @@ from pathlib import Path
 
 import pytest
 
-from rag_engine.api.security import (
+from glassrag.api.security import (
     AuthenticationError,
     Authenticator,
     RateLimiter,
     check_bind_safety,
     hash_key,
 )
-from rag_engine.config import ApiSettings, ChunkingSettings, load_settings
-from rag_engine.core.errors import AccessDeniedError, ConfigurationError
-from rag_engine.observability.logging import RedactingFilter, redact
+from glassrag.config import ApiSettings, ChunkingSettings, load_settings
+from glassrag.core.errors import AccessDeniedError, ConfigurationError
+from glassrag.observability.logging import RedactingFilter, redact
 
 
 class TestConfig:
     def test_toml_env_and_relative_data_dir(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        config = tmp_path / "conf" / "rag-engine.toml"
+        config = tmp_path / "conf" / "glassrag.toml"
         config.parent.mkdir()
         config.write_text(
             'data_dir = "store"\n[retrieval]\ntop_k = 7\nmode = "sparse"\n', encoding="utf-8"
         )
-        monkeypatch.setenv("RAG_ENGINE_RETRIEVAL__TOP_K", "9")
+        monkeypatch.setenv("GLASSRAG_RETRIEVAL__TOP_K", "9")
         settings = load_settings(config)
         assert settings.retrieval.top_k == 9  # environment wins over the file
         assert settings.retrieval.mode.value == "sparse"
         assert settings.data_dir == config.parent.resolve() / "store"
 
     def test_invalid_values_raise_configuration_error(self, tmp_path: Path) -> None:
-        config = tmp_path / "rag-engine.toml"
+        config = tmp_path / "glassrag.toml"
         config.write_text("[retrieval]\ntop_k = 0\n", encoding="utf-8")
         with pytest.raises(ConfigurationError):
             load_settings(config)
 
     def test_unknown_keys_are_rejected(self, tmp_path: Path) -> None:
-        config = tmp_path / "rag-engine.toml"
+        config = tmp_path / "glassrag.toml"
         config.write_text("[retrieval]\ntopk = 3\n", encoding="utf-8")
         with pytest.raises(ConfigurationError):
             load_settings(config)
@@ -120,7 +120,7 @@ class TestRedaction:
 
     def test_filter_rewrites_records(self) -> None:
         record = logging.LogRecord(
-            "rag_engine",
+            "glassrag",
             logging.INFO,
             __file__,
             1,

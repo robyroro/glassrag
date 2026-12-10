@@ -24,15 +24,15 @@ from typing import Any
 
 import numpy as np
 
-from rag_engine import RAGEngine
-from rag_engine.core.models import Candidate
-from rag_engine.embeddings.providers import HashingEmbedder
-from rag_engine.engine import IngestionSource
-from rag_engine.evaluation.datasets import load_beir
-from rag_engine.evaluation.runner import _IsolatedSettings, _rss_mb
-from rag_engine.retrieval.retrievers import BM25Retriever, rank_candidates
-from rag_engine.storage.sqlite import SQLiteStore
-from rag_engine.storage.vectors import InMemoryVectorStore
+from glassrag import RAGEngine
+from glassrag.core.models import Candidate
+from glassrag.embeddings.providers import HashingEmbedder
+from glassrag.engine import IngestionSource
+from glassrag.evaluation.datasets import load_beir
+from glassrag.evaluation.runner import _IsolatedSettings, _rss_mb
+from glassrag.retrieval.retrievers import BM25Retriever, rank_candidates
+from glassrag.storage.sqlite import SQLiteStore
+from glassrag.storage.vectors import InMemoryVectorStore
 
 COLLECTION = "bench"
 

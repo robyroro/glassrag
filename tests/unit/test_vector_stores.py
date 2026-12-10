@@ -1,8 +1,8 @@
 """The vector store contract, run against every store available here.
 
 The in-memory store always runs; embedded Qdrant when ``qdrant-client`` is installed; pgvector
-(with an HNSW index and with exact search) when ``RAG_ENGINE_TEST_POSTGRES_DSN`` names a database
-that provides the extension. With ``RAG_ENGINE_TEST_VECTORS=pgvector`` a missing extension fails
+(with an HNSW index and with exact search) when ``GLASSRAG_TEST_POSTGRES_DSN`` names a database
+that provides the extension. With ``GLASSRAG_TEST_VECTORS=pgvector`` a missing extension fails
 instead of skipping.
 """
 
@@ -16,17 +16,17 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from glassrag.core.errors import ConfigurationError, VectorStoreError
+from glassrag.core.models import DistanceMetric
+from glassrag.core.protocols import VectorRecord, VectorStore
+from glassrag.factory import build_vector_store
+from glassrag.storage.pgvector import vector_literal
+from glassrag.storage.vectors import InMemoryVectorStore
 from helpers import TEST_VECTORS, make_pgvector_store, make_settings, pgvector_available
-from rag_engine.core.errors import ConfigurationError, VectorStoreError
-from rag_engine.core.models import DistanceMetric
-from rag_engine.core.protocols import VectorRecord, VectorStore
-from rag_engine.factory import build_vector_store
-from rag_engine.storage.pgvector import vector_literal
-from rag_engine.storage.vectors import InMemoryVectorStore
 
 PGVECTOR = pgvector_available()
 if TEST_VECTORS == "pgvector" and not PGVECTOR:
-    raise RuntimeError("RAG_ENGINE_TEST_VECTORS=pgvector, but the database has no pgvector")
+    raise RuntimeError("GLASSRAG_TEST_VECTORS=pgvector, but the database has no pgvector")
 needs_pgvector = pytest.mark.skipif(not PGVECTOR, reason="needs a test database with pgvector")
 HAS_QDRANT = importlib.util.find_spec("qdrant_client") is not None
 
@@ -52,7 +52,7 @@ def _open(kind: str, tmp_path: Path) -> VectorStore:
     if kind == "memory":
         return InMemoryVectorStore()
     if kind == "qdrant":
-        from rag_engine.storage.vectors import QdrantVectorStore
+        from glassrag.storage.vectors import QdrantVectorStore
 
         return QdrantVectorStore(path=tmp_path / "qdrant", prefix="t_")
     return make_pgvector_store(index=kind.removeprefix("pgvector-"))
@@ -255,5 +255,5 @@ def test_vector_literal_refuses_non_finite_values() -> None:
 
 def test_factory_needs_a_connection_string(tmp_path: Path) -> None:
     settings = make_settings(tmp_path, vector_store={"provider": "pgvector"})
-    with pytest.raises(ConfigurationError, match="RAG_ENGINE_POSTGRES_DSN"):
+    with pytest.raises(ConfigurationError, match="GLASSRAG_POSTGRES_DSN"):
         build_vector_store(settings)

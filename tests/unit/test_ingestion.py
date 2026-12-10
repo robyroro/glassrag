@@ -6,13 +6,13 @@ import zipfile
 
 import pytest
 
+from glassrag.config import IngestionSettings
+from glassrag.core.errors import DocumentRejectedError, UnsupportedFormatError
+from glassrag.core.models import SegmentKind
+from glassrag.ingestion.detect import DocumentFormat, detect_format
+from glassrag.ingestion.normalize import EmptyDocumentError, normalize_text
+from glassrag.ingestion.parsers import decode_text, parse
 from helpers import make_docx, make_pdf
-from rag_engine.config import IngestionSettings
-from rag_engine.core.errors import DocumentRejectedError, UnsupportedFormatError
-from rag_engine.core.models import SegmentKind
-from rag_engine.ingestion.detect import DocumentFormat, detect_format
-from rag_engine.ingestion.normalize import EmptyDocumentError, normalize_text
-from rag_engine.ingestion.parsers import decode_text, parse
 
 LIMITS = IngestionSettings()
 

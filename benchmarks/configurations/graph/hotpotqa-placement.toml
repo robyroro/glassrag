@@ -1,8 +1,8 @@
 # Graph expansion placement on HotpotQA (distractor dev, pooled), retrieval only.
 # No model is needed.
-# Fetch the dataset with: rag-engine benchmark datasets fetch hotpotqa
+# Fetch the dataset with: glassrag benchmark datasets fetch hotpotqa
 #
-#   rag-engine benchmark run benchmarks/configurations/graph/hotpotqa-placement.toml
+#   glassrag benchmark run benchmarks/configurations/graph/hotpotqa-placement.toml
 #
 # Same sample, embedding model and retrieval as multihop/hotpotqa-graph.toml (500
 # questions, seed 13, hybrid, top_k = 10).

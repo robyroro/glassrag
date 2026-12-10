@@ -6,9 +6,9 @@ from typing import Any
 
 import pytest
 
-from rag_engine import RAGEngine
-from rag_engine.core.errors import DocumentNotFoundError, InvalidInputError, VectorStoreError
-from rag_engine.core.models import RetrievalMode
+from glassrag import RAGEngine
+from glassrag.core.errors import DocumentNotFoundError, InvalidInputError, VectorStoreError
+from glassrag.core.models import RetrievalMode
 
 TEXTS = {
     "a.md": b"# Alpha\n\nRotating API keys every year keeps credentials fresh.",

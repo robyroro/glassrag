@@ -5,15 +5,15 @@ from pathlib import Path
 
 import pytest
 
-from helpers import FakeGenerator, make_engine
-from rag_engine.core.errors import ConfigurationError, ProviderError
-from rag_engine.core.models import ChatMessage
-from rag_engine.engine import RAGEngine
-from rag_engine.retrieval.multistep import (
+from glassrag.core.errors import ConfigurationError, ProviderError
+from glassrag.core.models import ChatMessage
+from glassrag.engine import RAGEngine
+from glassrag.retrieval.multistep import (
     SCORE_KIND,
     fuse_rounds,
     parse_follow_up,
 )
+from helpers import FakeGenerator, make_engine
 
 DOCUMENTS = {
     "film.txt": "Midnight Harbor is a 1998 film directed by Ana Petrescu.",
@@ -61,7 +61,7 @@ def test_parse_follow_up(reply: str, query: str | None, reason: str) -> None:
 
 
 def test_quota_merge_places_follow_up_hits() -> None:
-    from rag_engine.retrieval.multistep import quota_merge
+    from glassrag.retrieval.multistep import quota_merge
 
     engine_hits = {name: _hit(name) for name in "abcdefgxyz"}
     first = [engine_hits[c] for c in "abcdefg"]
@@ -74,7 +74,7 @@ def test_quota_merge_places_follow_up_hits() -> None:
 
 
 def _hit(chunk_id: str):  # type: ignore[no-untyped-def]
-    from rag_engine.core.models import ChunkMetadata, DocumentChunk, RetrievedChunk, SourceLocation
+    from glassrag.core.models import ChunkMetadata, DocumentChunk, RetrievedChunk, SourceLocation
 
     metadata = ChunkMetadata.model_construct(document_id="d", document_title="t",
                                              location=SourceLocation.model_construct())  # fmt: skip
@@ -217,7 +217,7 @@ def test_configured_default_and_missing_generator(tmp_path: Path) -> None:
 
 
 def test_prompt_interleaves_rounds_and_clips_passages(tmp_path: Path) -> None:
-    from rag_engine.retrieval.multistep import follow_up_messages, interleave
+    from glassrag.retrieval.multistep import follow_up_messages, interleave
 
     assert "(none)" in follow_up_messages("q", [], passage_words=10)[-1].content
     engine = _engine(tmp_path, None)

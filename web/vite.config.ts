@@ -5,7 +5,7 @@ export default defineConfig({
   base: "/ui/",
   plugins: [react()],
   build: {
-    outDir: "../src/rag_engine/api/ui_static",
+    outDir: "../src/glassrag/api/ui_static",
     emptyOutDir: true,
     // Fonts and images stay files: the CSP allows no data: fonts and no inline scripts.
     assetsInlineLimit: 0,
