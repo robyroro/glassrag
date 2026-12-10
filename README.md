@@ -466,8 +466,10 @@ question names is never pushed out (`protect_named`):
 
 Both multi-hop gains are significant (p < 0.001), no question type falls, SciFact is identical
 query by query and NFCorpus changes on one query, so graph expansion is now on by default. These
-samples also decided the earlier attempts, so a fresh sample is the cleaner check (experiment
-log, 2026-12-09).
+samples also decided the earlier attempts, so the default was then checked on 1,000 HotpotQA
+questions no experiment had used: complete@5 rose from 0.627 to 0.748 (p < 0.001), bridge
+questions by 14.8 points and comparison questions by 0.5
+([report](benchmarks/reports/20261209T185207Z_hotpotqa-fresh/summary.md); experiment log, 2026-12-10).
 
 **Answerability check on Qasper** (the same 300 questions; before answering, the model is asked
 whether the sources state the answer, and the query abstains if it says no;
