@@ -1,5 +1,9 @@
 # Benchmarks
 
+The [HotpotQA T4 experiments](reports/hotpotqa-t4/README.md) compare answer accuracy
+and citation selection on 1,000 questions. The report links to four Colab notebooks,
+raw predictions and paired comparisons for both retrieval variants.
+
 - `configurations/` — benchmark definitions (TOML). See `docs/guides/evaluation.md`.
   `configurations/suite/` holds the per-dataset configs of the benchmark suite.
 - `suites/` — suite definitions: several benchmarks run as one unit with a combined summary.

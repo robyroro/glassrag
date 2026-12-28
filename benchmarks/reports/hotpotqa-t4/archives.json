@@ -1,0 +1,18 @@
+{
+  "pilot": {
+    "filename": "glassrag_t4_50_6aecdd52aac0.zip",
+    "sha256": "b3979854df8cd345388aca80c17ad13ef472ef8a6d9ac0377a7fae8f24856f65"
+  },
+  "answers": {
+    "filename": "glassrag_t4_1000_b84d1b336102.zip",
+    "sha256": "b9bec7365d8001871f56ae48ab0b5015df6e2ee074ac84f272328a11a36b247a"
+  },
+  "citations": {
+    "filename": "glassrag_citations_t4_1000_feccd2fc15f9.zip",
+    "sha256": "47bad2affe16aa948f3d1ddc0266c54cbc1b9de07f63bd14b4ed69be4a2a2a37"
+  },
+  "dual": {
+    "filename": "glassrag_dual_citations_1000_a8e9b48e4fa9.zip",
+    "sha256": "01b41cab3b51d6befe9ccdcf6d3277fa6d814ccefbd4bf923b7d858f1a376943"
+  }
+}
