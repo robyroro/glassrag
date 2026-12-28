@@ -1,0 +1,65 @@
+{
+  "questions": 50,
+  "unique_prompts": 72,
+  "groups": {
+    "all": {
+      "n": 50,
+      "gains": 1,
+      "losses": 0,
+      "both_right": 9,
+      "both_wrong": 40
+    },
+    "newly_complete": {
+      "n": 4,
+      "gains": 1,
+      "losses": 0,
+      "both_right": 1,
+      "both_wrong": 2
+    },
+    "lost_evidence": {
+      "n": 1,
+      "gains": 0,
+      "losses": 0,
+      "both_right": 0,
+      "both_wrong": 1
+    },
+    "changed_context": {
+      "n": 22,
+      "gains": 1,
+      "losses": 0,
+      "both_right": 3,
+      "both_wrong": 18
+    }
+  },
+  "scores_percent": {
+    "single": {
+      "complete": 64.0,
+      "em": 18.0,
+      "f1": 29.55238095238095,
+      "citation_exact": 8.0,
+      "citation_recall": 32.0,
+      "format_ok": 78.0
+    },
+    "default": {
+      "complete": 70.0,
+      "em": 20.0,
+      "f1": 32.6,
+      "citation_exact": 8.0,
+      "citation_recall": 33.0,
+      "format_ok": 78.0
+    },
+    "delta_pp": {
+      "complete": 6.0,
+      "em": 2.0,
+      "f1": 3.047619047619051,
+      "citation_exact": 0.0,
+      "citation_recall": 1.0,
+      "format_ok": 0.0
+    }
+  },
+  "load_seconds": 707.6599979340001,
+  "inference_seconds": 93.29108585999893,
+  "peak_allocated_gib": 5.490495204925537,
+  "max_input_tokens": 1112,
+  "at_limit": 0
+}
