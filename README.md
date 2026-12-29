@@ -56,6 +56,10 @@ Measured on one CPU-only desktop; every number links to a full report in the
 | Local entailment check for citations | AUROC 0.839 against 0.753 for lexical support (SciFact) |
 | BM25 at 99k chunks | 4.9 ms p50 per query, identical to BM25 computed in SQL |
 
+The [HotpotQA preprint on Zenodo (v2.0)](https://doi.org/10.5281/zenodo.25758014) covers retrieval, answer accuracy and
+citation selection. The [dataset on Hugging Face](https://huggingface.co/datasets/robertvindgardos/glassrag-hotpotqa-results)
+includes the rankings, generated answers and citations for all 1,000 questions.
+
 No claims are made about quality relative to other systems; see
 [Known limitations](#known-limitations).
 
