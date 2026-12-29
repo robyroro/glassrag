@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use this software, please cite it using these metadata."
+message: "If you use glassrag in your research, please cite the following preprint."
 title: "glassrag: a modular retrieval and context engineering engine"
 type: software
 authors:
@@ -12,3 +12,16 @@ keywords:
   - information retrieval
   - hybrid search
   - evaluation
+preferred-citation:
+  type: generic
+  title: "Rule-Based Graph Expansion for Multi-Hop Evidence Retrieval"
+  authors:
+    - family-names: "Vind-Gardoș"
+      given-names: "Robert-Petre"
+      orcid: "https://orcid.org/0009-0003-4136-613X"
+  year: 2026
+  date-published: "2026-12-29"
+  version: "2.0"
+  publisher:
+    name: "Zenodo"
+  doi: "10.5281/zenodo.25758014"
