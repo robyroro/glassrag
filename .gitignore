@@ -23,6 +23,9 @@ benchmarks/datasets/*
 !benchmarks/datasets/README.md
 !benchmarks/datasets/smoke/
 
+# Local preprint builds and dataset exports
+/output/
+
 # Editors and OS
 .idea/
 .vscode/
