@@ -1160,6 +1160,37 @@ questions from 0.942 to 0.947 (+0.5, 1 gained, none lost). MRR@5 and Hit@2 were 
 → 0.910, 0.933). The graph stage took 4.8 ms p50. **The default is confirmed**, with a gain of
 the same size as on the evaluation sample (+12.4 points there).
 
+## 2027-01-01 — Full rerun of the fresh HotpotQA benchmark under 0.10.0 (`20261231T211058Z_hotpotqa-fresh`)
+
+The retrieval rankings in the preprint come from the 0.9.0 report of 2026-12-10. To check that they
+hold for the release the preprint points to, `graph/hotpotqa-fresh.toml` was run again from a clean
+checkout of the `v0.10.0` tag (f177d5a), with a new index over all 66,635 paragraphs. Machine,
+dataset fingerprint, embedding model revision, Python and library versions are those of the first
+run; the recorded settings differ only in paths and in names changed by the move to glassrag.
+
+**All 1,000 rankings are identical in both variants**, in documents and in order, and so is every
+per-query metric: complete@5 is again 0.627 without the graph and 0.748 with it (126 questions
+gained, 5 lost). `scripts/analyze_hotpotqa_preprint.py` gives the same tables on both reports,
+latencies aside. To repeat the comparison:
+
+```bash
+uv run glassrag benchmark compare benchmarks/reports/20261209T185207Z_hotpotqa-fresh \
+  benchmarks/reports/20261231T211058Z_hotpotqa-fresh --metric complete@5
+```
+
+| Time | 0.9.0 | 0.10.0 |
+|---|---:|---:|
+| Retrieval without graph, p50 / p95 | 181.2 / 217.0 ms | 154.8 / 160.4 ms |
+| Retrieval with graph, p50 / p95 | 182.5 / 214.2 ms | 162.2 / 170.0 ms |
+| Graph stage, p50 / p95 | 4.8 / 7.6 ms | 4.6 / 7.3 ms |
+| Graph build, on the first query | 30.3 s | 25.5 s |
+| Indexing | 5,198 s | 4,707 s |
+
+These are single runs with the load on the machine not controlled, so the lower times are not
+evidence that 0.10.0 is faster. The gap between the two retrieval medians moved from 1.3 to 7.3 ms
+while the graph stage itself did not change much, so the stage time is the better measure of what
+graph expansion costs.
+
 ## Next experiments
 
 1. Persist the BM25 arrays across restarts if start-up rebuilds matter for large collections.
