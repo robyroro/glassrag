@@ -193,8 +193,19 @@ single-step and multi-step retrieval on 500 of them. The authors distribute MuSi
 Drive, so the catalog downloads it from a Hugging Face mirror pinned to a commit and verified by
 SHA-256 (a second, independent mirror holds the same file).
 
-Graph expansion is measured on both: `benchmarks/configurations/multihop/musique-graph.toml`
-compares single-step retrieval, graph expansion and graph expansion on top of multi-step retrieval
+`2wikimultihopqa` (fetch it with `glassrag benchmark datasets fetch 2wikimultihopqa`) is the
+2WikiMultihopQA dev set, built the same way: the context paragraphs of all 12,576 questions pooled
+into one corpus of 54,957 paragraphs. `metadata.type` is `compositional`, `inference`, `comparison`
+(two supporting paragraphs each) or `bridge_comparison` (four). The authors distribute all splits in
+one Dropbox archive, so the catalog downloads `dev.json` from a Hugging Face mirror pinned to a
+commit and verified by SHA-256; its size and CRC-32 equal those in the authors' archive.
+`benchmarks/configurations/graph/2wikimultihopqa.toml` compares retrieval with and without graph
+expansion on 1,000 of them. `scripts/multihop_analysis.py REPORT --metric complete@5 --pair
+single:default` prints the change per question type with its interval and p-value.
+
+Graph expansion is also measured on the other two:
+`benchmarks/configurations/multihop/musique-graph.toml` compares single-step retrieval, graph
+expansion and graph expansion on top of multi-step retrieval
 (answers from qwen2.5:7b for the first two), and `hotpotqa-graph.toml` compares single-step
 retrieval with graph expansion, retrieval only. Per-query rows of a graph variant carry a `graph`
 object (neighbour and entity counts, the placed documents, the build time when the query built

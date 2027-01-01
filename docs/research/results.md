@@ -254,6 +254,26 @@ samples also decided the earlier attempts, so the default was then checked on 1,
 questions no experiment had used: complete@5 rose from 0.627 to 0.748 (p < 0.001), bridge
 questions by 14.8 points and comparison questions by 0.5
 ([report](../../benchmarks/reports/20261209T185207Z_hotpotqa-fresh/summary.md); experiment log, 2026-12-10).
+A full rerun under 0.10.0 gave the same 1,000 rankings in both variants
+([report](../../benchmarks/reports/20261231T211058Z_hotpotqa-fresh/summary.md)).
+
+**Graph expansion on 2WikiMultihopQA** (1,000 dev questions, 54,957 paragraphs, `top_k` 5, a dataset
+no setting was chosen on, with the rule fixed before it was downloaded;
+[report](../../benchmarks/reports/20270101T070832Z_2wikimultihopqa/summary.md)):
+
+| complete@5 by question type | Questions | No graph | Graph expansion | Gained / lost |
+|---|---:|---:|---:|---:|
+| compositional | 389 | 0.231 | 0.571 | 136 / 4 |
+| inference | 136 | 0.294 | 0.522 | 33 / 2 |
+| comparison | 253 | 0.960 | 0.960 | 0 / 0 |
+| bridge_comparison | 222 | 0.000 | 0.018 | 4 / 0 |
+| all | 1,000 | 0.373 | 0.540 | 173 / 6 |
+
+The overall gain is significant (p < 0.001) and no type loses. Bridge-comparison questions need four
+paragraphs in the top 5 and the graph places at most one, so they stay near zero (the change is not
+significant, p = 0.12). The questions are generated from Wikidata relations between the entities of
+Wikipedia pages, which suits a method that follows entity links, so the gain may be smaller on other
+documents (experiment log, 2027-01-01).
 
 **Answerability check on Qasper** (the same 300 questions; before answering, the model is asked
 whether the sources state the answer, and the query abstains if it says no;

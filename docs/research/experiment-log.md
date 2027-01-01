@@ -1191,6 +1191,48 @@ evidence that 0.10.0 is faster. The gap between the two retrieval medians moved 
 while the graph stage itself did not change much, so the stage time is the better measure of what
 graph expansion costs.
 
+## 2027-01-01 — Graph expansion on 2WikiMultihopQA (`20270101T070832Z_2wikimultihopqa`)
+
+The default had been confirmed on unused questions, but of a dataset its settings were partly chosen
+on. 2WikiMultihopQA had not been used in this project, so it tests whether the gain carries over with
+nothing changed. The rule and the source were fixed before the download (design spec 2027-01-01,
+graph-2wiki): confirmed if complete@5 rises with p < 0.05 and none of the four question types loses
+more than a point. The corpus pools the context paragraphs of all 12,576 dev questions (54,957
+paragraphs). `graph/2wikimultihopqa.toml` draws 1,000 questions (seed 13) and otherwise equals
+`graph/hotpotqa-fresh.toml`; the other 11,576 stay unused.
+
+| Metric | No graph | Default | Difference [95% interval] | p |
+|---|---:|---:|---|---:|
+| complete@5 | 0.373 | 0.540 | +0.167 [+0.143, +0.191] | <0.001 |
+| nDCG@5 | 0.7426 | 0.7976 | +0.0550 [+0.0489, +0.0611] | <0.001 |
+| Recall@5 | 0.6913 | 0.7990 | +0.1078 [+0.0955, +0.1200] | <0.001 |
+
+MRR@5 (0.978), Hit@2 (0.993) and complete@2 (0.257) did not change on any question. By type
+(`scripts/multihop_analysis.py REPORT --metric complete@5 --pair single:default`):
+
+| Type | Questions | No graph | Default | Points [95% interval] | p | Gained | Lost |
+|---|---:|---:|---:|---|---:|---:|---:|
+| compositional | 389 | 0.231 | 0.571 | +33.9 [+29.0, +38.8] | <0.001 | 136 | 4 |
+| inference | 136 | 0.294 | 0.522 | +22.8 [+15.4, +30.1] | <0.001 | 33 | 2 |
+| comparison | 253 | 0.960 | 0.960 | 0 | 1.000 | 0 | 0 |
+| bridge_comparison | 222 | 0.000 | 0.018 | +1.8 [+0.5, +3.6] | 0.122 | 4 | 0 |
+
+**The default is confirmed on a second dataset.** The gain is where the spec expected it: in
+questions whose second paragraph is about an entity the first one names. Comparison questions name
+both pages, which hybrid retrieval already finds. Bridge-comparison questions need four paragraphs
+in five hits and the graph places one: it took 100 of the 222 from two of the four to three, but only
+4 to all four, and the change in complete@5 is not significant. The six losses had their last
+supporting paragraph at rank 4 or 5.
+
+Limits. 2WikiMultihopQA generates its questions from templates over Wikidata relations between the
+entities of Wikipedia pages, and graph expansion follows links between titles and the entities a text
+names, so the dataset suits the method; the size of the gain should not be expected on other kinds of
+documents. At 0.540, almost half of the questions still miss a paragraph in the top 5.
+
+Latency is not comparable between the variants here: the load on the machine was not controlled, and
+the variant that does more work came out faster (p50 152.6 ms with the graph, 179.2 ms without). The
+graph stage took 4.6 ms p50, as on HotpotQA, and building the graph 27.4 s. Indexing took 5,060 s.
+
 ## Next experiments
 
 1. Persist the BM25 arrays across restarts if start-up rebuilds matter for large collections.
@@ -1209,7 +1251,7 @@ graph expansion costs.
    follow-ups rarely help: try upfront question decomposition, a deeper candidate pool per round
    (top_k above 10 for questions with four paragraphs) or a stronger model for the follow-up
    queries.
-8. Graph expansion: confirm the default on another multi-hop set (MuSiQue has no unused dev
-   questions; 2WikiMultihopQA is one option), since the fresh check covered HotpotQA only; LLM
-   entity extraction against the rule-based extractor on the 3- and 4-hop questions the graph
-   still misses; a compact span index if the doubled graph memory matters.
+8. Graph expansion: measure it on multi-hop questions over documents that are not Wikipedia pages,
+   since MuSiQue, HotpotQA and 2WikiMultihopQA all are; more than one placed chunk for questions
+   that need four paragraphs; LLM entity extraction against the rule-based extractor on the 3- and
+   4-hop questions the graph still misses; a compact span index if the doubled graph memory matters.

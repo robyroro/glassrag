@@ -388,7 +388,10 @@ and on NFCorpus one query gained and none lost. A collection without entity-like
 gets nothing placed, at 1 to 5 ms per query plus the graph's build and memory (above). The
 evaluation samples had decided the earlier attempts too, so the default was confirmed on 1,000
 HotpotQA questions no experiment had used: complete@5 from 0.627 to 0.748 (p < 0.001), comparison
-questions +0.5 points (experiment log, 2026-12-10).
+questions +0.5 points (experiment log, 2026-12-10). On 1,000 questions of 2WikiMultihopQA, a dataset
+no setting was chosen on, it rose from 0.373 to 0.540 (p < 0.001) with no question type lower. Almost
+none of its questions that need four paragraphs were completed (0.018), because one chunk is placed
+per query by default (`expand_k` 1; experiment log, 2027-01-01).
 
 ## Context compression
 

@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- 2WikiMultihopQA in the benchmark catalog (`2wikimultihopqa`: the dev set, the paragraphs of all
+  12,576 questions in one corpus) and `benchmarks/configurations/graph/2wikimultihopqa.toml`. On
+  1,000 questions graph expansion raised complete@5 from 0.373 to 0.540 (p < 0.001) with no
+  question type lower, by a rule fixed before the dataset was downloaded.
+- `scripts/multihop_analysis.py` compares variants per question type on any metric (`--metric`),
+  with intervals and p-values.
+
 ## [0.10.0] - 2026-12-10
 
 ### Changed

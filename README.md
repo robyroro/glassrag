@@ -288,10 +288,10 @@ No GPU is required. The numbers above were measured on a 6-core desktop CPU.
   about 3 KB of memory per chunk.
 - **Evaluation coverage is limited.** Six public retrieval datasets (four English BEIR sets of
   short documents, MIRACL Swahili and Yoruba), passage-level retrieval on one long-document set
-  (Qasper, English NLP papers), two multi-hop sets (HotpotQA and MuSiQue, Wikipedia paragraphs)
-  and a toy corpus. Answer quality has been measured on Qasper, HotpotQA and MuSiQue with two
-  small local models, using string-matching metrics only, and no claims are made about quality
-  relative to other systems.
+  (Qasper, English NLP papers), three multi-hop sets (HotpotQA, MuSiQue and 2WikiMultihopQA,
+  Wikipedia paragraphs) and a toy corpus. Answer quality has been measured on Qasper, HotpotQA
+  and MuSiQue with two small local models, using string-matching metrics only, and no claims are
+  made about quality relative to other systems.
 - **Small local models often answer unanswerable questions.** On Qasper, qwen2.5:3b and 7b
   declined about half of the questions the paper does not answer, and qwen2.5:3b left citation
   markers out of most answers. The opt-in answerability check raises this to three in four with

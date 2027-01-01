@@ -1,6 +1,12 @@
 # Graph expansion on by default: confirmation on 2WikiMultihopQA
 
-Date: 2027-01-01. Status: rule fixed before the dataset was downloaded; not run yet.
+Date: 2027-01-01. Status: rule fixed before the dataset was downloaded (commit 77e3a36). Result
+(2027-01-01): confirmed. Complete@5 rose from 0.373 to 0.540 (p < 0.001) and no question type lost.
+
+Everything below is as written before the download. Two notes from carrying it out: the mirror's
+`dev.json` has the size and CRC-32 of the one in the authors' archive, so the Parquet copy was not
+needed; and the converter rejects a question whose supporting title is missing instead of leaving it
+out, since the file has none.
 
 ## Why
 
