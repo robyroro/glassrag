@@ -19,9 +19,9 @@ preferred-citation:
     - family-names: "Vind-Gardoș"
       given-names: "Robert-Petre"
       orcid: "https://orcid.org/0009-0003-4136-613X"
-  year: 2026
-  date-published: "2026-12-29"
-  version: "2.0"
+  year: 2027
+  date-published: "2027-01-01"
+  version: "3.0"
   publisher:
     name: "Zenodo"
-  doi: "10.5281/zenodo.25758014"
+  doi: "10.5281/zenodo.25863948"
