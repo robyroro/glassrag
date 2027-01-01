@@ -2,13 +2,14 @@
 
     uv run python scripts/multihop_analysis.py benchmarks/reports/<run> --pair single-3b:multi-3b
 
-Reads ``per_query.jsonl`` and the dataset named in the manifest, for ``metadata.type`` (the
-manifest abbreviates the home directory as ``~``). For each variant and question type it prints
-complete@10, recall@10, complete@5 and the answer scores (a dash for those the report lacks); for
-multi-step variants the share of questions that ran a follow-up round, the stop reasons and the
-follow-up generation latency; for each ``--pair`` the change in ``--metric`` (default complete@10)
-with the interval and p-value ``glassrag benchmark compare`` computes, and the questions the
-second variant gained or lost.
+Reads ``per_query.jsonl`` and the dataset, for ``metadata.type``. The dataset is looked for at the
+path in the manifest (where the home directory is ``~``), which is a path on the machine that ran
+the benchmark; for a report made elsewhere pass ``--dataset``. For each variant and question type
+it prints complete@10, recall@10, complete@5 and the answer scores (a dash for those the report
+lacks); for multi-step variants the share of questions that ran a follow-up round, the stop
+reasons and the follow-up generation latency; for each ``--pair`` the change in ``--metric``
+(default complete@10) with the interval and p-value ``glassrag benchmark compare`` computes, and
+the questions the second variant gained or lost.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
+from glassrag.core.errors import InvalidInputError
 from glassrag.evaluation.datasets import load_beir
 from glassrag.evaluation.significance import compare_paired
 
@@ -47,16 +49,23 @@ def main() -> None:
     parser.add_argument("report", type=Path)
     parser.add_argument("--pair", action="append", default=[], help="base:new variant names")
     parser.add_argument("--metric", default="complete@10", help="metric the pairs are compared on")
+    parser.add_argument("--dataset", type=Path, help="dataset directory (default: manifest path)")
     args = parser.parse_args()
 
     manifest = json.loads((args.report / "manifest.json").read_text(encoding="utf-8"))
-    dataset_path = Path(manifest["dataset"]["path"]).expanduser()
-    dataset = load_beir(dataset_path, manifest["dataset"]["split"])
+    dataset_path = args.dataset or Path(manifest["dataset"]["path"]).expanduser()
+    try:
+        dataset = load_beir(dataset_path, manifest["dataset"]["split"])
+    except InvalidInputError as exc:
+        parser.error(f"{exc}; pass the dataset directory with --dataset")
     kinds = {q.id: str(q.metadata.get("type", "all")) for q in dataset.queries}
     rows = [
         json.loads(line)
         for line in (args.report / "per_query.jsonl").read_text(encoding="utf-8").splitlines()
     ]
+    unknown = {row["query_id"] for row in rows} - kinds.keys()
+    if unknown:
+        parser.error(f"{len(unknown)} of the report's questions are not in {dataset_path}")
     by_variant: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for row in rows:
         by_variant[row["variant"]].append(row)

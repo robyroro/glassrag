@@ -13,7 +13,8 @@ All notable changes to this project are documented here. The format follows
   1,000 questions graph expansion raised complete@5 from 0.373 to 0.540 (p < 0.001) with no
   question type lower, by a rule fixed before the dataset was downloaded.
 - `scripts/multihop_analysis.py` compares variants per question type on any metric (`--metric`),
-  with intervals and p-values.
+  with intervals and p-values, and takes the dataset directory (`--dataset`) for reports made on
+  another machine.
 
 ## [0.10.0] - 2026-12-10
 

@@ -201,7 +201,9 @@ one Dropbox archive, so the catalog downloads `dev.json` from a Hugging Face mir
 commit and verified by SHA-256; its size and CRC-32 equal those in the authors' archive.
 `benchmarks/configurations/graph/2wikimultihopqa.toml` compares retrieval with and without graph
 expansion on 1,000 of them. `scripts/multihop_analysis.py REPORT --metric complete@5 --pair
-single:default` prints the change per question type with its interval and p-value.
+single:default` prints the change per question type with its interval and p-value. It reads the
+question types from the dataset, at the path the manifest recorded; for a report made on another
+machine, the published ones included, add `--dataset benchmarks/datasets/2wikimultihopqa`.
 
 Graph expansion is also measured on the other two:
 `benchmarks/configurations/multihop/musique-graph.toml` compares single-step retrieval, graph
