@@ -56,6 +56,7 @@ class SourceFile:
         "scifact_claims",
         "hotpotqa_json",
         "musique_jsonl",
+        "2wiki_json",
     ]
     member: str | None = None  # the archive member to read, for archives with several files
 
@@ -291,6 +292,37 @@ _MUSIQUE = DatasetSpec(
     ),
 )
 
+# The authors distribute 2WikiMultihopQA as a 259 MB Dropbox archive of all splits; this Hugging
+# Face mirror of its dev.json is pinned to a commit and verified by hash. Size and CRC-32 equal
+# those of dev.json in the authors' latest archive (data_ids_april7.zip). 12,576 questions, with
+# four supporting paragraphs for bridge_comparison questions and two for the other types.
+_2WIKI_REV = "f4f0d7e4ae275d9281e90c46c93e66d6cdda3674"
+_2WIKI = DatasetSpec(
+    name="2wikimultihopqa",
+    title="2WikiMultihopQA (dev, pooled)",
+    task="multi-hop questions over the pooled context paragraphs of all dev questions",
+    language="en",
+    split="dev",
+    documents=54957,
+    queries=12576,
+    fingerprint="aeb9be99fb954556390afe5a51a4c3ef386dde32876b7ef8fc37ebc8ff62528a",
+    license="Apache-2.0 (official repository); paragraphs from Wikipedia, CC BY-SA",
+    citation=(
+        "Ho et al., Constructing A Multi-hop QA Dataset for Comprehensive Evaluation of "
+        "Reasoning Steps, COLING 2020"
+    ),
+    homepage="https://github.com/Alab-NII/2wikimultihop",
+    files=(
+        SourceFile(
+            "https://huggingface.co/datasets/kamelliao/2wikimultihopqa/resolve/"
+            f"{_2WIKI_REV}/data/dev.json",
+            "79f77ae104088ea8e25b1a65dbece768d45771194663bc5660ec9a98070dadf5",
+            57614142,
+            "2wiki_json",
+        ),
+    ),
+)
+
 CATALOG: dict[str, DatasetSpec] = {
     spec.name: spec
     for spec in (
@@ -381,6 +413,7 @@ CATALOG: dict[str, DatasetSpec] = {
         _QASPER_QA_DEV,
         _HOTPOTQA,
         _MUSIQUE,
+        _2WIKI,
     )
 }
 

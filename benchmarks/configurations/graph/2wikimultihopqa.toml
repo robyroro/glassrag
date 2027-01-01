@@ -1,0 +1,34 @@
+# Graph expansion on by default, checked on a dataset no setting was chosen on: 2WikiMultihopQA
+# (dev, pooled), retrieval only. No model is needed.
+# Fetch the dataset with: glassrag benchmark datasets fetch 2wikimultihopqa
+#
+#   glassrag benchmark run benchmarks/configurations/graph/2wikimultihopqa.toml
+#
+# 1,000 of the 12,576 dev questions; otherwise as hotpotqa-fresh.toml. The rule was fixed before
+# the dataset was downloaded (docs/superpowers/specs/2027-01-01-graph-2wiki-design.md). By type:
+#   python scripts/multihop_analysis.py REPORT --metric complete@5 --pair single:default
+# Variants: single (no graph expansion) and default (graph expansion with the engine defaults).
+
+name = "2wikimultihopqa"
+dataset = "../../datasets/2wikimultihopqa"
+split = "dev"
+k_values = [2, 5]
+seed = 13
+max_queries = 1000
+evidence_returned = true
+
+[base.embedding]
+provider = "fastembed"
+model = "BAAI/bge-small-en-v1.5"
+
+[base.retrieval]
+graph = { enabled = false }  # pinned, so the baseline does not follow the engine default
+mode = "hybrid"
+top_k = 5
+
+[[variants]]
+name = "single"
+
+[[variants]]
+name = "default"
+retrieval = { graph = { enabled = true, protect_named = true, min_about_link = 8 } }

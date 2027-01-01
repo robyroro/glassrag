@@ -107,6 +107,7 @@ def test_catalog_entries_are_well_formed() -> None:
         "qasper-qa-dev",
         "hotpotqa",
         "musique",
+        "2wikimultihopqa",
     }
     filenames = set()
     sources = set()
@@ -529,3 +530,85 @@ def test_musique_conversion_rejects_bad_records(
     path.write_text(json.dumps(record) + "\n", encoding="utf-8")
     with pytest.raises(FetchError, match=message):
         _convert_musique(_spec("musique", (), split="dev"), path, tmp_path / "out")
+
+
+def _2wiki(
+    qid: str, kind: str, context: list[list[Any]], facts: list[list[Any]], **extra: Any
+) -> dict[str, Any]:
+    return {
+        "_id": qid,
+        "question": f"  {qid} question? ",
+        "answer": " Stuart  Rosenberg ",
+        "type": kind,
+        "context": context,
+        "supporting_facts": facts,
+        **extra,
+    }
+
+
+def test_2wiki_conversion_pools_paragraphs(tmp_path: Path) -> None:
+    from glassrag.evaluation.fetch import twowiki_paragraph_id
+
+    # Sentences carry no leading space, unlike HotpotQA's.
+    move = ["Move (1970 film)", ["Move is a comedy film.", " It was directed by Rosenberg. ", ""]]
+    stuart = ["Stuart Rosenberg", ["Stuart Rosenberg was a director."]]
+    records = [
+        _2wiki("q1", "compositional", [move, stuart, ["Noise", ["Other."]], stuart],
+               [["Move (1970 film)", 1], ["Stuart Rosenberg", 0], ["Stuart Rosenberg", 7]],
+               evidences=[["Move", "director", "Stuart Rosenberg"]]),
+        # Four supporting paragraphs; the same title with another text is a different paragraph.
+        _2wiki("q2", "bridge_comparison", [["A", ["a"]], move, stuart, ["Noise", ["New."]]],
+               [["A", 0], ["Move (1970 film)", 0], ["Stuart Rosenberg", 0], ["Noise", 0]]),
+    ]  # fmt: skip
+    payload = json.dumps(records).encode()
+    url = "https://example.org/dev.json"
+    source = _source(url, payload, "2wiki_json")
+    probe = replace(_spec("2wiki", (source,), split="dev", fp="0" * 64), documents=5, queries=2)
+    with pytest.raises(FetchError, match=r"converted fingerprint ([0-9a-f]{64})") as info_:
+        fetch_dataset(probe, tmp_path / "a", client=Server({url: payload}).client())
+    digest = re.search(r"fingerprint ([0-9a-f]{64})", str(info_.value))
+    assert digest is not None
+    target = fetch_dataset(
+        replace(probe, fingerprint=digest.group(1)),
+        tmp_path / "b",
+        client=Server({url: payload}).client(),
+    )
+    dataset = load_beir(target, "dev")
+    move_text = "Move is a comedy film. It was directed by Rosenberg."
+    move_id = twowiki_paragraph_id("Move (1970 film)", move_text)
+    stuart_id = twowiki_paragraph_id("Stuart Rosenberg", "Stuart Rosenberg was a director.")
+    corpus = {d.id: d for d in dataset.corpus}
+    assert len(corpus) == 5
+    assert (corpus[move_id].title, corpus[move_id].text) == ("Move (1970 film)", move_text)
+    assert dataset.qrels == {
+        "q1": {move_id: 1, stuart_id: 1},
+        "q2": {
+            move_id: 1,
+            stuart_id: 1,
+            twowiki_paragraph_id("A", "a"): 1,
+            twowiki_paragraph_id("Noise", "New."): 1,
+        },
+    }
+    first, second = dataset.queries
+    assert first.text == "q1 question?" and first.answers == ("Stuart Rosenberg",)
+    assert first.metadata == {"type": "compositional"}
+    assert second.metadata == {"type": "bridge_comparison"}
+
+
+@pytest.mark.parametrize(
+    ("payload", "message"),
+    [
+        ([_2wiki("q", "comparison", [["A", ["x"]]], [["B", 0]])], "supporting paragraph"),
+        ([_2wiki("q", "comparison", [["A", ["x"]]], [])], "supporting paragraph"),
+        ([_2wiki("q", "4-hop", [["A", ["x"]]], [["A", 0]])], "unknown question type"),
+        ([{"_id": "q"}], "invalid record"),
+        ({"data": []}, "expected a list"),
+    ],
+)
+def test_2wiki_conversion_rejects_bad_records(tmp_path: Path, payload: Any, message: str) -> None:
+    from glassrag.evaluation.fetch import _convert_2wiki
+
+    path = tmp_path / "dev.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(FetchError, match=message):
+        _convert_2wiki(_spec("2wiki", (), split="dev"), path, tmp_path / "out")

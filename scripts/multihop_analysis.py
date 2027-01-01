@@ -4,10 +4,11 @@
 
 Reads ``per_query.jsonl`` and the dataset named in the manifest, for ``metadata.type`` (the
 manifest abbreviates the home directory as ``~``). For each variant and question type it prints
-complete@10, recall@10 and the answer scores; for multi-step variants the share of questions that
-ran a follow-up round, the stop reasons and the follow-up generation latency; for each ``--pair``
-the questions where the second variant gained or lost a complete retrieval. Paired significance
-tests come from ``glassrag benchmark compare``.
+complete@10, recall@10, complete@5 and the answer scores (a dash for those the report lacks); for
+multi-step variants the share of questions that ran a follow-up round, the stop reasons and the
+follow-up generation latency; for each ``--pair`` the change in ``--metric`` (default complete@10)
+with the interval and p-value ``glassrag benchmark compare`` computes, and the questions the
+second variant gained or lost.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from glassrag.evaluation.datasets import load_beir
+from glassrag.evaluation.significance import compare_paired
 
 METRICS = ("complete@10", "recall@10", "complete@5")
 ANSWERS = ("contains_answer", "token_f1", "exact_match")
@@ -29,10 +31,22 @@ def _mean(values: list[float]) -> str:
     return f"{statistics.fmean(values):.3f}" if values else "-"
 
 
+def _pair_row(kind: str, before: list[float], after: list[float]) -> str:
+    result = compare_paired(before, after)
+    points, low, high = (100 * x for x in (result.difference, result.ci_low, result.ci_high))
+    gained = sum(b > a for a, b in zip(before, after, strict=True))
+    lost = sum(b < a for a, b in zip(before, after, strict=True))
+    return (
+        f"| {kind} | {result.n} | {result.mean_a:.3f} | {result.mean_b:.3f} "
+        f"| {points:+.2f} [{low:+.2f}, {high:+.2f}] | {result.p_value:.4f} | {gained} | {lost} |"
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("report", type=Path)
     parser.add_argument("--pair", action="append", default=[], help="base:new variant names")
+    parser.add_argument("--metric", default="complete@10", help="metric the pairs are compared on")
     args = parser.parse_args()
 
     manifest = json.loads((args.report / "manifest.json").read_text(encoding="utf-8"))
@@ -52,7 +66,10 @@ def main() -> None:
     for variant, variant_rows in by_variant.items():
         for kind in ("all", *sorted({kinds[r["query_id"]] for r in variant_rows})):
             chosen = [r for r in variant_rows if kind == "all" or kinds[r["query_id"]] == kind]
-            cells = [_mean([r["metrics"][m] for r in chosen if "metrics" in r]) for m in METRICS]
+            cells = [
+                _mean([r["metrics"][m] for r in chosen if m in r.get("metrics", {})])
+                for m in METRICS
+            ]
             cells += [
                 _mean([r["answer"][m] for r in chosen if r.get("answer", {}).get(m) is not None])
                 for m in ANSWERS
@@ -75,21 +92,23 @@ def main() -> None:
         base_name, new_name = pair.split(":")
         base = {r["query_id"]: r for r in by_variant[base_name]}
         new = {r["query_id"]: r for r in by_variant[new_name]}
-        shared = sorted(set(base) & set(new))
-        print(f"\n{base_name} -> {new_name} ({len(shared)} questions)")
+        shared = [
+            q
+            for q in sorted(set(base) & set(new))
+            if all(args.metric in r.get("metrics", {}) for r in (base[q], new[q]))
+        ]
+        if not shared:
+            parser.error(f"no question has {args.metric} in both {base_name} and {new_name}")
+        print(f"\n{base_name} -> {new_name}, {args.metric} ({len(shared)} questions)\n")
+        print(
+            f"| Type | Questions | {base_name} | {new_name} | Points [95% interval] | p "
+            "| Gained | Lost |"
+        )
+        print("|---|---:|---:|---:|---|---:|---:|---:|")
         for kind in ("all", *sorted({kinds[q] for q in shared})):
             ids = [q for q in shared if kind == "all" or kinds[q] == kind]
-            gained = sum(
-                1
-                for q in ids
-                if new[q]["metrics"]["complete@10"] > base[q]["metrics"]["complete@10"]
-            )
-            lost = sum(
-                1
-                for q in ids
-                if new[q]["metrics"]["complete@10"] < base[q]["metrics"]["complete@10"]
-            )
-            print(f"  {kind}: complete@10 gained {gained}, lost {lost}")
+            before, after = ([r[q]["metrics"][args.metric] for q in ids] for r in (base, new))
+            print(_pair_row(kind, before, after))
 
 
 if __name__ == "__main__":

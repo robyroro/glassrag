@@ -330,14 +330,19 @@ def hotpot_paragraph_id(title: str, text: str) -> str:
     return f"hp-{digest[:16]}"
 
 
-def _convert_hotpotqa(spec: DatasetSpec, path: Path, target: Path) -> None:
-    """Pool every question's context paragraphs into one corpus; supporting ones are judged."""
+def _question_list(path: Path) -> list[Any]:
     try:
         records = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as exc:
         raise FetchError(f"{path.name} is not valid JSON") from exc
     if not isinstance(records, list):
         raise FetchError(f"{path.name}: expected a list of questions")
+    return records
+
+
+def _convert_hotpotqa(spec: DatasetSpec, path: Path, target: Path) -> None:
+    """Pool every question's context paragraphs into one corpus; supporting ones are judged."""
+    records = _question_list(path)
     corpus: dict[str, dict[str, Any]] = {}
     queries: list[dict[str, Any]] = []
     qrels: list[tuple[str, str]] = []
@@ -441,6 +446,53 @@ def _convert_musique(spec: DatasetSpec, path: Path, target: Path) -> None:
     _write_pooled(spec, target, corpus, queries, qrels)
 
 
+def twowiki_paragraph_id(title: str, text: str) -> str:
+    """Corpus ID of a 2WikiMultihopQA paragraph."""
+    digest = hashlib.sha256(f"{title}\n{text}".encode()).hexdigest()
+    return f"2w-{digest[:16]}"
+
+
+_2WIKI_TYPES = frozenset({"bridge_comparison", "comparison", "compositional", "inference"})
+
+
+def _convert_2wiki(spec: DatasetSpec, path: Path, target: Path) -> None:
+    """Pool every question's context paragraphs into one corpus; supporting ones are judged.
+
+    The file has HotpotQA's format, except that its sentences carry no leading space (so they are
+    joined with one) and its questions no difficulty level.
+    """
+    corpus: dict[str, dict[str, Any]] = {}
+    queries: list[dict[str, Any]] = []
+    qrels: list[tuple[str, str]] = []
+    for number, record in enumerate(_question_list(path), start=1):
+        try:
+            qid = str(record["_id"])
+            kind = str(record["type"])
+            if kind not in _2WIKI_TYPES:
+                raise FetchError(f"question {number}: unknown question type {kind!r}")
+            paragraphs: dict[str, str] = {}
+            for title, sentences in record["context"]:
+                text = " ".join(filter(None, (str(s).strip() for s in sentences)))
+                doc_id = twowiki_paragraph_id(str(title), text)
+                corpus.setdefault(doc_id, {"_id": doc_id, "title": str(title), "text": text})
+                paragraphs.setdefault(str(title), doc_id)
+            supporting = sorted({str(title) for title, _ in record["supporting_facts"]})
+            if not supporting or any(title not in paragraphs for title in supporting):
+                raise FetchError(f"question {number}: supporting paragraph not in its context")
+            queries.append(
+                {
+                    "_id": qid,
+                    "text": _one_line(record["question"]),
+                    "answers": [_one_line(record["answer"])],
+                    "metadata": {"type": kind},
+                }
+            )
+            qrels.extend((qid, paragraphs[title]) for title in supporting)
+        except (KeyError, TypeError, ValueError) as exc:
+            raise FetchError(f"question {number}: invalid record") from exc
+    _write_pooled(spec, target, corpus, queries, qrels)
+
+
 def convert(spec: DatasetSpec, downloads: Mapping[str, Path], target: Path) -> None:
     """Write ``spec``'s dataset in the BEIR layout into ``target`` (an empty directory)."""
     target.mkdir(parents=True, exist_ok=True)
@@ -452,6 +504,8 @@ def convert(spec: DatasetSpec, downloads: Mapping[str, Path], target: Path) -> N
         _convert_hotpotqa(spec, downloads["hotpotqa_json"], target)
     elif "musique_jsonl" in downloads:
         _convert_musique(spec, downloads["musique_jsonl"], target)
+    elif "2wiki_json" in downloads:
+        _convert_2wiki(spec, downloads["2wiki_json"], target)
     else:
         _convert_miracl(spec, downloads, target)
 
